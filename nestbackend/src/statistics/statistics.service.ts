@@ -3,10 +3,24 @@ import { PrismaService } from '../prisma/prisma.service';
 
 export type StatisticsPeriod = 'week' | 'month' | 'year';
 
-type StatisticsQuery = {
+export type StatisticsQuery = {
   period?: StatisticsPeriod;
   month?: number;
   year?: number;
+};
+
+export type TransactionClient = Parameters<
+  Parameters<PrismaService['$transaction']>[0]
+>[0];
+
+export type MetricSyncDelta = {
+  revenue?: number;
+  orderCount?: number;
+  unitsSold?: number;
+  productBuyCount?: number;
+  productReturnCount?: number;
+  customerCount?: number;
+  date?: Date;
 };
 
 @Injectable()
@@ -75,6 +89,45 @@ export class StatisticsService {
       ],
       series,
     };
+  }
+
+  async syncMetrics(tx: TransactionClient, delta: MetricSyncDelta) {
+    const targetDate = delta.date ?? new Date();
+    const dayStart = new Date(
+      Date.UTC(
+        targetDate.getUTCFullYear(),
+        targetDate.getUTCMonth(),
+        targetDate.getUTCDate(),
+      ),
+    );
+
+    const revenue = delta.revenue ?? 0;
+    const orderCount = delta.orderCount ?? 0;
+    const unitsSold = delta.unitsSold ?? 0;
+    const productBuyCount = delta.productBuyCount ?? 0;
+    const productReturnCount = delta.productReturnCount ?? 0;
+    const customerCount = delta.customerCount ?? 0;
+
+    await tx.businessStatistic.upsert({
+      where: { date: dayStart },
+      update: {
+        revenue: { increment: revenue },
+        orderCount: { increment: orderCount },
+        unitsSold: { increment: unitsSold },
+        productBuyCount: { increment: productBuyCount },
+        productReturnCount: { increment: productReturnCount },
+        customerCount: { increment: customerCount },
+      },
+      create: {
+        date: dayStart,
+        revenue: Math.max(0, revenue),
+        orderCount: Math.max(0, orderCount),
+        unitsSold: Math.max(0, unitsSold),
+        productBuyCount: Math.max(0, productBuyCount),
+        productReturnCount: Math.max(0, productReturnCount),
+        customerCount: Math.max(0, customerCount),
+      },
+    });
   }
 
   private getRange(

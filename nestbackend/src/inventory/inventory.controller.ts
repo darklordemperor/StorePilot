@@ -7,12 +7,14 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { Role } from '../generated/prisma/enums';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
@@ -33,8 +35,8 @@ export class InventoryController {
   }
 
   @Get()
-  findAll() {
-    return this.inventoryService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.inventoryService.findAll(query);
   }
 
   @Get(':id')

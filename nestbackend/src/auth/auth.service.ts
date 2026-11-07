@@ -53,7 +53,7 @@ export class AuthService {
         email: registerDto.email,
         passwordHash,
         name: registerDto.name,
-        role: registerDto.role ?? Role.STAFF,
+        role: Role.STAFF,
       },
     });
 
@@ -104,6 +104,10 @@ export class AuthService {
       where: { id: storedToken.id },
       data: { revokedAt: new Date() },
     });
+
+    if (storedToken.user.isBanned) {
+      throw new UnauthorizedException('Your account is banned');
+    }
 
     return this.createAuthResponse(storedToken.user);
   }

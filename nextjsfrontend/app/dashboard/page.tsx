@@ -29,6 +29,7 @@ import {
   formatDateTime,
   productStock,
 } from "@/lib/dashboard-data";
+import type { TranslationKey } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
 
 type DashboardPayload = {
@@ -71,6 +72,7 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState<StatisticsPeriod>("week");
   const [month, setMonth] = useState(6);
   const [year, setYear] = useState(2026);
+
   const loadDashboard = useCallback(
     async (token: string): Promise<DashboardPayload> => {
       const [products, stores, branches, inventory, orders, statistics] =
@@ -87,10 +89,12 @@ export default function DashboardPage() {
     },
     [month, period, year],
   );
+
   const { data, error, isLoading, reload } = useApiResource(
     loadDashboard,
     `dashboard:overview:${period}:${month}:${year}`,
   );
+
   const orders = data?.orders ?? [];
   const products = data?.products ?? [];
   const inventory = data?.inventory ?? [];
@@ -103,10 +107,12 @@ export default function DashboardPage() {
   const rangeLabel = statistics
     ? `${statistics.startDate} - ${statistics.endDate}`
     : "";
+
   const breakdown = useMemo(
-    () => (statistics ? createMetricBreakdown(statistics) : []),
-    [statistics],
+    () => (statistics ? createMetricBreakdown(statistics, t) : []),
+    [statistics, t],
   );
+
   const topRevenueDays = useMemo(
     () =>
       statistics
@@ -116,6 +122,7 @@ export default function DashboardPage() {
         : [],
     [statistics],
   );
+
   const topEfficiencyDays = useMemo(
     () =>
       statistics
@@ -144,7 +151,7 @@ export default function DashboardPage() {
             year={year}
             setYear={setYear}
           />
-          <PageAction>
+          <PageAction href="/dashboard/sales-orders">
             <Plus size={16} /> {t("newSale")}
           </PageAction>
         </div>
@@ -168,50 +175,47 @@ export default function DashboardPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-50">
-                    Statistics detail dashboard
+                    {t("statisticsDetailDashboard")}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    {rangeLabel}. Data comes from the seeded statistics table and
-                    updates when you switch week, month, or year.
+                    {rangeLabel}. {t("statisticsDetailDescription")}
                   </p>
                 </div>
-                <Badge tone="blue">Database statistics</Badge>
+                <Badge tone="blue">{t("databaseStatistics")}</Badge>
               </div>
 
               <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <SummaryCard
-                  label="Total revenue"
+                  label={t("totalRevenue")}
                   value={formatCurrency(statistics.totals.revenue)}
-                  note="All money earned in the selected period."
+                  note={t("totalRevenueNote")}
                 />
                 <SummaryCard
-                  label="Orders"
+                  label={t("salesOrders")}
                   value={String(statistics.totals.orderCount)}
-                  note={`${statistics.totals.customerCount} customer visits recorded.`}
+                  note={`${statistics.totals.customerCount} ${t("customerVisitsRecorded")}`}
                 />
                 <SummaryCard
-                  label="Units sold"
+                  label={t("unitsSold")}
                   value={String(statistics.totals.unitsSold)}
-                  note="How many product units moved through orders."
+                  note={t("unitsSoldNote")}
                 />
                 <SummaryCard
-                  label="Average order"
+                  label={t("averageOrder")}
                   value={formatCurrency(
                     statistics.totals.revenue /
                       Math.max(statistics.totals.orderCount, 1),
                   )}
-                  note="Revenue divided by total order count."
+                  note={t("averageOrderNote")}
                 />
               </div>
 
               <div className="mt-6">
                 <h3 className="text-sm font-semibold text-slate-950 dark:text-slate-50">
-                  Metric category summary
+                  {t("metricCategorySummary")}
                 </h3>
                 <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  These cards split the same period into operational categories,
-                  so a viewer can quickly understand whether the graph is driven
-                  by orders, product buying, customers, or returns.
+                  {t("metricCategoryDescription")}
                 </p>
                 <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-5">
                   {breakdown.map((item) => (
@@ -224,30 +228,41 @@ export default function DashboardPage() {
             <div className="mt-6 grid gap-6 xl:grid-cols-[1.55fr_0.85fr]">
               <ChartPanel
                 icon={<BarChart3 size={16} />}
-                title="Daily operations stack"
-                description="This stacked graph separates each day into orders, product buys, customers, and returns. It is easier to read than one total because you can see which operation created the spike."
-                detail={`Highest revenue day: ${topRevenueDays[0]?.date ?? "-"} at ${formatCurrency(topRevenueDays[0]?.revenue ?? 0)}.`}
+                title={t("dailyOperationsStack")}
+                description={t("dailyOperationsStackDescription")}
+                detail={`${t("highestRevenueDayAt")}: ${topRevenueDays[0]?.date ?? "-"} (${formatCurrency(topRevenueDays[0]?.revenue ?? 0)})`}
               >
-                <StackedActivityChart statistics={statistics} />
+                <StackedActivityChart
+                  statistics={statistics}
+                  labels={[
+                    t("salesOrders"),
+                    t("productBuys"),
+                    t("customers"),
+                    t("returns"),
+                  ]}
+                />
               </ChartPanel>
 
               <ChartPanel
                 icon={<ChartPie size={16} />}
-                title="Operational share"
-                description="This donut chart shows the share of the selected period by activity type. Use it to understand whether the workload is mostly orders, buying, customers, or returns."
-                detail={`${statistics.totals.productReturnCount} returns against ${statistics.totals.productBuyCount} product buys.`}
+                title={t("operationalShare")}
+                description={t("operationalShareDescription")}
+                detail={`${statistics.totals.productReturnCount} ${t("returns")} / ${statistics.totals.productBuyCount} ${t("productBuys")}`}
               >
-                <DonutShareChart breakdown={breakdown.slice(0, 4)} />
+                <DonutShareChart
+                  breakdown={breakdown.slice(0, 4)}
+                  totalLabel={t("totalActivity")}
+                />
               </ChartPanel>
             </div>
 
             <div className="mt-6 grid gap-6 xl:grid-cols-2">
               <RankPanel
-                title="Highest revenue days"
-                description="Ranked by total money earned. This tells users which days deserve review for campaigns, demand, or branch staffing."
+                title={t("highestRevenueDays")}
+                description={t("highestRevenueDaysDescription")}
                 rows={topRevenueDays.map((item) => ({
                   label: item.date,
-                  meta: `${item.orderCount} orders - ${item.unitsSold} units`,
+                  meta: `${item.orderCount} ${t("salesOrders")} · ${item.unitsSold} ${t("unitUnits")}`,
                   value: formatCurrency(item.revenue),
                   percent:
                     item.revenue /
@@ -255,11 +270,11 @@ export default function DashboardPage() {
                 }))}
               />
               <RankPanel
-                title="Best average order days"
-                description="Ranked by revenue per order. This helps separate high-value baskets from days that were only busy."
+                title={t("bestAverageOrderDays")}
+                description={t("bestAverageOrderDaysDescription")}
                 rows={topEfficiencyDays.map((item) => ({
                   label: item.date,
-                  meta: `${formatCurrency(item.revenue)} revenue`,
+                  meta: `${formatCurrency(item.revenue)} ${t("revenue")}`,
                   value: formatCurrency(item.average),
                   percent:
                     item.average /
@@ -269,7 +284,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-              <Section title={t("recentOrders")} aside={<Badge tone="blue">Live</Badge>}>
+              <Section title={t("recentOrders")} aside={<Badge tone="blue">{t("live")}</Badge>}>
                 <DataTable
                   columns={[t("order"), t("customer"), t("branch"), t("total"), t("status")]}
                   rows={recentOrders.map((order) => [
@@ -495,7 +510,13 @@ function ChartPanel({
   );
 }
 
-function StackedActivityChart({ statistics }: { statistics: StatisticsResponse }) {
+function StackedActivityChart({
+  statistics,
+  labels,
+}: {
+  statistics: StatisticsResponse;
+  labels: string[];
+}) {
   const max = Math.max(
     ...statistics.series.map(
       (item) =>
@@ -511,7 +532,7 @@ function StackedActivityChart({ statistics }: { statistics: StatisticsResponse }
   return (
     <div>
       <div className="mb-4 flex flex-wrap justify-end gap-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
-        {["Orders", "Product buys", "Customers", "Returns"].map((label, index) => (
+        {labels.map((label, index) => (
           <span key={label} className="inline-flex items-center gap-1.5">
             <span
               className="h-2.5 w-2.5 rounded-sm"
@@ -541,7 +562,7 @@ function StackedActivityChart({ statistics }: { statistics: StatisticsResponse }
               <div
                 key={item.date}
                 className="flex min-w-[10px] flex-1 flex-col justify-end overflow-hidden rounded-t"
-                title={`${item.date}: ${total} activity points`}
+                title={`${item.date}: ${total} activities`}
                 style={{ height: `${Math.max(8, (total / max) * 100)}%` }}
               >
                 {segments.map((value, segmentIndex) => (
@@ -566,7 +587,13 @@ function StackedActivityChart({ statistics }: { statistics: StatisticsResponse }
   );
 }
 
-function DonutShareChart({ breakdown }: { breakdown: MetricBreakdown[] }) {
+function DonutShareChart({
+  breakdown,
+  totalLabel,
+}: {
+  breakdown: MetricBreakdown[];
+  totalLabel: string;
+}) {
   const total = breakdown.reduce((sum, item) => sum + item.value, 0) || 1;
   const gradient = breakdown
     .reduce(
@@ -585,11 +612,14 @@ function DonutShareChart({ breakdown }: { breakdown: MetricBreakdown[] }) {
 
   return (
     <div className="grid min-h-80 items-center gap-6">
-      <div className="mx-auto grid h-52 w-52 place-items-center rounded-full" style={{ background: `conic-gradient(${gradient})` }}>
+      <div
+        className="mx-auto grid h-52 w-52 place-items-center rounded-full"
+        style={{ background: `conic-gradient(${gradient})` }}
+      >
         <div className="grid h-28 w-28 place-items-center rounded-full border border-slate-200 bg-white text-center shadow-sm dark:border-slate-800 dark:bg-slate-950">
           <div>
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Total activity
+              {totalLabel}
             </div>
             <div className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">
               {total.toLocaleString()}
@@ -602,7 +632,10 @@ function DonutShareChart({ breakdown }: { breakdown: MetricBreakdown[] }) {
           const percent = (item.value / total) * 100;
 
           return (
-            <div key={item.label} className="flex items-center justify-between gap-4 border-b border-slate-100 pb-2 text-sm last:border-0 dark:border-slate-800">
+            <div
+              key={item.label}
+              className="flex items-center justify-between gap-4 border-b border-slate-100 pb-2 text-sm last:border-0 dark:border-slate-800"
+            >
               <span className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
                 <span
                   className="h-2.5 w-2.5 rounded-sm"
@@ -674,45 +707,48 @@ function RankPanel({
   );
 }
 
-function createMetricBreakdown(statistics: StatisticsResponse): MetricBreakdown[] {
+function createMetricBreakdown(
+  statistics: StatisticsResponse,
+  t: (key: TranslationKey) => string,
+): MetricBreakdown[] {
   return [
     {
-      label: "Orders",
+      label: t("salesOrders"),
       value: statistics.totals.orderCount,
-      unit: "orders",
-      detail: "sales workload",
+      unit: t("unitOrders"),
+      detail: t("salesWorkload"),
       color: metricColors[0],
       barClass: "bg-blue-600",
     },
     {
-      label: "Product buys",
+      label: t("productBuys"),
       value: statistics.totals.productBuyCount,
-      unit: "items",
-      detail: "buying demand",
+      unit: t("unitItems"),
+      detail: t("buyingDemand"),
       color: metricColors[1],
       barClass: "bg-amber-500",
     },
     {
-      label: "Customers",
+      label: t("customers"),
       value: statistics.totals.customerCount,
-      unit: "visits",
-      detail: "traffic signal",
+      unit: t("unitVisits"),
+      detail: t("trafficSignal"),
       color: metricColors[2],
       barClass: "bg-violet-500",
     },
     {
-      label: "Returns",
+      label: t("returns"),
       value: statistics.totals.productReturnCount,
-      unit: "returns",
-      detail: "risk signal",
+      unit: t("unitReturns"),
+      detail: t("riskSignal"),
       color: metricColors[3],
       barClass: "bg-teal-500",
     },
     {
-      label: "Units sold",
+      label: t("unitsSold"),
       value: statistics.totals.unitsSold,
-      unit: "units",
-      detail: "stock movement",
+      unit: t("unitUnits"),
+      detail: t("stockMovementSignal"),
       color: "#0f766e",
       barClass: "bg-teal-700",
     },

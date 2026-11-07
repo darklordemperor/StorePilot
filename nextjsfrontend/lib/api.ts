@@ -17,6 +17,28 @@ export class ApiError extends Error {
   }
 }
 
+export type PaginationQuery = {
+  limit?: number;
+  offset?: number;
+  page?: number;
+  search?: string;
+  storeId?: string;
+  branchId?: string;
+};
+
+function toQueryString(query?: PaginationQuery): string {
+  if (!query) return "";
+  const params = new URLSearchParams();
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.offset !== undefined) params.set("offset", String(query.offset));
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.search?.trim()) params.set("search", query.search.trim());
+  if (query.storeId) params.set("storeId", query.storeId);
+  if (query.branchId) params.set("branchId", query.branchId);
+  const str = params.toString();
+  return str ? `?${str}` : "";
+}
+
 async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
@@ -73,26 +95,33 @@ export const api = {
   me(accessToken: string) {
     return request<AuthResponse["user"]>("/auth/me", { accessToken });
   },
-  products(accessToken: string) {
-    return request<Product[]>("/products", { accessToken });
+  products(accessToken: string, query?: PaginationQuery) {
+    return request<Product[]>(`/products${toQueryString(query)}`, { accessToken });
   },
   stores(accessToken: string) {
     return request<Store[]>("/stores", { accessToken });
   },
+  updateStore(accessToken: string, id: string, input: Partial<Pick<Store, "name" | "code" | "description">>) {
+    return request<Store>(`/stores/${id}`, {
+      method: "PATCH",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
   branches(accessToken: string) {
     return request<Branch[]>("/branches", { accessToken });
   },
-  inventory(accessToken: string) {
-    return request<InventoryStock[]>("/inventory-stock", { accessToken });
+  inventory(accessToken: string, query?: PaginationQuery) {
+    return request<InventoryStock[]>(`/inventory-stock${toQueryString(query)}`, { accessToken });
   },
-  stockMovements(accessToken: string) {
-    return request<StockMovement[]>("/stock-movements", { accessToken });
+  stockMovements(accessToken: string, query?: PaginationQuery) {
+    return request<StockMovement[]>(`/stock-movements${toQueryString(query)}`, { accessToken });
   },
-  customers(accessToken: string) {
-    return request<Customer[]>("/customers", { accessToken });
+  customers(accessToken: string, query?: PaginationQuery) {
+    return request<Customer[]>(`/customers${toQueryString(query)}`, { accessToken });
   },
-  salesOrders(accessToken: string) {
-    return request<SalesOrder[]>("/sales-orders", { accessToken });
+  salesOrders(accessToken: string, query?: PaginationQuery) {
+    return request<SalesOrder[]>(`/sales-orders${toQueryString(query)}`, { accessToken });
   },
   statistics(accessToken: string, input: StatisticsQuery) {
     const params = new URLSearchParams();

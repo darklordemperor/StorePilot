@@ -11,7 +11,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Branch, Customer, InventoryStock, Product, SalesOrder, Store } from "@/lib/api";
 import { formatCurrency, totalSales } from "@/lib/dashboard-data";
 import { canCreateSales, canManage } from "@/lib/roles";
-import { useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type SalesOrdersPayload = {
   orders: SalesOrder[];
@@ -28,6 +28,7 @@ export default function SalesOrdersPage() {
   const canCreate = canCreateSales(auth?.user.role);
   const canEdit = canManage(auth?.user.role);
   const canDelete = auth?.user.role === "OWNER";
+
   const loadOrders = useCallback(async (token: string): Promise<SalesOrdersPayload> => {
     const [orders, stores, branches, products, customers, inventory] = await Promise.all([
       api.salesOrders(token),
@@ -40,6 +41,7 @@ export default function SalesOrdersPage() {
 
     return { orders, stores, branches, products, customers, inventory };
   }, []);
+
   const { data, error, isLoading, reload } = useApiResource(loadOrders, "dashboard:sales-orders");
   const orders = data?.orders ?? [];
   const stores = data?.stores ?? [];
@@ -47,6 +49,7 @@ export default function SalesOrdersPage() {
   const products = data?.products ?? [];
   const customers = data?.customers ?? [];
   const inventory = data?.inventory ?? [];
+
   const [form, setForm] = useState({
     orderNumber: "",
     quantity: "1",
@@ -57,6 +60,7 @@ export default function SalesOrdersPage() {
   });
   const [actionError, setActionError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+
   const draftCount = orders.filter((order) => order.status === "DRAFT").length;
   const averageOrder = orders.length ? totalSales(orders) / orders.length : 0;
   const selectedProduct = products.find((product) => product.id === form.productId) ?? products[0];
@@ -78,7 +82,7 @@ export default function SalesOrdersPage() {
     setActionError("");
 
     if (form.status === "COMPLETED" && quantity > availableStock) {
-      setActionError(`Not enough stock. Available stock is ${availableStock}.`);
+      setActionError(`${t("notEnoughStock")} ${availableStock}.`);
       return;
     }
 
@@ -107,6 +111,7 @@ export default function SalesOrdersPage() {
         branchId: "",
         customerId: "",
       });
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -120,6 +125,7 @@ export default function SalesOrdersPage() {
 
     try {
       await api.updateSalesOrder(auth.accessToken, order.id, { status: "COMPLETED" });
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -131,6 +137,7 @@ export default function SalesOrdersPage() {
 
     try {
       await api.deleteSalesOrder(auth.accessToken, id);
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -173,10 +180,12 @@ export default function SalesOrdersPage() {
                 <Badge key="status" tone={order.status === "COMPLETED" ? "emerald" : order.status === "DRAFT" ? "amber" : "rose"}>{order.status}</Badge>,
                 canDelete ? (
                   <button key="delete" onClick={() => deleteOrder(order.id)} title="Delete order" className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
-                    <Trash2 size={14} /> Delete
+                    <Trash2 size={14} /> {t("delete")}
                   </button>
                 ) : canEdit && order.status === "DRAFT" ? (
-                  <button key="approve" onClick={() => approveOrder(order)} className="font-semibold text-emerald-600 hover:text-emerald-500">Approve</button>
+                  <button key="approve" onClick={() => approveOrder(order)} className="font-semibold text-emerald-600 hover:text-emerald-500">
+                    {t("completed")}
+                  </button>
                 ) : canEdit ? t("management") : t("readOnly"),
               ])}
             />

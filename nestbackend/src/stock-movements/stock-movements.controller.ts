@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -17,6 +18,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { Role } from '../generated/prisma/enums';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
 import { UpdateStockMovementDto } from './dto/update-stock-movement.dto';
@@ -40,8 +42,8 @@ export class StockMovementsController {
   }
 
   @Get()
-  findAll() {
-    return this.stockMovementsService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.stockMovementsService.findAll(query);
   }
 
   @Get(':id')

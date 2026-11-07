@@ -29,11 +29,11 @@ describe('AuthService', () => {
 
   const user = {
     id: 'user-1',
-    email: 'owner@storepilot.local',
+    email: 'staff@storepilot.local',
     passwordHash:
       '$2a$12$Kw5V5q4k7tBvF4f1s6EzWeR2zRgrKcRGkN9AvZxse6V.CTaV87T7S',
-    name: 'Store Owner',
-    role: Role.OWNER,
+    name: 'Store Staff',
+    role: Role.STAFF,
     isBanned: false,
     storeId: null,
     branchId: null,
@@ -71,7 +71,7 @@ describe('AuthService', () => {
     prisma.refreshToken.create.mockResolvedValue({ id: 'refresh-token-row' });
   });
 
-  it('registers a user and returns public auth data', async () => {
+  it('registers a user and always assigns STAFF role with public auth data', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.user.create.mockResolvedValue(user);
 
@@ -79,15 +79,22 @@ describe('AuthService', () => {
       email: user.email,
       password: 'password123',
       name: user.name,
-      role: Role.OWNER,
     });
 
+    expect(prisma.user.create).toHaveBeenCalledWith({
+      data: {
+        email: user.email,
+        passwordHash: expect.any(String) as unknown,
+        name: user.name,
+        role: Role.STAFF,
+      },
+    });
     expect(result.accessToken).toBe('access-token');
     expect(result.user).toEqual({
       id: user.id,
       email: user.email,
       name: user.name,
-      role: user.role,
+      role: Role.STAFF,
       isBanned: false,
       createdAt: user.createdAt,
     });
@@ -119,5 +126,56 @@ describe('AuthService', () => {
     await expect(
       service.login({ email: user.email, password: 'password123' }),
     ).rejects.toThrow('Your account is banned');
+  });
+
+  it('refreshes token successfully for active user', async () => {
+    prisma.refreshToken.findFirst.mockResolvedValue({
+      id: 'token-1',
+      tokenHash: 'hash',
+      user,
+    });
+    prisma.refreshToken.update.mockResolvedValue({ id: 'token-1' });
+
+    const result = await service.refresh({
+      refreshToken: 'valid-refresh-token',
+    });
+
+    expect(prisma.refreshToken.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'token-1' },
+        data: expect.objectContaining({
+          revokedAt: expect.any(Date) as unknown,
+        }) as unknown,
+      }),
+    );
+    expect(result.accessToken).toBe('access-token');
+    expect(result.user.email).toBe(user.email);
+  });
+
+  it('rejects banned users during token refresh', async () => {
+    prisma.refreshToken.findFirst.mockResolvedValue({
+      id: 'token-1',
+      tokenHash: 'hash',
+      user: { ...user, isBanned: true },
+    });
+    prisma.refreshToken.update.mockResolvedValue({ id: 'token-1' });
+
+    await expect(
+      service.refresh({ refreshToken: 'valid-refresh-token' }),
+    ).rejects.toThrow('Your account is banned');
+
+    expect(prisma.refreshToken.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'token-1' },
+      }),
+    );
+  });
+
+  it('rejects invalid refresh tokens', async () => {
+    prisma.refreshToken.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.refresh({ refreshToken: 'non-existent-token' }),
+    ).rejects.toThrow('Invalid refresh token');
   });
 });

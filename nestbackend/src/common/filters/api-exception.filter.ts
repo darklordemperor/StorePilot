@@ -96,6 +96,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
         .toUpperCase();
     }
 
-    return (HttpStatus as Record<number, string>)[statusCode] ?? 'REQUEST_FAILED';
+    return (
+      (HttpStatus as Record<number, string>)[statusCode] ?? 'REQUEST_FAILED'
+    );
   }
 }

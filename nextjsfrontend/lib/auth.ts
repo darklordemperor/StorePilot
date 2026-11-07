@@ -22,7 +22,7 @@ export type LoginInput = {
 
 export type RegisterInput = LoginInput & {
   name?: string;
-  role?: Role;
+
 };
 
 export type AuthState = {

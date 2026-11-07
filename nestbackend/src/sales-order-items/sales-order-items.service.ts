@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { SalesOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSalesOrderItemRecordDto } from './dto/create-sales-order-item-record.dto';
 import { UpdateSalesOrderItemDto } from './dto/update-sales-order-item.dto';
@@ -8,12 +9,26 @@ export class SalesOrderItemsService {
   constructor(private readonly prisma: PrismaService) {}
 
   create(dto: CreateSalesOrderItemRecordDto) {
+    if (dto.quantity <= 0) {
+      throw new BadRequestException('Item quantity must be greater than zero');
+    }
+
     return this.prisma.$transaction(async (tx) => {
+      const order = await tx.salesOrder.findUniqueOrThrow({
+        where: { id: dto.salesOrderId },
+      });
+
+      if (order.status !== SalesOrderStatus.DRAFT) {
+        throw new BadRequestException(
+          'Cannot add items to a sales order that is not in DRAFT status',
+        );
+      }
+
       const product = await tx.product.findUniqueOrThrow({
         where: { id: dto.productId },
       });
       const unitPrice = dto.unitPrice ?? Number(product.price);
-      const lineTotal = unitPrice * dto.quantity;
+      const lineTotal = Math.round(unitPrice * dto.quantity * 100) / 100;
 
       const item = await tx.salesOrderItem.create({
         data: {
@@ -50,14 +65,27 @@ export class SalesOrderItemsService {
   }
 
   update(id: string, dto: UpdateSalesOrderItemDto) {
+    if (dto.quantity !== undefined && dto.quantity <= 0) {
+      throw new BadRequestException('Item quantity must be greater than zero');
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.salesOrderItem.findUniqueOrThrow({
         where: { id },
+        include: { salesOrder: true },
       });
+
+      if (existing.salesOrder.status !== SalesOrderStatus.DRAFT) {
+        throw new BadRequestException(
+          'Cannot modify items of a sales order that is not in DRAFT status',
+        );
+      }
+
       const quantity = dto.quantity ?? existing.quantity;
       const unitPrice = dto.unitPrice ?? Number(existing.unitPrice);
-      const lineTotal = quantity * unitPrice;
-      const diff = lineTotal - Number(existing.lineTotal);
+      const lineTotal = Math.round(quantity * unitPrice * 100) / 100;
+      const diff =
+        Math.round((lineTotal - Number(existing.lineTotal)) * 100) / 100;
 
       if (lineTotal < 0) {
         throw new BadRequestException('Line total cannot be negative');
@@ -82,7 +110,15 @@ export class SalesOrderItemsService {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.salesOrderItem.findUniqueOrThrow({
         where: { id },
+        include: { salesOrder: true },
       });
+
+      if (existing.salesOrder.status !== SalesOrderStatus.DRAFT) {
+        throw new BadRequestException(
+          'Cannot delete items from a sales order that is not in DRAFT status',
+        );
+      }
+
       const deleted = await tx.salesOrderItem.delete({
         where: { id },
         include: { product: true, salesOrder: true },

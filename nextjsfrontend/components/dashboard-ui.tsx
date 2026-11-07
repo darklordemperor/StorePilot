@@ -1,6 +1,37 @@
-export function PageAction({ children }: { children: React.ReactNode }) {
+import Link from "next/link";
+import React from "react";
+
+export function PageAction({
+  children,
+  onClick,
+  href,
+  type = "button",
+  disabled,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  href?: string;
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+}) {
+  const className =
+    "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200";
+
+  if (href) {
+    return (
+      <Link href={href} className={className}>
+        {children}
+      </Link>
+    );
+  }
+
   return (
-    <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-md active:translate-y-0 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200">
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={className}
+    >
       {children}
     </button>
   );
@@ -116,16 +147,28 @@ export function Badge({
 export function Field({
   label,
   placeholder,
+  value,
+  onChange,
+  disabled,
+  type = "text",
 }: {
   label: string;
   placeholder?: string;
+  value?: string;
+  onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  disabled?: boolean;
+  type?: string;
 }) {
   return (
     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
       {label}
       <input
+        type={type}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
         placeholder={placeholder}
-        className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50"
+        className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50 dark:disabled:bg-slate-800"
       />
     </label>
   );

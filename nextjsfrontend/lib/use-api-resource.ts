@@ -13,6 +13,18 @@ type ResourceState<T> = {
 
 const resourceCache = new Map<string, unknown>();
 
+export function clearResourceCache(prefix?: string): void {
+  if (!prefix) {
+    resourceCache.clear();
+    return;
+  }
+  for (const key of Array.from(resourceCache.keys())) {
+    if (key.startsWith(prefix)) {
+      resourceCache.delete(key);
+    }
+  }
+}
+
 export function useApiResource<T>(
   load: (accessToken: string) => Promise<T>,
   cacheKey?: string,

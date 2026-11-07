@@ -56,23 +56,8 @@ export function AppPreferencesProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [language, setLanguageState] = useState<Language>("th");
-  const [theme, setThemeState] = useState<ThemeMode>("system");
-
-  useEffect(() => {
-    let cancelled = false;
-
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setLanguageState(readLanguage());
-        setThemeState(readTheme());
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const [language, setLanguageState] = useState<Language>(readLanguage);
+  const [theme, setThemeState] = useState<ThemeMode>(readTheme);
 
   useEffect(() => {
     document.documentElement.lang = language;

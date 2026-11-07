@@ -11,6 +11,7 @@ import {
 } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { AuthResponse, AuthState, LoginInput, RegisterInput } from "@/lib/auth";
+import { clearResourceCache } from "@/lib/use-api-resource";
 
 const STORAGE_KEY = "storepilot.auth";
 let cachedAuthText: string | null = null;
@@ -64,6 +65,7 @@ function readStoredAuth(): AuthState | null {
     return cachedAuthState;
   } catch {
     window.localStorage.removeItem(STORAGE_KEY);
+  clearResourceCache();
     cachedAuthText = null;
     cachedAuthState = null;
     return null;
@@ -77,12 +79,14 @@ function persistAuth(authResponse: AuthResponse) {
     user: authResponse.user,
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  clearResourceCache();
   emitAuthChange();
   return state;
 }
 
 function clearStoredAuth() {
   window.localStorage.removeItem(STORAGE_KEY);
+  clearResourceCache();
   cachedAuthText = null;
   cachedAuthState = null;
   emitAuthChange();

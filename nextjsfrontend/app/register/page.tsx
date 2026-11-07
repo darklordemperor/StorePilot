@@ -10,6 +10,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { ApiError } from "@/lib/api";
 import type { Role } from "@/lib/auth";
 
+// Display-only: registration no longer sends a role (the API assigns STAFF).
 const roles: Role[] = ["OWNER", "MANAGER", "STAFF"];
 
 export default function RegisterPage() {
@@ -19,7 +20,6 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("STAFF");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -29,7 +29,7 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      await register({ name, email, password, role });
+      await register({ name, email, password });
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -82,15 +82,6 @@ export default function RegisterPage() {
           <label className="mt-5 block text-sm font-medium text-slate-700 dark:text-slate-300">
             {t("password")}
             <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" required minLength={8} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-950 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-          </label>
-
-          <label className="mt-5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-            {t("role")}
-            <select value={role} onChange={(event) => setRole(event.target.value as Role)} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-slate-950 outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50">
-              {roles.map((item) => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </select>
           </label>
 
           {error ? <p className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 dark:bg-rose-950 dark:text-rose-300">{error}</p> : null}

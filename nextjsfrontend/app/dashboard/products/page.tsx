@@ -7,12 +7,11 @@ import { Badge, DataTable, EmptyState, PageAction, Section } from "@/components/
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
-import { api } from "@/lib/api";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { InventoryStock, Product, Store } from "@/lib/api";
 import { formatCurrency, productStock } from "@/lib/dashboard-data";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
-import { useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type ProductsPayload = {
   products: Product[];
@@ -61,6 +60,7 @@ export default function ProductsPage() {
         isActive: true,
       });
       setForm({ name: "", sku: "", price: "", cost: "" });
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -74,6 +74,7 @@ export default function ProductsPage() {
     setActionError("");
     try {
       await api.deleteProduct(auth.accessToken, id);
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -101,23 +102,19 @@ export default function ProductsPage() {
             onRetry={reload}
           >
             <DataTable
-              columns={[t("sku"), t("product"), t("category"), t("stock"), t("price"), t("status"), canDelete ? "" : t("readOnly")]}
-              rows={products.map((product) => {
-                const stock = productStock(product, inventory);
-                return [
-                  product.sku,
-                  <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{product.name}</span>,
-                  product.category?.name ?? "-",
-                  stock,
-                  formatCurrency(product.price),
-                  <Badge key="status" tone={product.isActive ? "emerald" : "slate"}>{product.isActive ? t("active") : t("inactive")}</Badge>,
-                  canDelete ? (
-                    <button key="delete" onClick={() => deleteProduct(product.id)} title={t("delete")} className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
-                      <Trash2 size={14} /> {t("delete")}
-                    </button>
-                  ) : <Badge key="role" tone="slate">{t("readOnly")}</Badge>,
-                ];
-              })}
+              columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), canDelete ? t("actions") : t("status")]}
+              rows={products.map((product) => [
+                <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{product.name}</span>,
+                product.sku ?? "-",
+                formatCurrency(product.price),
+                productStock(product, inventory),
+                <Badge key="status" tone={product.isActive ? "emerald" : "slate"}>{product.isActive ? t("active") : t("inactive")}</Badge>,
+                canDelete ? (
+                  <button key="delete" onClick={() => deleteProduct(product.id)} title="Delete product" className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
+                    <Trash2 size={14} /> {t("delete")}
+                  </button>
+                ) : <Badge tone="slate">{t("readOnly")}</Badge>,
+              ])}
             />
           </ResourceState>
         </Section>
@@ -127,22 +124,20 @@ export default function ProductsPage() {
             <form onSubmit={createProduct} className="space-y-4">
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 {t("name")}
-                <input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none focus:border-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+                <input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Specialty Dark Roast" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
               </label>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 {t("sku")}
-                <input required value={form.sku} onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none focus:border-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+                <input value={form.sku} onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))} placeholder="COF-DR-01" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
               </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  {t("price")}
-                  <input required type="number" min="0" step="0.01" value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none focus:border-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-                </label>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  {t("cost")}
-                  <input type="number" min="0" step="0.01" value={form.cost} onChange={(event) => setForm((current) => ({ ...current, cost: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none focus:border-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-                </label>
-              </div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                {t("price")}
+                <input required type="number" step="0.01" min="0" value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} placeholder="14.50" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                {t("cost")}
+                <input type="number" step="0.01" min="0" value={form.cost} onChange={(event) => setForm((current) => ({ ...current, cost: event.target.value }))} placeholder="8.00" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+              </label>
               {actionError ? <p className="text-sm text-rose-600">{actionError}</p> : null}
               <button disabled={isSaving || !stores.length} className="h-10 w-full rounded-md bg-slate-950 text-sm font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-slate-950">{isSaving ? t("loading") : t("saveProduct")}</button>
             </form>
@@ -156,10 +151,7 @@ export default function ProductsPage() {
 
       <div className="mt-6">
         <Section title={t("archivedProducts")}>
-          <EmptyState
-            title={t("noArchivedProducts")}
-            description={t("noArchivedProductsDescription")}
-          />
+          <EmptyState title={t("noArchivedProducts")} description={t("noArchivedProductsDescription")} />
         </Section>
       </div>
     </DashboardShell>

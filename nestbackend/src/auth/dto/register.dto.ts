@@ -1,15 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsEmail,
-  IsEnum,
-  IsOptional,
-  IsString,
-  MinLength,
-} from 'class-validator';
-import { Role } from '../../generated/prisma/enums';
+import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class RegisterDto {
-  @ApiProperty({ example: 'owner@storepilot.local' })
+  @ApiProperty({ example: 'staff@storepilot.local' })
   @IsEmail()
   email: string;
 
@@ -18,13 +11,8 @@ export class RegisterDto {
   @MinLength(8)
   password: string;
 
-  @ApiPropertyOptional({ example: 'Store Owner' })
+  @ApiPropertyOptional({ example: 'Store Staff' })
   @IsOptional()
   @IsString()
   name?: string;
-
-  @ApiPropertyOptional({ enum: Role, default: Role.STAFF })
-  @IsOptional()
-  @IsEnum(Role)
-  role?: Role;
 }

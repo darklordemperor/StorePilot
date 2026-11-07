@@ -38,7 +38,7 @@ describe('ApiExceptionFilter', () => {
         code: 'BAD_REQUEST',
         message: ['email must be an email'],
         path: '/api/auth/login',
-        timestamp: expect.any(String),
+        timestamp: expect.any(String) as unknown,
       }),
     );
   });

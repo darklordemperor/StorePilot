@@ -1,102 +1,99 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { StockMovementType } from '../generated/prisma/enums';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
 import { UpdateStockMovementDto } from './dto/update-stock-movement.dto';
 
 @Injectable()
 export class StockMovementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inventoryDomainService: InventoryDomainService,
+  ) {}
 
   create(dto: CreateStockMovementDto, userId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const currentStock = await tx.inventoryStock.findUnique({
-        where: {
-          productId_branchId: {
-            productId: dto.productId,
-            branchId: dto.branchId,
-          },
-        },
-      });
-
-      const currentQuantity = currentStock?.quantity ?? 0;
-      const nextQuantity = this.getNextQuantity(
-        currentQuantity,
-        dto.quantity,
-        dto.type,
-      );
-
-      if (nextQuantity < 0) {
-        throw new BadRequestException('Stock quantity cannot be negative');
-      }
-
-      await tx.inventoryStock.upsert({
-        where: {
-          productId_branchId: {
-            productId: dto.productId,
-            branchId: dto.branchId,
-          },
-        },
-        update: { quantity: nextQuantity },
-        create: {
-          productId: dto.productId,
-          branchId: dto.branchId,
-          quantity: nextQuantity,
-        },
-      });
-
-      return tx.stockMovement.create({
-        data: { ...dto, userId },
-        include: { product: true, branch: true, user: true },
+      return this.inventoryDomainService.recordMovement(tx, {
+        type: dto.type,
+        quantity: dto.quantity,
+        productId: dto.productId,
+        branchId: dto.branchId,
+        userId,
+        note: dto.note,
       });
     });
   }
 
-  findAll() {
+  findAll(query?: PaginationQueryDto) {
+    const where: Record<string, unknown> = {};
+
+    if (query?.branchId) {
+      where.branchId = query.branchId;
+    }
+
+    if (query?.storeId) {
+      where.product = { storeId: query.storeId };
+    }
+
+    if (query?.search?.trim()) {
+      const search = query.search.trim();
+      where.OR = [
+        { note: { contains: search, mode: 'insensitive' } },
+        { product: { name: { contains: search, mode: 'insensitive' } } },
+        { product: { sku: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const skip =
+      query?.offset !== undefined
+        ? query.offset
+        : query?.page && query?.limit
+          ? (query.page - 1) * query.limit
+          : undefined;
+
     return this.prisma.stockMovement.findMany({
+      where,
+      take: query?.limit,
+      skip,
       orderBy: { createdAt: 'desc' },
-      include: { product: true, branch: true, user: true, salesOrder: true },
+      include: {
+        product: true,
+        branch: true,
+        user: { select: PUBLIC_USER_SELECT },
+        salesOrder: true,
+      },
     });
   }
 
   findOne(id: string) {
     return this.prisma.stockMovement.findUniqueOrThrow({
       where: { id },
-      include: { product: true, branch: true, user: true, salesOrder: true },
+      include: {
+        product: true,
+        branch: true,
+        user: { select: PUBLIC_USER_SELECT },
+        salesOrder: true,
+      },
     });
   }
 
-  update(id: string, dto: UpdateStockMovementDto) {
-    return this.prisma.stockMovement.update({
-      where: { id },
-      data: dto,
-      include: { product: true, branch: true, user: true, salesOrder: true },
-    });
-  }
-
-  remove(id: string) {
-    return this.prisma.stockMovement.delete({ where: { id } });
-  }
-
-  private getNextQuantity(
-    currentQuantity: number,
-    movementQuantity: number,
-    movementType: StockMovementType,
+  update(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _id?: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _dto?: UpdateStockMovementDto,
   ) {
-    if (
-      movementType === StockMovementType.IN ||
-      movementType === StockMovementType.RETURN
-    ) {
-      return currentQuantity + movementQuantity;
-    }
+    throw new BadRequestException(
+      'Stock movements are immutable audit records and cannot be modified',
+    );
+  }
 
-    if (
-      movementType === StockMovementType.OUT ||
-      movementType === StockMovementType.SALE
-    ) {
-      return currentQuantity - movementQuantity;
-    }
-
-    return movementQuantity;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  remove(_id?: string) {
+    throw new BadRequestException(
+      'Stock movements are immutable audit records and cannot be deleted',
+    );
   }
 }

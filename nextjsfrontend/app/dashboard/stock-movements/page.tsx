@@ -11,13 +11,14 @@ import { api, ApiError } from "@/lib/api";
 import type { Branch, Product } from "@/lib/api";
 import { formatDateTime, movementQuantity } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
-import { useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 export default function StockMovementsPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
   const canEdit = canManage(auth?.user.role);
   const canDelete = auth?.user.role === "OWNER";
+
   const loadMovements = useCallback(async (token: string) => {
     const [movements, products, branches] = await Promise.all([
       api.stockMovements(token),
@@ -26,6 +27,7 @@ export default function StockMovementsPage() {
     ]);
     return { movements, products, branches };
   }, []);
+
   const { data, error, isLoading, reload } = useApiResource(loadMovements, "dashboard:stock-movements");
   const movements = data?.movements ?? [];
   const products: Product[] = data?.products ?? [];
@@ -48,6 +50,7 @@ export default function StockMovementsPage() {
         note: form.note || undefined,
       });
       setForm({ type: "IN", quantity: "", note: "" });
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -60,6 +63,7 @@ export default function StockMovementsPage() {
     if (!auth?.accessToken) return;
     try {
       await api.deleteStockMovement(auth.accessToken, id);
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -98,10 +102,10 @@ export default function StockMovementsPage() {
                   movement.user?.name ?? "-",
                   formatDateTime(movement.createdAt),
                   canDelete ? (
-                    <button key="delete" onClick={() => deleteMovement(movement.id)} title={t("delete")} className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
+                    <button key="delete" onClick={() => deleteMovement(movement.id)} title="Delete movement" className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
                       <Trash2 size={14} /> {t("delete")}
                     </button>
-                  ) : t("active"),
+                  ) : <Badge tone="slate">{movement.type}</Badge>,
                 ];
               })}
             />
@@ -111,10 +115,23 @@ export default function StockMovementsPage() {
         {canEdit ? (
           <Section title={t("recordMovement")}>
             <form onSubmit={createMovement} className="space-y-4">
-              <div className="rounded-md bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-900 dark:text-slate-300">{products[0]?.name ?? t("product")} · {branches[0]?.name ?? t("branch")}</div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t("type")}<select value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as typeof form.type }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50"><option value="IN">IN</option><option value="OUT">OUT</option><option value="ADJUSTMENT">ADJUSTMENT</option><option value="RETURN">RETURN</option></select></label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t("quantity")}<input required type="number" min="1" value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" /></label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Note<input value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" /></label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                {t("type")}
+                <select value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as "IN" }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50">
+                  <option value="IN">IN</option>
+                  <option value="OUT">OUT</option>
+                  <option value="ADJUSTMENT">ADJUSTMENT</option>
+                  <option value="RETURN">RETURN</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                {t("quantity")}
+                <input required type="number" min="1" value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} placeholder="10" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+              </label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                {t("productDescription")}
+                <input value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} placeholder="Received from vendor" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+              </label>
               {actionError ? <p className="text-sm text-rose-600">{actionError}</p> : null}
               <button disabled={isSaving || !products.length || !branches.length} className="h-10 w-full rounded-md bg-slate-950 text-sm font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-slate-950">{isSaving ? t("loading") : t("recordMovement")}</button>
             </form>

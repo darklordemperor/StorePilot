@@ -1,20 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 const userSelect = {
-  id: true,
-  email: true,
-  name: true,
-  role: true,
-  isBanned: true,
-  storeId: true,
-  branchId: true,
-  createdAt: true,
-  updatedAt: true,
+  ...PUBLIC_USER_SELECT,
   store: true,
   branch: true,
 };
@@ -57,11 +50,20 @@ export class UsersService {
     const { password, ...rest } = dto;
     const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
 
-    return this.prisma.user.update({
+    const user = await this.prisma.user.update({
       where: { id },
       data: { ...rest, passwordHash },
       select: userSelect,
     });
+
+    if (dto.isBanned) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+
+    return user;
   }
 
   remove(id: string) {
