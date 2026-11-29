@@ -165,10 +165,18 @@ in a separate PowerShell session. The tests create their own fixtures and do not
 ```powershell
 $env:STOREPILOT_TEST_DATABASE_URL = 'postgresql://storepilot:storepilot@localhost:5433/storepilot_concurrency_test?schema=public'
 $env:DATABASE_URL = $env:STOREPILOT_TEST_DATABASE_URL
+$env:JWT_SECRET = 'storepilot-local-e2e'
 npm.cmd run db:generate
 npm.cmd run db:deploy
-npm.cmd --workspace nestbackend run test:e2e -- --runInBand stock-order-concurrency
+npm.cmd --workspace nestbackend run test:e2e -- --runInBand
 ```
+
+## Continuous Integration
+
+The [pull request workflow](.github/workflows/ci.yml) uses Node 22 and a disposable
+PostgreSQL 16 service. It installs dependencies from the root lockfile, applies the
+checked-in migrations, and runs `npm run verify` and the full HTTP test suite.
+The tests create their own fixtures, so CI does not run the demo seed.
 
 ## Docker Compose
 

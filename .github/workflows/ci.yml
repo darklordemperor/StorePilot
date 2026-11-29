@@ -1,0 +1,60 @@
+name: StorePilot CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify and test PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: storepilot_ci
+          POSTGRES_PASSWORD: storepilot_ci_only
+          POSTGRES_DB: storepilot_ci_test
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U storepilot_ci -d storepilot_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://storepilot_ci:storepilot_ci_only@127.0.0.1:5432/storepilot_ci_test?schema=public
+      JWT_SECRET: storepilot-ci-only-test-key
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install workspace dependencies
+        run: npm ci --include=dev
+
+      - name: Prepare Compose configuration
+        run: cp .env.example .env
+
+      - name: Apply database migrations
+        run: npm run db:deploy
+
+      - name: Run repository verification
+        run: npm run verify
+
+      - name: Run PostgreSQL HTTP tests
+        env:
+          STOREPILOT_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: npm --workspace nestbackend run test:e2e -- --runInBand
