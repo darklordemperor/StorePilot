@@ -11,6 +11,7 @@ jest.mock('../prisma/prisma.service', () => ({
 
 describe('SalesOrdersService', () => {
   const tx = {
+    $queryRaw: jest.fn(),
     branch: {
       findUnique: jest.fn(),
     },
@@ -262,6 +263,27 @@ describe('SalesOrdersService', () => {
     ).rejects.toThrow('Branch does not belong to specified store');
   });
 
+  it('rejects a new draft in an archived branch', async () => {
+    tx.branch.findUnique.mockResolvedValue({
+      ...validBranch,
+      archivedAt: new Date(),
+    });
+
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-ARCHIVED',
+          storeId: validBranch.storeId,
+          branchId: validBranch.id,
+          status: SalesOrderStatus.DRAFT,
+          items: [{ productId: validProduct.id, quantity: 1 }],
+        },
+        'user-1',
+      ),
+    ).rejects.toThrow('Archived branches cannot accept new orders');
+    expect(tx.salesOrder.create).not.toHaveBeenCalled();
+  });
+
   it('approves order from DRAFT to COMPLETED by verifying transition, deducting stock batch and syncing stats', async () => {
     const draftOrder = {
       id: 'so-draft',
@@ -279,7 +301,11 @@ describe('SalesOrdersService', () => {
       status: SalesOrderStatus.COMPLETED,
     });
 
-    await service.update('so-draft', { status: SalesOrderStatus.COMPLETED });
+    await service.update(
+      'so-draft',
+      { status: SalesOrderStatus.COMPLETED },
+      'manager-1',
+    );
 
     expect(inventoryDomainService.deductStockBatch).toHaveBeenCalledWith(
       tx,
@@ -288,7 +314,7 @@ describe('SalesOrdersService', () => {
       ]),
       'branch-1',
       'so-draft',
-      'user-1',
+      'manager-1',
       'Approved sales order SO-999',
     );
     expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
@@ -318,9 +344,11 @@ describe('SalesOrdersService', () => {
       status: SalesOrderStatus.CANCELLED,
     });
 
-    await service.update('so-completed', {
-      status: SalesOrderStatus.CANCELLED,
-    });
+    await service.update(
+      'so-completed',
+      { status: SalesOrderStatus.CANCELLED },
+      'manager-1',
+    );
 
     expect(inventoryDomainService.restoreStockBatch).toHaveBeenCalledWith(
       tx,
@@ -329,7 +357,7 @@ describe('SalesOrdersService', () => {
       ]),
       'branch-1',
       'so-completed',
-      'user-1',
+      'manager-1',
       'CANCELLED sales order SO-888',
     );
     expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
@@ -352,7 +380,11 @@ describe('SalesOrdersService', () => {
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(cancelledOrder);
 
     await expect(
-      service.update('so-cancelled', { status: SalesOrderStatus.COMPLETED }),
+      service.update(
+        'so-cancelled',
+        { status: SalesOrderStatus.COMPLETED },
+        'manager-1',
+      ),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -369,7 +401,7 @@ describe('SalesOrdersService', () => {
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
     tx.salesOrder.delete.mockResolvedValue(completedOrder);
 
-    await service.remove('so-del');
+    await service.remove('so-del', 'owner-1');
 
     expect(inventoryDomainService.restoreStockBatch).toHaveBeenCalledWith(
       tx,
@@ -378,7 +410,7 @@ describe('SalesOrdersService', () => {
       ]),
       'branch-1',
       'so-del',
-      'user-1',
+      'owner-1',
       'Deleted sales order SO-DEL-1',
     );
     expect(statisticsService.syncMetrics).toHaveBeenCalledWith(

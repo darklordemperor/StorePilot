@@ -3,13 +3,19 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
+import { InventoryDomainService } from './inventory-domain.service';
 
 @Injectable()
 export class InventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly inventoryDomainService: InventoryDomainService,
+  ) {}
 
-  create(dto: CreateInventoryStockDto) {
-    return this.prisma.inventoryStock.create({ data: dto });
+  create(dto: CreateInventoryStockDto, userId: string) {
+    return this.prisma.$transaction((tx) =>
+      this.inventoryDomainService.createBalance(tx, dto, userId),
+    );
   }
 
   findAll(query?: PaginationQueryDto) {
@@ -57,11 +63,19 @@ export class InventoryService {
     });
   }
 
-  update(id: string, dto: UpdateInventoryStockDto) {
-    return this.prisma.inventoryStock.update({ where: { id }, data: dto });
+  update(id: string, dto: UpdateInventoryStockDto, userId: string) {
+    const { quantity } = dto;
+    if (quantity == null) {
+      return this.prisma.inventoryStock.findUniqueOrThrow({ where: { id } });
+    }
+    return this.prisma.$transaction((tx) =>
+      this.inventoryDomainService.updateBalance(tx, id, quantity, userId),
+    );
   }
 
-  remove(id: string) {
-    return this.prisma.inventoryStock.delete({ where: { id } });
+  remove(id: string, userId: string) {
+    return this.prisma.$transaction((tx) =>
+      this.inventoryDomainService.removeBalance(tx, id, userId),
+    );
   }
 }

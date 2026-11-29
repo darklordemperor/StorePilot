@@ -55,14 +55,18 @@ export class SalesOrdersController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateSalesOrderDto,
+    @CurrentUser() user: CurrentUserType,
   ) {
-    return this.salesOrdersService.update(id, dto);
+    return this.salesOrdersService.update(id, dto, user.userId);
   }
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER)
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.salesOrdersService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.remove(id, user.userId);
   }
 }

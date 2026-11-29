@@ -10,9 +10,12 @@ jest.mock('../prisma/prisma.service', () => ({
 
 describe('StockMovementsService', () => {
   const tx = {
+    $queryRaw: jest.fn((_query: TemplateStringsArray, ids: string | string[]) =>
+      Promise.resolve((Array.isArray(ids) ? ids : [ids]).map((id) => ({ id }))),
+    ),
     inventoryStock: {
-      findUnique: jest.fn(),
       upsert: jest.fn(),
+      updateMany: jest.fn(),
     },
     stockMovement: {
       create: jest.fn(),
@@ -35,7 +38,6 @@ describe('StockMovementsService', () => {
   });
 
   it('increments inventory for incoming stock via inventory domain service', async () => {
-    tx.inventoryStock.findUnique.mockResolvedValue({ quantity: 10 });
     tx.stockMovement.create.mockResolvedValue({ id: 'movement-1' });
 
     await service.create(
@@ -50,14 +52,14 @@ describe('StockMovementsService', () => {
 
     expect(tx.inventoryStock.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        update: { quantity: 15 },
-        create: expect.objectContaining({ quantity: 15 }) as unknown,
+        update: { quantity: { increment: 5 } },
+        create: expect.objectContaining({ quantity: 5 }) as unknown,
       }),
     );
   });
 
   it('blocks movements that would create negative stock', async () => {
-    tx.inventoryStock.findUnique.mockResolvedValue({ quantity: 3 });
+    tx.inventoryStock.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
       service.create(

@@ -7,114 +7,144 @@ import {
 
 describe('InventoryDomainService', () => {
   let service: InventoryDomainService;
+  const lockTargets = jest.fn(
+    (_query: TemplateStringsArray, ids: string | string[]) =>
+      Promise.resolve((Array.isArray(ids) ? ids : [ids]).map((id) => ({ id }))),
+  );
 
   beforeEach(() => {
     service = new InventoryDomainService();
   });
 
-  describe('computeNextQuantity', () => {
-    it('handles IN movement type by adding quantity', () => {
-      expect(service.computeNextQuantity(10, 5, StockMovementType.IN)).toBe(15);
-    });
-
-    it('handles RETURN movement type by adding quantity', () => {
-      expect(service.computeNextQuantity(10, 2, StockMovementType.RETURN)).toBe(
-        12,
-      );
-    });
-
-    it('handles OUT movement type by subtracting quantity', () => {
-      expect(service.computeNextQuantity(10, 4, StockMovementType.OUT)).toBe(6);
-    });
-
-    it('handles SALE movement type by subtracting quantity', () => {
-      expect(service.computeNextQuantity(10, 10, StockMovementType.SALE)).toBe(
-        0,
-      );
-    });
-
-    it('handles ADJUSTMENT movement type by setting target quantity', () => {
-      expect(
-        service.computeNextQuantity(10, 42, StockMovementType.ADJUSTMENT),
-      ).toBe(42);
-    });
-
-    it('throws BadRequestException if OUT would cause negative stock', () => {
-      expect(() =>
-        service.computeNextQuantity(5, 6, StockMovementType.OUT),
-      ).toThrow(BadRequestException);
-    });
-
-    it('throws BadRequestException if SALE would cause negative stock', () => {
-      expect(() =>
-        service.computeNextQuantity(0, 1, StockMovementType.SALE),
-      ).toThrow(BadRequestException);
-    });
-
-    it('throws BadRequestException if movement quantity is negative', () => {
-      expect(() =>
-        service.computeNextQuantity(10, -5, StockMovementType.IN),
-      ).toThrow('Movement quantity cannot be negative');
-    });
-  });
-
   describe('recordMovement', () => {
     const tx = {
+      $queryRaw: lockTargets,
       inventoryStock: {
-        findUnique: jest.fn(),
         upsert: jest.fn(),
+        updateMany: jest.fn(),
       },
       stockMovement: {
         create: jest.fn(),
       },
     };
+    const stockKey = { productId: 'prod-1', branchId: 'branch-1' };
 
     beforeEach(() => {
       jest.clearAllMocks();
     });
 
-    it('records movement and updates inventory atomically', async () => {
-      tx.inventoryStock.findUnique.mockResolvedValue({ quantity: 20 });
-      tx.stockMovement.create.mockResolvedValue({ id: 'mov-123' });
+    it.each([StockMovementType.OUT, StockMovementType.SALE])(
+      'records %s after a guarded decrement',
+      async (type) => {
+        tx.inventoryStock.updateMany.mockResolvedValue({ count: 1 });
+        tx.stockMovement.create.mockResolvedValue({ id: 'mov-123' });
 
-      const result = await service.recordMovement(
-        tx as unknown as TransactionClient,
-        {
-          type: StockMovementType.SALE,
-          quantity: 5,
-          productId: 'prod-1',
-          branchId: 'branch-1',
-          userId: 'user-1',
-          salesOrderId: 'so-1',
-          note: 'Test sale',
-        },
-      );
-
-      expect(tx.inventoryStock.upsert).toHaveBeenCalledWith({
-        where: {
-          productId_branchId: {
-            productId: 'prod-1',
-            branchId: 'branch-1',
-          },
-        },
-        update: { quantity: 15 },
-        create: {
-          productId: 'prod-1',
-          branchId: 'branch-1',
-          quantity: 15,
-        },
-      });
-      expect(tx.stockMovement.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            type: StockMovementType.SALE,
+        const result = await service.recordMovement(
+          tx as unknown as TransactionClient,
+          {
+            type,
             quantity: 5,
             productId: 'prod-1',
             branchId: 'branch-1',
-          }) as unknown,
+            userId: 'user-1',
+            salesOrderId: 'so-1',
+            note: 'Test sale',
+          },
+        );
+
+        expect(tx.inventoryStock.updateMany).toHaveBeenCalledWith({
+          where: { ...stockKey, quantity: { gte: 5 } },
+          data: { quantity: { decrement: 5 } },
+        });
+        expect(tx.stockMovement.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              type,
+              quantity: 5,
+              productId: 'prod-1',
+              branchId: 'branch-1',
+            }) as unknown,
+          }),
+        );
+        expect(result).toEqual({ id: 'mov-123' });
+      },
+    );
+
+    it.each([StockMovementType.IN, StockMovementType.RETURN])(
+      'increments the current stock for %s',
+      async (type) => {
+        await service.recordMovement(tx as unknown as TransactionClient, {
+          ...stockKey,
+          type,
+          quantity: 5,
+        });
+
+        expect(tx.inventoryStock.upsert).toHaveBeenCalledWith({
+          where: { productId_branchId: stockKey },
+          update: { quantity: { increment: 5 } },
+          create: { ...stockKey, quantity: 5 },
+        });
+      },
+    );
+
+    it.each([0, 42])(
+      'sets the stock to exactly %i for adjustments',
+      async (quantity) => {
+        await service.recordMovement(tx as unknown as TransactionClient, {
+          ...stockKey,
+          type: StockMovementType.ADJUSTMENT,
+          quantity,
+        });
+
+        expect(tx.inventoryStock.upsert).toHaveBeenCalledWith({
+          where: { productId_branchId: stockKey },
+          update: { quantity },
+          create: { ...stockKey, quantity },
+        });
+      },
+    );
+
+    it.each([StockMovementType.OUT, StockMovementType.SALE])(
+      'rejects %s when stock is insufficient',
+      async (type) => {
+        tx.inventoryStock.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(
+          service.recordMovement(tx as unknown as TransactionClient, {
+            ...stockKey,
+            type,
+            quantity: 5,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(tx.stockMovement.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects negative adjustments', async () => {
+      await expect(
+        service.recordMovement(tx as unknown as TransactionClient, {
+          ...stockKey,
+          type: StockMovementType.ADJUSTMENT,
+          quantity: -1,
         }),
-      );
-      expect(result).toEqual({ id: 'mov-123' });
+      ).rejects.toThrow('Movement quantity cannot be negative');
+      expect(tx.inventoryStock.upsert).not.toHaveBeenCalled();
+    });
+
+    it('rejects movements for archived products before writing inventory', async () => {
+      lockTargets
+        .mockResolvedValueOnce([{ id: stockKey.branchId }])
+        .mockResolvedValueOnce([]);
+
+      await expect(
+        service.recordMovement(tx as unknown as TransactionClient, {
+          ...stockKey,
+          type: StockMovementType.IN,
+          quantity: 5,
+        }),
+      ).rejects.toThrow('Stock requires existing, non-archived products');
+      expect(tx.inventoryStock.upsert).not.toHaveBeenCalled();
+      expect(tx.stockMovement.create).not.toHaveBeenCalled();
     });
 
     it('rejects non-positive quantity for standard movements', async () => {
@@ -131,6 +161,7 @@ describe('InventoryDomainService', () => {
 
   describe('deductStockBatch', () => {
     const tx = {
+      $queryRaw: lockTargets,
       inventoryStock: {
         updateMany: jest.fn(),
       },

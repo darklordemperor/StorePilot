@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
+import { lockSalesOrder } from './lock-sales-order';
 
 @Injectable()
 export class SalesOrdersService {
@@ -36,6 +37,11 @@ export class SalesOrdersService {
       });
       if (!branch) {
         throw new BadRequestException('Branch not found');
+      }
+      if (branch.archivedAt) {
+        throw new BadRequestException(
+          'Archived branches cannot accept new orders',
+        );
       }
       if (branch.storeId !== dto.storeId) {
         throw new BadRequestException(
@@ -76,7 +82,7 @@ export class SalesOrdersService {
             `Product ${product.name} does not belong to store ${dto.storeId}`,
           );
         }
-        if (!product.isActive) {
+        if (!product.isActive || product.archivedAt) {
           throw new BadRequestException(`Product ${product.name} is inactive`);
         }
       }
@@ -204,8 +210,9 @@ export class SalesOrdersService {
     });
   }
 
-  update(id: string, dto: UpdateSalesOrderDto) {
+  update(id: string, dto: UpdateSalesOrderDto, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, id);
       const existing = await tx.salesOrder.findUniqueOrThrow({
         where: { id },
         include: {
@@ -228,7 +235,7 @@ export class SalesOrdersService {
             existing.items,
             existing.branchId,
             existing.id,
-            existing.userId,
+            actorId,
             `Approved sales order ${existing.orderNumber}`,
           );
 
@@ -254,7 +261,7 @@ export class SalesOrdersService {
             existing.items,
             existing.branchId,
             existing.id,
-            existing.userId,
+            actorId,
             `${dto.status} sales order ${existing.orderNumber}`,
           );
 
@@ -293,8 +300,9 @@ export class SalesOrdersService {
     });
   }
 
-  remove(id: string) {
+  remove(id: string, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, id);
       const existing = await tx.salesOrder.findUniqueOrThrow({
         where: { id },
         include: { items: true },
@@ -306,7 +314,7 @@ export class SalesOrdersService {
           existing.items,
           existing.branchId,
           existing.id,
-          existing.userId,
+          actorId,
           `Deleted sales order ${existing.orderNumber}`,
         );
 

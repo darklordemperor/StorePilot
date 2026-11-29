@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
@@ -32,7 +32,24 @@ export class StoresService {
     });
   }
 
-  remove(id: string) {
-    return this.prisma.store.delete({ where: { id } });
+  async remove(id: string) {
+    try {
+      return await this.prisma.store.delete({ where: { id } });
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      // The PostgreSQL adapter reports ON DELETE RESTRICT as SQLSTATE 23001.
+      if (
+        (error instanceof Error && 'code' in error && error.code === 'P2003') ||
+        (typeof cause === 'object' &&
+          cause !== null &&
+          'code' in cause &&
+          cause.code === '23001')
+      ) {
+        throw new ConflictException(
+          'A store with protected inventory or sales history cannot be deleted',
+        );
+      }
+      throw error;
+    }
   }
 }

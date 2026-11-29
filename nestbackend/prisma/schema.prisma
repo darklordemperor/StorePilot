@@ -83,6 +83,7 @@ model Branch {
   name           String
   code           String?
   address        String?
+  archivedAt     DateTime?        @db.Timestamptz(3)
   storeId        String
   store          Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
   users          User[]
@@ -118,6 +119,7 @@ model Product {
   price           Decimal          @default(0)
   cost            Decimal          @default(0)
   isActive        Boolean          @default(true)
+  archivedAt      DateTime?        @db.Timestamptz(3)
   storeId         String
   categoryId      String?
   store           Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -138,8 +140,8 @@ model InventoryStock {
   quantity  Int      @default(0)
   productId String
   branchId  String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -156,8 +158,8 @@ model StockMovement {
   branchId     String
   userId       String?
   salesOrderId String?
-  product      Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
-  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  product      Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
   user         User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
   salesOrder   SalesOrder?       @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   createdAt    DateTime          @default(now())

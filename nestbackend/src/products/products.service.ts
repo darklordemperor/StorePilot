@@ -56,10 +56,19 @@ export class ProductsService {
   }
 
   update(id: string, dto: UpdateProductDto) {
-    return this.prisma.product.update({ where: { id }, data: dto });
+    return this.prisma.product.update({
+      where: { id, archivedAt: null },
+      data: dto,
+    });
   }
 
   remove(id: string) {
-    return this.prisma.product.delete({ where: { id } });
+    return this.prisma.$transaction(async (tx) => {
+      await tx.product.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: new Date(), isActive: false },
+      });
+      return tx.product.findUniqueOrThrow({ where: { id } });
+    });
   }
 }

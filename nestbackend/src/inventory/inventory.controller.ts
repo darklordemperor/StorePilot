@@ -10,7 +10,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  CurrentUser,
+  type CurrentUser as CurrentUserType,
+} from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -30,8 +34,14 @@ export class InventoryController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post()
-  create(@Body() dto: CreateInventoryStockDto) {
-    return this.inventoryService.create(dto);
+  @ApiOperation({
+    summary: 'Create an inventory balance and record its opening adjustment',
+  })
+  create(
+    @Body() dto: CreateInventoryStockDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.inventoryService.create(dto, user.userId);
   }
 
   @Get()
@@ -47,17 +57,27 @@ export class InventoryController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Patch(':id')
+  @ApiOperation({
+    summary: 'Set an inventory balance and record an adjustment',
+  })
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateInventoryStockDto,
+    @CurrentUser() user: CurrentUserType,
   ) {
-    return this.inventoryService.update(id, dto);
+    return this.inventoryService.update(id, dto, user.userId);
   }
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER)
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inventoryService.remove(id);
+  @ApiOperation({
+    summary: 'Remove an inventory balance and record an adjustment to zero',
+  })
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.inventoryService.remove(id, user.userId);
   }
 }

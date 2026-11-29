@@ -1,6 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  lockSalesOrder,
+  lockSalesOrderForItem,
+} from '../sales-orders/lock-sales-order';
 import { CreateSalesOrderItemRecordDto } from './dto/create-sales-order-item-record.dto';
 import { UpdateSalesOrderItemDto } from './dto/update-sales-order-item.dto';
 
@@ -14,6 +18,7 @@ export class SalesOrderItemsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, dto.salesOrderId);
       const order = await tx.salesOrder.findUniqueOrThrow({
         where: { id: dto.salesOrderId },
       });
@@ -27,6 +32,11 @@ export class SalesOrderItemsService {
       const product = await tx.product.findUniqueOrThrow({
         where: { id: dto.productId },
       });
+      if (product.archivedAt) {
+        throw new BadRequestException(
+          'Archived products cannot be added to an order',
+        );
+      }
       const unitPrice = dto.unitPrice ?? Number(product.price);
       const lineTotal = Math.round(unitPrice * dto.quantity * 100) / 100;
 
@@ -70,6 +80,7 @@ export class SalesOrderItemsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrderForItem(tx, id);
       const existing = await tx.salesOrderItem.findUniqueOrThrow({
         where: { id },
         include: { salesOrder: true },
@@ -108,6 +119,7 @@ export class SalesOrderItemsService {
 
   remove(id: string) {
     return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrderForItem(tx, id);
       const existing = await tx.salesOrderItem.findUniqueOrThrow({
         where: { id },
         include: { salesOrder: true },

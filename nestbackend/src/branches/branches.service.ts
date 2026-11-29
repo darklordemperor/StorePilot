@@ -26,10 +26,19 @@ export class BranchesService {
   }
 
   update(id: string, dto: UpdateBranchDto) {
-    return this.prisma.branch.update({ where: { id }, data: dto });
+    return this.prisma.branch.update({
+      where: { id, archivedAt: null },
+      data: dto,
+    });
   }
 
   remove(id: string) {
-    return this.prisma.branch.delete({ where: { id } });
+    return this.prisma.$transaction(async (tx) => {
+      await tx.branch.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+      return tx.branch.findUniqueOrThrow({ where: { id } });
+    });
   }
 }
