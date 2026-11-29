@@ -1,0 +1,93 @@
+import { UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Role } from '../generated/prisma/enums';
+import { PrismaService } from '../prisma/prisma.service';
+import { JwtStrategy } from './jwt.strategy';
+
+jest.mock('../prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
+describe('JwtStrategy', () => {
+  const configService = {
+    get: jest.fn((key: string) => {
+      if (key === 'JWT_SECRET') return 'test-jwt-secret';
+      return null;
+    }),
+  } as unknown as ConfigService;
+
+  const prisma = {
+    user: {
+      findUnique: jest.fn(),
+    },
+  };
+
+  let strategy: JwtStrategy;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    strategy = new JwtStrategy(
+      configService,
+      prisma as unknown as PrismaService,
+    );
+  });
+
+  it('validates active user and returns current identity and role', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'staff@storepilot.local',
+      role: Role.STAFF,
+      isBanned: false,
+    });
+
+    const result = await strategy.validate({
+      sub: 'user-1',
+      email: 'staff@storepilot.local',
+      role: 'OUTDATED_ROLE',
+    });
+
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        isBanned: true,
+      },
+    });
+    expect(result).toEqual({
+      userId: 'user-1',
+      email: 'staff@storepilot.local',
+      role: Role.STAFF,
+    });
+  });
+
+  it('rejects validation when user is not found in database', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      strategy.validate({
+        sub: 'deleted-user',
+        email: 'deleted@storepilot.local',
+        role: Role.STAFF,
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects validation when user is banned', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'banned-user',
+      email: 'banned@storepilot.local',
+      role: Role.STAFF,
+      isBanned: true,
+    });
+
+    await expect(
+      strategy.validate({
+        sub: 'banned-user',
+        email: 'banned@storepilot.local',
+        role: Role.STAFF,
+      }),
+    ).rejects.toThrow('Your account is banned');
+  });
+});

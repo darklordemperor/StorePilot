@@ -1,0 +1,234 @@
+import { PrismaService } from '../prisma/prisma.service';
+import { StatisticsService, TransactionClient } from './statistics.service';
+
+jest.mock('../prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
+describe('StatisticsService', () => {
+  type MockPrismaService = {
+    businessStatistic: {
+      findFirst: jest.Mock;
+      findMany: jest.Mock;
+    };
+  };
+
+  const prisma: MockPrismaService = {
+    businessStatistic: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+    },
+  };
+
+  let service: StatisticsService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new StatisticsService(prisma as unknown as PrismaService);
+  });
+
+  describe('findAll', () => {
+    const mockStatRows = [
+      {
+        id: 'stat-1',
+        date: new Date('2026-06-28T00:00:00.000Z'),
+        revenue: 100.5,
+        orderCount: 2,
+        unitsSold: 5,
+        productBuyCount: 4,
+        productReturnCount: 1,
+        customerCount: 2,
+      },
+      {
+        id: 'stat-2',
+        date: new Date('2026-06-29T00:00:00.000Z'),
+        revenue: 250.0,
+        orderCount: 3,
+        unitsSold: 8,
+        productBuyCount: 7,
+        productReturnCount: 0,
+        customerCount: 3,
+      },
+    ];
+
+    it('returns 7-day week statistics based on the latest available date', async () => {
+      const latestDate = new Date(Date.UTC(2026, 5, 29, 12, 0, 0));
+      prisma.businessStatistic.findFirst.mockResolvedValue({
+        date: latestDate,
+      });
+      prisma.businessStatistic.findMany.mockResolvedValue(mockStatRows);
+
+      const result = await service.findAll({ period: 'week' });
+
+      expect(prisma.businessStatistic.findMany).toHaveBeenCalledWith({
+        where: {
+          date: {
+            gte: new Date(Date.UTC(2026, 5, 23, 0, 0, 0, 0)),
+            lte: new Date(Date.UTC(2026, 5, 29, 23, 59, 59, 999)),
+          },
+        },
+        orderBy: { date: 'asc' },
+      });
+
+      expect(result.period).toBe('week');
+      expect(result.startDate).toBe('2026-06-23');
+      expect(result.endDate).toBe('2026-06-29');
+      expect(result.totals).toEqual({
+        revenue: 350.5,
+        orderCount: 5,
+        unitsSold: 13,
+        productBuyCount: 11,
+        productReturnCount: 1,
+        customerCount: 5,
+      });
+      expect(result.series).toHaveLength(2);
+      expect(result.mix).toEqual([
+        { label: 'Orders', value: 5 },
+        { label: 'Product buys', value: 11 },
+        { label: 'Returns', value: 1 },
+      ]);
+    });
+
+    it('returns month statistics for a requested month and year', async () => {
+      prisma.businessStatistic.findFirst.mockResolvedValue({
+        date: new Date(Date.UTC(2026, 5, 30)),
+      });
+      prisma.businessStatistic.findMany.mockResolvedValue([]);
+
+      const result = await service.findAll({
+        period: 'month',
+        month: 5,
+        year: 2026,
+      });
+
+      expect(prisma.businessStatistic.findMany).toHaveBeenCalledWith({
+        where: {
+          date: {
+            gte: new Date(Date.UTC(2026, 4, 1, 0, 0, 0, 0)),
+            lte: new Date(Date.UTC(2026, 4, 31, 23, 59, 59, 999)),
+          },
+        },
+        orderBy: { date: 'asc' },
+      });
+
+      expect(result.period).toBe('month');
+      expect(result.month).toBe(5);
+      expect(result.year).toBe(2026);
+      expect(result.startDate).toBe('2026-05-01');
+      expect(result.endDate).toBe('2026-05-31');
+    });
+
+    it('returns year statistics for a requested year', async () => {
+      prisma.businessStatistic.findFirst.mockResolvedValue(null);
+      prisma.businessStatistic.findMany.mockResolvedValue([]);
+
+      const result = await service.findAll({
+        period: 'year',
+        year: 2025,
+      });
+
+      expect(prisma.businessStatistic.findMany).toHaveBeenCalledWith({
+        where: {
+          date: {
+            gte: new Date(Date.UTC(2025, 0, 1, 0, 0, 0, 0)),
+            lte: new Date(Date.UTC(2025, 11, 31, 23, 59, 59, 999)),
+          },
+        },
+        orderBy: { date: 'asc' },
+      });
+
+      expect(result.period).toBe('year');
+      expect(result.year).toBe(2025);
+      expect(result.startDate).toBe('2025-01-01');
+      expect(result.endDate).toBe('2025-12-31');
+    });
+
+    it('uses fallback date (2026-06-30 UTC) when database has no existing statistics', async () => {
+      prisma.businessStatistic.findFirst.mockResolvedValue(null);
+      prisma.businessStatistic.findMany.mockResolvedValue([]);
+
+      const result = await service.findAll({});
+
+      expect(result.period).toBe('week');
+      expect(result.startDate).toBe('2026-06-24');
+      expect(result.endDate).toBe('2026-06-30');
+    });
+  });
+
+  describe('syncMetrics', () => {
+    it('upserts metrics into businessStatistic atomically by UTC day', async () => {
+      const tx = {
+        businessStatistic: {
+          upsert: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      const syncDate = new Date(Date.UTC(2026, 6, 15, 14, 30, 0));
+
+      await service.syncMetrics(tx as unknown as TransactionClient, {
+        revenue: 120.75,
+        orderCount: 1,
+        unitsSold: 3,
+        productBuyCount: 3,
+        productReturnCount: 0,
+        customerCount: 1,
+        date: syncDate,
+      });
+
+      const expectedDayStart = new Date(Date.UTC(2026, 6, 15, 0, 0, 0, 0));
+
+      expect(tx.businessStatistic.upsert).toHaveBeenCalledWith({
+        where: { date: expectedDayStart },
+        update: {
+          revenue: { increment: 120.75 },
+          orderCount: { increment: 1 },
+          unitsSold: { increment: 3 },
+          productBuyCount: { increment: 3 },
+          productReturnCount: { increment: 0 },
+          customerCount: { increment: 1 },
+        },
+        create: {
+          date: expectedDayStart,
+          revenue: 120.75,
+          orderCount: 1,
+          unitsSold: 3,
+          productBuyCount: 3,
+          productReturnCount: 0,
+          customerCount: 1,
+        },
+      });
+    });
+
+    it('defaults date to current day and clamps negative values on create', async () => {
+      const tx = {
+        businessStatistic: {
+          upsert: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      await service.syncMetrics(tx as unknown as TransactionClient, {
+        revenue: -50.0,
+        orderCount: -1,
+        unitsSold: -2,
+        productReturnCount: 2,
+      });
+
+      expect(tx.businessStatistic.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({
+            revenue: { increment: -50.0 },
+            orderCount: { increment: -1 },
+            unitsSold: { increment: -2 },
+            productReturnCount: { increment: 2 },
+          }) as unknown,
+          create: expect.objectContaining({
+            revenue: 0,
+            orderCount: 0,
+            unitsSold: 0,
+            productReturnCount: 2,
+          }) as unknown,
+        }),
+      );
+    });
+  });
+});

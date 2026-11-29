@@ -1,0 +1,471 @@
+import { BadRequestException } from '@nestjs/common';
+import { SalesOrderStatus } from '../generated/prisma/enums';
+import { InventoryDomainService } from '../inventory/inventory-domain.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { StatisticsService } from '../statistics/statistics.service';
+import { SalesOrdersService } from './sales-orders.service';
+
+jest.mock('../prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
+describe('SalesOrdersService', () => {
+  const tx = {
+    $queryRaw: jest.fn(),
+    branch: {
+      findUnique: jest.fn(),
+    },
+    customer: {
+      findUnique: jest.fn(),
+    },
+    product: {
+      findMany: jest.fn(),
+    },
+    inventoryStock: {
+      findMany: jest.fn(),
+    },
+    salesOrder: {
+      create: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
+
+  type MockPrismaService = {
+    $transaction: jest.Mock;
+    salesOrder: {
+      findMany: jest.Mock;
+      findUniqueOrThrow: jest.Mock;
+    };
+  };
+
+  const prisma: MockPrismaService = {
+    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
+      callback(tx),
+    ),
+    salesOrder: {
+      findMany: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+    },
+  };
+
+  type MockInventoryDomainService = {
+    recordMovement: jest.Mock;
+    deductStockBatch: jest.Mock;
+    restoreStockBatch: jest.Mock;
+  };
+
+  type MockStatisticsService = {
+    syncMetrics: jest.Mock;
+  };
+
+  const inventoryDomainService: MockInventoryDomainService = {
+    recordMovement: jest.fn(),
+    deductStockBatch: jest.fn(),
+    restoreStockBatch: jest.fn(),
+  };
+
+  const statisticsService: MockStatisticsService = {
+    syncMetrics: jest.fn(),
+  };
+
+  let service: SalesOrdersService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    inventoryDomainService.deductStockBatch.mockResolvedValue(undefined);
+    inventoryDomainService.restoreStockBatch.mockResolvedValue(undefined);
+    service = new SalesOrdersService(
+      prisma as unknown as PrismaService,
+      inventoryDomainService as unknown as InventoryDomainService,
+      statisticsService as unknown as StatisticsService,
+    );
+  });
+
+  const validBranch = {
+    id: 'branch-1',
+    storeId: 'store-1',
+    name: 'Main Branch',
+  };
+  const validProduct = {
+    id: 'prod-1',
+    storeId: 'store-1',
+    name: 'Coffee Beans',
+    price: 15.5,
+    isActive: true,
+  };
+
+  it('creates a DRAFT sales order without deducting stock or syncing metrics', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([validProduct]);
+    tx.salesOrder.create.mockResolvedValue({
+      id: 'so-1',
+      status: SalesOrderStatus.DRAFT,
+    });
+
+    const result = await service.create(
+      {
+        orderNumber: 'SO-1001',
+        status: SalesOrderStatus.DRAFT,
+        storeId: 'store-1',
+        branchId: 'branch-1',
+        items: [{ productId: 'prod-1', quantity: 2 }],
+      },
+      'user-1',
+    );
+
+    expect(result.id).toBe('so-1');
+    expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
+    expect(statisticsService.syncMetrics).not.toHaveBeenCalled();
+  });
+
+  it('creates a COMPLETED sales order, deducts stock via batch decrement and syncs statistics', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([validProduct]);
+    tx.salesOrder.create.mockResolvedValue({
+      id: 'so-1',
+      status: SalesOrderStatus.COMPLETED,
+    });
+
+    await service.create(
+      {
+        orderNumber: 'SO-1002',
+        status: SalesOrderStatus.COMPLETED,
+        storeId: 'store-1',
+        branchId: 'branch-1',
+        items: [{ productId: 'prod-1', quantity: 3 }],
+      },
+      'user-1',
+    );
+
+    expect(inventoryDomainService.deductStockBatch).toHaveBeenCalledWith(
+      tx,
+      expect.arrayContaining([
+        expect.objectContaining({
+          productId: 'prod-1',
+          quantity: 3,
+        }),
+      ]),
+      'branch-1',
+      'so-1',
+      'user-1',
+      'Sales order SO-1002',
+    );
+    expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        revenue: 46.5,
+        orderCount: 1,
+        unitsSold: 3,
+      }),
+    );
+  });
+
+  it('handles duplicate product IDs in order items by fetching unique products and delegating to deductStockBatch', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([validProduct]);
+    tx.salesOrder.create.mockResolvedValue({
+      id: 'so-dup',
+      status: SalesOrderStatus.COMPLETED,
+    });
+
+    await service.create(
+      {
+        orderNumber: 'SO-1003',
+        status: SalesOrderStatus.COMPLETED,
+        storeId: 'store-1',
+        branchId: 'branch-1',
+        items: [
+          { productId: 'prod-1', quantity: 2 },
+          { productId: 'prod-1', quantity: 3 },
+        ],
+      },
+      'user-1',
+    );
+
+    expect(tx.product.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['prod-1'] } },
+    });
+    expect(inventoryDomainService.deductStockBatch).toHaveBeenCalledWith(
+      tx,
+      expect.arrayContaining([
+        expect.objectContaining({ productId: 'prod-1', quantity: 2 }),
+        expect.objectContaining({ productId: 'prod-1', quantity: 3 }),
+      ]),
+      'branch-1',
+      'so-dup',
+      'user-1',
+      'Sales order SO-1003',
+    );
+  });
+
+  it('rejects order if stock deduction fails (insufficient stock / race condition)', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([validProduct]);
+    tx.salesOrder.create.mockResolvedValue({
+      id: 'so-1004',
+      status: SalesOrderStatus.COMPLETED,
+    });
+    inventoryDomainService.deductStockBatch.mockRejectedValueOnce(
+      new BadRequestException('Insufficient stock to complete operation'),
+    );
+
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-1004',
+          status: SalesOrderStatus.COMPLETED,
+          storeId: 'store-1',
+          branchId: 'branch-1',
+          items: [{ productId: 'prod-1', quantity: 5 }],
+        },
+        'user-1',
+      ),
+    ).rejects.toThrow('Insufficient stock to complete operation');
+  });
+
+  it('rejects order if product does not belong to specified store', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([
+      { ...validProduct, storeId: 'other-store' },
+    ]);
+
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-1005',
+          storeId: 'store-1',
+          branchId: 'branch-1',
+          items: [{ productId: 'prod-1', quantity: 1 }],
+        },
+        'user-1',
+      ),
+    ).rejects.toThrow('Product Coffee Beans does not belong to store store-1');
+  });
+
+  it('rejects order if branch does not belong to specified store', async () => {
+    tx.branch.findUnique.mockResolvedValue({
+      ...validBranch,
+      storeId: 'other-store',
+    });
+
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-1006',
+          storeId: 'store-1',
+          branchId: 'branch-1',
+          items: [{ productId: 'prod-1', quantity: 1 }],
+        },
+        'user-1',
+      ),
+    ).rejects.toThrow('Branch does not belong to specified store');
+  });
+
+  it('rejects a new draft in an archived branch', async () => {
+    tx.branch.findUnique.mockResolvedValue({
+      ...validBranch,
+      archivedAt: new Date(),
+    });
+
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-ARCHIVED',
+          storeId: validBranch.storeId,
+          branchId: validBranch.id,
+          status: SalesOrderStatus.DRAFT,
+          items: [{ productId: validProduct.id, quantity: 1 }],
+        },
+        'user-1',
+      ),
+    ).rejects.toThrow('Archived branches cannot accept new orders');
+    expect(tx.salesOrder.create).not.toHaveBeenCalled();
+  });
+
+  it('approves order from DRAFT to COMPLETED by verifying transition, deducting stock batch and syncing stats', async () => {
+    const draftOrder = {
+      id: 'so-draft',
+      orderNumber: 'SO-999',
+      status: SalesOrderStatus.DRAFT,
+      totalAmount: 31,
+      branchId: 'branch-1',
+      userId: 'user-1',
+      customerId: null,
+      items: [{ productId: 'prod-1', quantity: 2, product: validProduct }],
+    };
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue(draftOrder);
+    tx.salesOrder.update.mockResolvedValue({
+      ...draftOrder,
+      status: SalesOrderStatus.COMPLETED,
+    });
+
+    await service.update(
+      'so-draft',
+      { status: SalesOrderStatus.COMPLETED },
+      'manager-1',
+    );
+
+    expect(inventoryDomainService.deductStockBatch).toHaveBeenCalledWith(
+      tx,
+      expect.arrayContaining([
+        expect.objectContaining({ productId: 'prod-1', quantity: 2 }),
+      ]),
+      'branch-1',
+      'so-draft',
+      'manager-1',
+      'Approved sales order SO-999',
+    );
+    expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        revenue: 31,
+        orderCount: 1,
+        unitsSold: 2,
+      }),
+    );
+  });
+
+  it('cancels COMPLETED order by restoring stock batch with RETURN movements and reversing stats', async () => {
+    const completedOrder = {
+      id: 'so-completed',
+      orderNumber: 'SO-888',
+      status: SalesOrderStatus.COMPLETED,
+      totalAmount: 31,
+      branchId: 'branch-1',
+      userId: 'user-1',
+      customerId: null,
+      items: [{ productId: 'prod-1', quantity: 2, product: validProduct }],
+    };
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
+    tx.salesOrder.update.mockResolvedValue({
+      ...completedOrder,
+      status: SalesOrderStatus.CANCELLED,
+    });
+
+    await service.update(
+      'so-completed',
+      { status: SalesOrderStatus.CANCELLED },
+      'manager-1',
+    );
+
+    expect(inventoryDomainService.restoreStockBatch).toHaveBeenCalledWith(
+      tx,
+      expect.arrayContaining([
+        expect.objectContaining({ productId: 'prod-1', quantity: 2 }),
+      ]),
+      'branch-1',
+      'so-completed',
+      'manager-1',
+      'CANCELLED sales order SO-888',
+    );
+    expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        revenue: -31,
+        orderCount: -1,
+        unitsSold: -2,
+        productReturnCount: 2,
+      }),
+    );
+  });
+
+  it('rejects invalid state transitions', async () => {
+    const cancelledOrder = {
+      id: 'so-cancelled',
+      status: SalesOrderStatus.CANCELLED,
+      items: [],
+    };
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue(cancelledOrder);
+
+    await expect(
+      service.update(
+        'so-cancelled',
+        { status: SalesOrderStatus.COMPLETED },
+        'manager-1',
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('restores stock batch when removing a COMPLETED order', async () => {
+    const completedOrder = {
+      id: 'so-del',
+      orderNumber: 'SO-DEL-1',
+      status: SalesOrderStatus.COMPLETED,
+      totalAmount: 15.5,
+      branchId: 'branch-1',
+      userId: 'user-1',
+      items: [{ productId: 'prod-1', quantity: 1 }],
+    };
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
+    tx.salesOrder.delete.mockResolvedValue(completedOrder);
+
+    await service.remove('so-del', 'owner-1');
+
+    expect(inventoryDomainService.restoreStockBatch).toHaveBeenCalledWith(
+      tx,
+      expect.arrayContaining([
+        expect.objectContaining({ productId: 'prod-1', quantity: 1 }),
+      ]),
+      'branch-1',
+      'so-del',
+      'owner-1',
+      'Deleted sales order SO-DEL-1',
+    );
+    expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        revenue: -15.5,
+        orderCount: -1,
+        unitsSold: -1,
+        productReturnCount: 1,
+      }),
+    );
+  });
+
+  describe('findAll', () => {
+    it('applies filters and pagination correctly', async () => {
+      prisma.salesOrder.findMany.mockResolvedValue([]);
+
+      await service.findAll({
+        storeId: 'store-1',
+        branchId: 'branch-1',
+        search: 'SO-100',
+        limit: 10,
+        page: 2,
+      });
+
+      expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            storeId: 'store-1',
+            branchId: 'branch-1',
+            OR: [
+              { orderNumber: { contains: 'SO-100', mode: 'insensitive' } },
+              {
+                customer: { name: { contains: 'SO-100', mode: 'insensitive' } },
+              },
+            ],
+          },
+          take: 10,
+          skip: 10,
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+    });
+
+    it('queries without take and skip when pagination is omitted', async () => {
+      prisma.salesOrder.findMany.mockResolvedValue([]);
+
+      await service.findAll();
+
+      expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {},
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+    });
+  });
+});
