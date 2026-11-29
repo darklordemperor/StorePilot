@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Archive, Plus, Search } from "lucide-react";
 import { FormEvent, useCallback, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, PageAction, Section } from "@/components/dashboard-ui";
@@ -31,11 +31,12 @@ export default function ProductsPage() {
     return { products, inventory, stores };
   }, []);
   const { data, error, isLoading, reload } = useApiResource(loadProducts, "dashboard:products");
-  const products = data?.products ?? [];
+  const products = data?.products.filter((product) => !product.archivedAt) ?? [];
+  const archivedProducts = data?.products.filter((product) => product.archivedAt) ?? [];
   const inventory = data?.inventory ?? [];
   const stores = data?.stores ?? [];
   const canEdit = canManage(auth?.user.role);
-  const canDelete = canDeleteOwnerOnly(auth?.user.role);
+  const canArchive = canDeleteOwnerOnly(auth?.user.role);
   const [form, setForm] = useState({ name: "", sku: "", price: "", cost: "" });
   const [actionError, setActionError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -69,11 +70,11 @@ export default function ProductsPage() {
     }
   }
 
-  async function deleteProduct(id: string) {
+  async function archiveProduct(id: string) {
     if (!auth?.accessToken) return;
     setActionError("");
     try {
-      await api.deleteProduct(auth.accessToken, id);
+      await api.archiveProduct(auth.accessToken, id);
       clearResourceCache("dashboard:");
       reload();
     } catch (err) {
@@ -102,18 +103,18 @@ export default function ProductsPage() {
             onRetry={reload}
           >
             <DataTable
-              columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), canDelete ? t("actions") : t("status")]}
+              columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canArchive ? [t("actions")] : [])]}
               rows={products.map((product) => [
                 <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{product.name}</span>,
                 product.sku ?? "-",
                 formatCurrency(product.price),
                 productStock(product, inventory),
                 <Badge key="status" tone={product.isActive ? "emerald" : "slate"}>{product.isActive ? t("active") : t("inactive")}</Badge>,
-                canDelete ? (
-                  <button key="delete" onClick={() => deleteProduct(product.id)} title="Delete product" className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
-                    <Trash2 size={14} /> {t("delete")}
-                  </button>
-                ) : <Badge tone="slate">{t("readOnly")}</Badge>,
+                ...(canArchive ? [
+                  <button key="archive" onClick={() => archiveProduct(product.id)} className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">
+                    <Archive size={14} /> {t("archive")}
+                  </button>,
+                ] : []),
               ])}
             />
           </ResourceState>
@@ -149,11 +150,16 @@ export default function ProductsPage() {
         )}
       </div>
 
-      <div className="mt-6">
+      {data ? <div className="mt-6">
         <Section title={t("archivedProducts")}>
-          <EmptyState title={t("noArchivedProducts")} description={t("noArchivedProductsDescription")} />
+          {archivedProducts.length ? (
+            <DataTable
+              columns={[t("name"), t("sku"), t("stock")]}
+              rows={archivedProducts.map((product) => [product.name, product.sku, productStock(product, inventory)])}
+            />
+          ) : <EmptyState title={t("noArchivedProducts")} description={t("noArchivedProductsDescription")} />}
         </Section>
-      </div>
+      </div> : null}
     </DashboardShell>
   );
 }

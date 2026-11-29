@@ -43,7 +43,8 @@ export function lowStockCount(inventory: InventoryStock[]) {
 }
 
 export function activeBranchCount(stores: Store[], branches: Branch[]) {
-  return branches.length || stores.reduce((total, store) => total + (store.branches?.length ?? 0), 0);
+  const locations = branches.length ? branches : stores.flatMap((store) => store.branches ?? []);
+  return locations.filter((branch) => !branch.archivedAt).length;
 }
 
 export function totalSales(orders: SalesOrder[]) {
@@ -57,6 +58,9 @@ export function customerSpend(customer: Customer, orders: SalesOrder[]) {
 }
 
 export function movementQuantity(movement: StockMovement) {
+  if (movement.type === "ADJUSTMENT") {
+    return `=${movement.quantity}`;
+  }
   return movement.type === "IN" || movement.type === "RETURN"
     ? `+${movement.quantity}`
     : `-${movement.quantity}`;

@@ -10,7 +10,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
 import type { Branch, Customer, InventoryStock, Product, SalesOrder, Store } from "@/lib/api";
 import { formatCurrency, totalSales } from "@/lib/dashboard-data";
-import { canCreateSales, canManage } from "@/lib/roles";
+import { canCreateSales, canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type SalesOrdersPayload = {
@@ -27,7 +27,7 @@ export default function SalesOrdersPage() {
   const { t } = usePreferences();
   const canCreate = canCreateSales(auth?.user.role);
   const canEdit = canManage(auth?.user.role);
-  const canDelete = auth?.user.role === "OWNER";
+  const canDelete = canDeleteOwnerOnly(auth?.user.role);
 
   const loadOrders = useCallback(async (token: string): Promise<SalesOrdersPayload> => {
     const [orders, stores, branches, products, customers, inventory] = await Promise.all([
@@ -45,8 +45,8 @@ export default function SalesOrdersPage() {
   const { data, error, isLoading, reload } = useApiResource(loadOrders, "dashboard:sales-orders");
   const orders = data?.orders ?? [];
   const stores = data?.stores ?? [];
-  const branches = data?.branches ?? [];
-  const products = data?.products ?? [];
+  const branches = data?.branches.filter((branch) => !branch.archivedAt) ?? [];
+  const products = data?.products.filter((product) => product.isActive && !product.archivedAt) ?? [];
   const customers = data?.customers ?? [];
   const inventory = data?.inventory ?? [];
 
@@ -59,10 +59,14 @@ export default function SalesOrdersPage() {
     customerId: "",
   });
   const [actionError, setActionError] = useState("");
+  const [orderActionError, setOrderActionError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
   const draftCount = orders.filter((order) => order.status === "DRAFT").length;
-  const averageOrder = orders.length ? totalSales(orders) / orders.length : 0;
+  const completedOrders = orders.filter((order) => order.status === "COMPLETED");
+  const completedSales = totalSales(completedOrders);
+  const averageOrder = completedOrders.length ? completedSales / completedOrders.length : 0;
   const selectedProduct = products.find((product) => product.id === form.productId) ?? products[0];
   const selectedBranch = branches.find((branch) => branch.id === form.branchId) ?? branches[0];
   const selectedCustomer = customers.find((customer) => customer.id === form.customerId) ?? customers[0];
@@ -120,27 +124,23 @@ export default function SalesOrdersPage() {
     }
   }
 
-  async function approveOrder(order: SalesOrder) {
-    if (!auth?.accessToken) return;
+  async function changeOrder(id: string, action: "COMPLETED" | "REFUNDED" | "DELETE") {
+    if (!auth?.accessToken || pendingOrderId) return;
 
+    setOrderActionError("");
+    setPendingOrderId(id);
     try {
-      await api.updateSalesOrder(auth.accessToken, order.id, { status: "COMPLETED" });
+      if (action === "DELETE") {
+        await api.deleteSalesOrder(auth.accessToken, id);
+      } else {
+        await api.updateSalesOrder(auth.accessToken, id, { status: action });
+      }
       clearResourceCache("dashboard:");
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
-    }
-  }
-
-  async function deleteOrder(id: string) {
-    if (!auth?.accessToken) return;
-
-    try {
-      await api.deleteSalesOrder(auth.accessToken, id);
-      clearResourceCache("dashboard:");
-      reload();
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setOrderActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+    } finally {
+      setPendingOrderId(null);
     }
   }
 
@@ -151,13 +151,14 @@ export default function SalesOrdersPage() {
       action={canCreate ? <PageAction><Plus size={16} /> {t("newOrder")}</PageAction> : null}
     >
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label={t("salesOrders")} value={formatCurrency(totalSales(orders))} change={t("completed")} tone="emerald" />
-        <StatCard label={t("averageOrder")} value={formatCurrency(averageOrder)} change={String(orders.length)} tone="blue" />
+        <StatCard label={t("salesOrders")} value={formatCurrency(completedSales)} change={t("completed")} tone="emerald" />
+        <StatCard label={t("averageOrder")} value={formatCurrency(averageOrder)} change={String(completedOrders.length)} tone="blue" />
         <StatCard label={t("draft")} value={String(draftCount)} change={t("status")} tone="amber" />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("orderQueue")} aside={<ReceiptText size={16} className="text-slate-400" />}>
+          {orderActionError ? <p role="alert" className="mb-3 text-sm text-rose-600">{orderActionError}</p> : null}
           <ResourceState
             isLoading={isLoading}
             error={error}
@@ -171,22 +172,32 @@ export default function SalesOrdersPage() {
             onRetry={reload}
           >
             <DataTable
-              columns={[t("order"), t("customer"), t("branch"), t("total"), t("status"), canEdit ? t("management") : t("readOnly")]}
+              columns={[t("order"), t("customer"), t("branch"), t("total"), t("status"), ...(canEdit ? [t("actions")] : [])]}
               rows={orders.map((order) => [
                 <span key="number" className="font-semibold text-slate-950 dark:text-slate-50">{order.orderNumber}</span>,
                 order.customer?.name ?? "-",
                 order.branch?.name ?? "-",
                 formatCurrency(order.totalAmount),
                 <Badge key="status" tone={order.status === "COMPLETED" ? "emerald" : order.status === "DRAFT" ? "amber" : "rose"}>{order.status}</Badge>,
-                canDelete ? (
-                  <button key="delete" onClick={() => deleteOrder(order.id)} title="Delete order" className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
-                    <Trash2 size={14} /> {t("delete")}
-                  </button>
-                ) : canEdit && order.status === "DRAFT" ? (
-                  <button key="approve" onClick={() => approveOrder(order)} className="font-semibold text-emerald-600 hover:text-emerald-500">
-                    {t("completed")}
-                  </button>
-                ) : canEdit ? t("management") : t("readOnly"),
+                ...(canEdit ? [
+                  <div key="actions" className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-busy={pendingOrderId === order.id}>
+                    {order.status === "DRAFT" ? (
+                      <button type="button" disabled={pendingOrderId !== null} onClick={() => changeOrder(order.id, "COMPLETED")} className="font-semibold text-emerald-600 hover:text-emerald-500 disabled:opacity-60">
+                        {t("approveOrder")}
+                      </button>
+                    ) : null}
+                    {order.status === "COMPLETED" ? (
+                      <button type="button" disabled={pendingOrderId !== null} onClick={() => changeOrder(order.id, "REFUNDED")} className="font-semibold text-amber-700 hover:text-amber-600 disabled:opacity-60 dark:text-amber-400">
+                        {t("recordRefund")}
+                      </button>
+                    ) : null}
+                    {canDelete ? (
+                      <button type="button" disabled={pendingOrderId !== null} onClick={() => changeOrder(order.id, "DELETE")} className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500 disabled:opacity-60">
+                        <Trash2 size={14} /> {t("delete")}
+                      </button>
+                    ) : null}
+                  </div>,
+                ] : []),
               ])}
             />
           </ResourceState>
@@ -242,11 +253,6 @@ export default function SalesOrdersPage() {
         )}
       </div>
 
-      <div className="mt-6">
-        <Section title={t("refunds")}>
-          <EmptyState title={t("noRefunds")} description={t("noRefundsDescription")} />
-        </Section>
-      </div>
     </DashboardShell>
   );
 }

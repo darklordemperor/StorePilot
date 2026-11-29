@@ -156,7 +156,7 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
-  deleteProduct(accessToken: string, id: string) {
+  archiveProduct(accessToken: string, id: string) {
     return request<Product>(`/products/${id}`, {
       method: "DELETE",
       accessToken,
@@ -169,7 +169,7 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
-  deleteBranch(accessToken: string, id: string) {
+  archiveBranch(accessToken: string, id: string) {
     return request<Branch>(`/branches/${id}`, {
       method: "DELETE",
       accessToken,
@@ -180,12 +180,6 @@ export const api = {
       method: "POST",
       accessToken,
       body: JSON.stringify(input),
-    });
-  },
-  deleteStockMovement(accessToken: string, id: string) {
-    return request<StockMovement>(`/stock-movements/${id}`, {
-      method: "DELETE",
-      accessToken,
     });
   },
   createCustomer(accessToken: string, input: CreateCustomerInput) {
@@ -237,6 +231,7 @@ export type Branch = {
   name: string;
   code: string | null;
   address: string | null;
+  archivedAt: string | null;
   storeId: string;
   store?: Store;
   createdAt: string;
@@ -256,6 +251,7 @@ export type Product = {
   price: string | number;
   cost: string | number;
   isActive: boolean;
+  archivedAt: string | null;
   storeId: string;
   categoryId: string | null;
   store?: Store;

@@ -33,6 +33,9 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Backend RBAC as the source of truth for protected actions
 - Owner user administration: promote, demote, ban, unban, and delete users
 - Products, stores, branches, inventory, stock movements, customers, and sales orders
+- Inventory balance changes write an adjustment to the stock movement ledger with the acting user
+- Stock movements use explicit product and branch selection. Owners and managers can approve orders and record refunds in the dashboard, with the acting user recorded in the ledger
+- Owners can archive products and branches while keeping existing balances, movement history, and order refunds available
 - Seeded business statistics from January 2025 through June 2026
 - Dashboard graphs for KPI cards, category mix, stacked activity, donut share, and ranked days
 - Standard API errors: `{ statusCode, code, message, path, timestamp }`
@@ -155,6 +158,18 @@ Run focused backend tests:
 npm.cmd --workspace nestbackend run test -- api-exception.filter.spec.ts --runInBand
 ```
 
+Run the stock concurrency and inventory history tests against a disposable PostgreSQL database.
+Create `storepilot_concurrency_test` in your local PostgreSQL instance, then run these commands
+in a separate PowerShell session. The tests create their own fixtures and do not need demo data.
+
+```powershell
+$env:STOREPILOT_TEST_DATABASE_URL = 'postgresql://storepilot:storepilot@localhost:5433/storepilot_concurrency_test?schema=public'
+$env:DATABASE_URL = $env:STOREPILOT_TEST_DATABASE_URL
+npm.cmd run db:generate
+npm.cmd run db:deploy
+npm.cmd --workspace nestbackend run test:e2e -- --runInBand stock-order-concurrency
+```
+
 ## Docker Compose
 
 Run only the database for local development:
@@ -198,3 +213,9 @@ Nginx is only a reverse proxy. It does not mask or rewrite API 400-series errors
 - `/api/sales-orders`
 - `/api/sales-order-items`
 - `/api/health`
+
+### Inventory history
+
+- `POST`, `PATCH`, and `DELETE /api/inventory-stock` record an absolute `ADJUSTMENT` for the opening balance, new balance, or zero on removal.
+- `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded.
+- A store with protected inventory or sales history returns `409` when deleted.

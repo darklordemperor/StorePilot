@@ -1,10 +1,10 @@
 "use client";
 
-import { Building2, MapPin, Plus, Trash2 } from "lucide-react";
+import { Archive, Building2, MapPin, Plus } from "lucide-react";
 import { FormEvent, useCallback, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ApiError } from "@/lib/api";
-import { DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { Badge, DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 import type { Branch, Store } from "@/lib/api";
 import { activeBranchCount } from "@/lib/dashboard-data";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
-import { useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type StoresPayload = {
   stores: Store[];
@@ -24,7 +24,7 @@ export default function StoresPage() {
   const { t } = usePreferences();
   const canEdit = canManage(auth?.user.role);
   const canCreateStore = canDeleteOwnerOnly(auth?.user.role);
-  const canDelete = canDeleteOwnerOnly(auth?.user.role);
+  const canArchive = canDeleteOwnerOnly(auth?.user.role);
   const loadStores = useCallback(async (token: string): Promise<StoresPayload> => {
     const [stores, branches] = await Promise.all([api.stores(token), api.branches(token)]);
     return { stores, branches };
@@ -54,6 +54,7 @@ export default function StoresPage() {
         storeId: stores[0].id,
       });
       setForm({ name: "", code: "", address: "" });
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -62,10 +63,12 @@ export default function StoresPage() {
     }
   }
 
-  async function deleteBranch(id: string) {
+  async function archiveBranch(id: string) {
     if (!auth?.accessToken) return;
+    setActionError("");
     try {
-      await api.deleteBranch(auth.accessToken, id);
+      await api.archiveBranch(auth.accessToken, id);
+      clearResourceCache("dashboard:");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
@@ -99,17 +102,18 @@ export default function StoresPage() {
             onRetry={reload}
           >
             <DataTable
-              columns={[t("branch"), t("code"), t("stores"), t("address"), canDelete ? t("actions") : t("status")]}
+              columns={[t("branch"), t("code"), t("stores"), t("address"), t("status"), ...(canArchive ? [t("actions")] : [])]}
               rows={branches.map((branch) => [
                 <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{branch.name}</span>,
                 branch.code ?? "-",
                 branch.store?.name ?? "-",
                 branch.address ?? "-",
-                canDelete ? (
-                  <button key="delete" onClick={() => deleteBranch(branch.id)} title={t("delete")} className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
-                    <Trash2 size={14} /> {t("delete")}
+                <Badge key="status" tone={branch.archivedAt ? "slate" : "emerald"}>{branch.archivedAt ? t("archived") : t("active")}</Badge>,
+                ...(canArchive ? [branch.archivedAt ? "—" : (
+                  <button key="archive" onClick={() => archiveBranch(branch.id)} className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">
+                    <Archive size={14} /> {t("archive")}
                   </button>
-                ) : canEdit ? t("management") : t("readOnly"),
+                )] : []),
               ])}
             />
           </ResourceState>

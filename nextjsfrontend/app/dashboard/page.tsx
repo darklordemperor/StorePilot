@@ -96,7 +96,7 @@ export default function DashboardPage() {
   );
 
   const orders = data?.orders ?? [];
-  const products = data?.products ?? [];
+  const products = data?.products.filter((product) => product.isActive && !product.archivedAt) ?? [];
   const inventory = data?.inventory ?? [];
   const statistics = data?.statistics;
   const recentOrders = orders.slice(0, 5);
