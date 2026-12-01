@@ -4,21 +4,21 @@ import { AppChromeControls } from "./app-chrome-controls";
 function SkeletonBlock({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`animate-pulse rounded-md bg-slate-200 dark:bg-slate-800 ${className}`}
+      className={`animate-pulse rounded-md bg-placeholder ${className}`}
     />
   );
 }
 
 export function DashboardSkeleton() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-50">
-      <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-slate-200 bg-white lg:flex lg:flex-col dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex min-h-24 items-end gap-3 border-b border-slate-200 px-6 pb-5 dark:border-slate-800">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-950 text-white dark:bg-white dark:text-slate-950">
+    <div className="min-h-screen bg-background text-foreground">
+      <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-ui-border bg-surface shadow-ui-card lg:flex lg:flex-col">
+        <div className="flex min-h-24 items-end gap-3 border-b border-ui-border px-6 pb-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <BarChart3 size={18} />
           </div>
           <div>
-            <div className="text-base font-semibold">StorePilot</div>
+            <div className="text-base font-bold">StorePilot</div>
             <SkeletonBlock className="mt-2 h-3 w-32" />
           </div>
         </div>
@@ -29,8 +29,8 @@ export function DashboardSkeleton() {
           ))}
         </nav>
 
-        <div className="border-t border-slate-200 p-4 dark:border-slate-800">
-          <div className="rounded-md bg-slate-100 p-3 dark:bg-slate-900">
+        <div className="border-t border-ui-border p-4">
+          <div className="rounded-md bg-surface-muted p-3">
             <SkeletonBlock className="h-4 w-32" />
             <SkeletonBlock className="mt-3 h-3 w-44" />
             <SkeletonBlock className="mt-4 h-6 w-20" />
@@ -40,7 +40,7 @@ export function DashboardSkeleton() {
       </aside>
 
       <div className="lg:pl-72">
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
+        <header className="sticky top-0 z-10 border-b border-ui-border bg-surface/90 shadow-ui-control backdrop-blur">
           <div className="flex min-h-16 items-center justify-between gap-4 px-5 py-4 lg:px-8">
             <div className="min-w-0">
               <SkeletonBlock className="h-7 w-56" />
@@ -64,7 +64,7 @@ export function DashboardSkeleton() {
             {[0, 1, 2, 3].map((item) => (
               <div
                 key={item}
-                className="rounded-md border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950"
+                className="rounded-md border border-ui-border bg-surface p-5 shadow-ui-card"
               >
                 <SkeletonBlock className="h-4 w-24" />
                 <SkeletonBlock className="mt-4 h-8 w-20" />
@@ -73,15 +73,15 @@ export function DashboardSkeleton() {
             ))}
           </div>
 
-          <div className="mt-6 rounded-md border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
-            <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="mt-6 rounded-md border border-ui-border bg-surface shadow-ui-card">
+            <div className="border-b border-ui-border px-5 py-4">
               <SkeletonBlock className="h-5 w-40" />
             </div>
             <div className="space-y-3 p-5">
               {[0, 1, 2, 3, 4].map((item) => (
                 <div
                   key={item}
-                  className="grid grid-cols-5 gap-3 rounded-md border border-slate-200 p-4 dark:border-slate-800"
+                  className="grid grid-cols-5 gap-3 rounded-md border border-ui-border p-4"
                 >
                   <SkeletonBlock className="h-4" />
                   <SkeletonBlock className="h-4" />

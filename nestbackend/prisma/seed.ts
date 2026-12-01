@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
+import { recordSaleActivity } from '../src/activity/record-activity';
 import { PrismaClient } from '../src/generated/prisma/client';
 import {
   Role,
@@ -19,14 +20,23 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
-  const passwordHash = await bcrypt.hash('password123', 12);
+  const demoPassword = process.env.STOREPILOT_DEMO_PASSWORD || 'password123';
+  const passwordHash = await bcrypt.hash(demoPassword, 12);
 
+  await prisma.activityEvent.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.businessStatistic.deleteMany();
   await prisma.stockMovement.deleteMany();
+  await prisma.salesRefund.deleteMany();
+  await prisma.stockCount.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
+  await prisma.supplier.deleteMany();
+  await prisma.stockTransfer.deleteMany();
   await prisma.salesOrderItem.deleteMany();
   await prisma.salesOrder.deleteMany();
   await prisma.inventoryStock.deleteMany();
+  await prisma.inventoryReorderRule.deleteMany();
+  await prisma.customerSegment.deleteMany();
   await prisma.customer.deleteMany();
   await prisma.product.deleteMany();
   await prisma.category.deleteMany();
@@ -202,7 +212,7 @@ async function main() {
     },
   });
 
-  await prisma.salesOrder.create({
+  const draft = await prisma.salesOrder.create({
     data: {
       orderNumber: 'SO-1002',
       status: SalesOrderStatus.DRAFT,
@@ -223,6 +233,8 @@ async function main() {
       },
     },
   });
+  await recordSaleActivity(prisma, 'SALE_COMPLETED', manager.id, order, order.createdAt);
+  await recordSaleActivity(prisma, 'SALE_CREATED', staff.id, draft, draft.createdAt);
 
   await prisma.stockMovement.createMany({
     data: [
@@ -250,7 +262,7 @@ async function main() {
     data: createStatisticSeedData(),
   });
 
-  console.log('Seed complete. Demo accounts use password: password123');
+  console.log('Seed complete. Demo accounts are ready.');
   console.log('owner@storepilot.local');
   console.log('manager@storepilot.local');
   console.log('staff@storepilot.local');

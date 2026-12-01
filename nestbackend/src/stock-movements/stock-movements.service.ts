@@ -41,6 +41,9 @@ export class StockMovementsService {
       const search = query.search.trim();
       where.OR = [
         { note: { contains: search, mode: 'insensitive' } },
+        { purchaseReceiptId: { contains: search, mode: 'insensitive' } },
+        { stockCountId: { contains: search, mode: 'insensitive' } },
+        { salesRefundId: { contains: search, mode: 'insensitive' } },
         { product: { name: { contains: search, mode: 'insensitive' } } },
         { product: { sku: { contains: search, mode: 'insensitive' } } },
       ];

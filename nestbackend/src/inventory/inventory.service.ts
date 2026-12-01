@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
+import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
 import { InventoryDomainService } from './inventory-domain.service';
 
@@ -60,6 +62,56 @@ export class InventoryService {
     return this.prisma.inventoryStock.findUniqueOrThrow({
       where: { id },
       include: { product: true, branch: true },
+    });
+  }
+
+  findReorderRules(query: PaginationQueryDto) {
+    const search = query.search?.trim();
+    const product: Prisma.ProductWhereInput = { storeId: query.storeId };
+    if (search) {
+      product.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { sku: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+    const skip =
+      query.offset ??
+      (query.page && query.limit ? (query.page - 1) * query.limit : undefined);
+    return this.prisma.inventoryReorderRule.findMany({
+      where: { branchId: query.branchId, product },
+      include: { product: true, branch: true },
+      orderBy: [{ branchId: 'asc' }, { productId: 'asc' }],
+      take: query.limit,
+      skip,
+    });
+  }
+
+  saveReorderRule(dto: SaveReorderRuleDto) {
+    const { productId, branchId, minimum, target } = dto;
+    if (target <= minimum)
+      throw new BadRequestException('The stock target must exceed the minimum');
+
+    return this.prisma.$transaction(async (tx) => {
+      const branches = await tx.$queryRaw<Array<{ storeId: string }>>`
+        SELECT "storeId" FROM "Branch" WHERE "id" = ${branchId} AND "archivedAt" IS NULL FOR SHARE
+      `;
+      const branch = branches[0];
+      if (!branch) throw new BadRequestException('Choose an active branch');
+
+      const products = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "Product" WHERE "id" = ${productId} AND "storeId" = ${branch.storeId}
+          AND "isActive" AND "archivedAt" IS NULL FOR SHARE
+      `;
+      if (!products.length)
+        throw new BadRequestException(
+          'Choose an active product from the branch’s store',
+        );
+
+      return tx.inventoryReorderRule.upsert({
+        where: { productId_branchId: { productId, branchId } },
+        create: { productId, branchId, minimum, target },
+        update: { minimum, target },
+      });
     });
   }
 

@@ -1,13 +1,41 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import { recordSaleActivity } from '../activity/record-activity';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
-import { SalesOrderStatus } from '../generated/prisma/enums';
+import type { Prisma } from '../generated/prisma/client';
+import { Role, SalesOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
+import { CreateSalesRefundDto } from './dto/create-sales-refund.dto';
+import { SalesOrderQueryDto } from './dto/sales-order-query.dto';
+import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
+import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
 import { lockSalesOrder } from './lock-sales-order';
+import { planSalesRefund, remainingSaleItems } from './sales-refund-plan';
+
+const orderDetailInclude = {
+  items: { include: { product: true } },
+  customer: true,
+  branch: true,
+  store: { select: { name: true } },
+  user: { select: PUBLIC_USER_SELECT },
+  stockMovements: true,
+  refunds: {
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    include: { items: true, user: { select: PUBLIC_USER_SELECT } },
+  },
+} satisfies Prisma.SalesOrderInclude;
+
+type SaleWithItems = Prisma.SalesOrderGetPayload<{ include: { items: true } }>;
 
 @Injectable()
 export class SalesOrdersService {
@@ -153,12 +181,21 @@ export class SalesOrdersService {
         });
       }
 
+      await recordSaleActivity(
+        tx,
+        status === SalesOrderStatus.COMPLETED
+          ? 'SALE_COMPLETED'
+          : 'SALE_CREATED',
+        userId,
+        salesOrder,
+        salesOrder.createdAt,
+      );
       return salesOrder;
     });
   }
 
-  findAll(query?: PaginationQueryDto) {
-    const where: Record<string, unknown> = {};
+  private orderFilters(query?: SalesOrderQueryDto) {
+    const where: Prisma.SalesOrderWhereInput = {};
 
     if (query?.storeId) {
       where.storeId = query.storeId;
@@ -168,6 +205,10 @@ export class SalesOrdersService {
       where.branchId = query.branchId;
     }
 
+    if (query?.status) {
+      where.status = query.status;
+    }
+
     if (query?.search?.trim()) {
       const search = query.search.trim();
       where.OR = [
@@ -175,6 +216,12 @@ export class SalesOrdersService {
         { customer: { name: { contains: search, mode: 'insensitive' } } },
       ];
     }
+
+    return where;
+  }
+
+  findAll(query?: SalesOrderQueryDto) {
+    const where = this.orderFilters(query);
 
     const skip =
       query?.offset !== undefined
@@ -187,7 +234,7 @@ export class SalesOrdersService {
       where,
       take: query?.limit,
       skip,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         items: { include: { product: true } },
         customer: true,
@@ -197,16 +244,341 @@ export class SalesOrdersService {
     });
   }
 
+  async report(query: SalesOrderReportQueryDto) {
+    const start = new Date(`${query.startDate}T00:00:00+07:00`);
+    const end = new Date(`${query.endDate}T00:00:00+07:00`);
+    if (
+      !Number.isFinite(start.getTime()) ||
+      !Number.isFinite(end.getTime()) ||
+      end < start
+    ) {
+      throw new BadRequestException('Choose a valid order date range');
+    }
+    const orders = await this.prisma.salesOrder.findMany({
+      where: {
+        ...this.orderFilters(query),
+        createdAt: { gte: start, lt: new Date(end.getTime() + 86_400_000) },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        orderNumber: true,
+        createdAt: true,
+        status: true,
+        totalAmount: true,
+        refundedAmount: true,
+        branch: { select: { name: true } },
+        customer: { select: { name: true } },
+      },
+    });
+    return orders.map(
+      ({
+        orderNumber,
+        createdAt,
+        status,
+        totalAmount,
+        refundedAmount,
+        branch,
+        customer,
+      }) => ({
+        orderNumber,
+        createdAt,
+        status,
+        branchName: branch.name,
+        customerName: customer?.name ?? '',
+        totalAmount: totalAmount.toFixed(2),
+        refundAmount: (status === SalesOrderStatus.REFUNDED
+          ? totalAmount
+          : refundedAmount
+        ).toFixed(2),
+      }),
+    );
+  }
+
+  async summarize() {
+    const totals = await this.prisma.salesOrder.groupBy({
+      by: ['status'],
+      where: {
+        status: { in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.DRAFT] },
+      },
+      _count: { _all: true },
+      _sum: { totalAmount: true, refundedAmount: true },
+    });
+    const completed = totals.find(
+      ({ status }) => status === SalesOrderStatus.COMPLETED,
+    );
+    const draft = totals.find(
+      ({ status }) => status === SalesOrderStatus.DRAFT,
+    );
+
+    return {
+      completedTotal: new Decimal(completed?._sum.totalAmount ?? 0)
+        .minus(completed?._sum.refundedAmount ?? 0)
+        .toString(),
+      completedCount: completed?._count._all ?? 0,
+      draftCount: draft?._count._all ?? 0,
+    };
+  }
+
   findOne(id: string) {
     return this.prisma.salesOrder.findUniqueOrThrow({
       where: { id },
-      include: {
-        items: { include: { product: true } },
-        customer: true,
-        branch: true,
-        user: { select: PUBLIC_USER_SELECT },
-        stockMovements: true,
+      include: orderDetailInclude,
+    });
+  }
+
+  refund(id: string, dto: CreateSalesRefundDto, actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, id);
+      const order = await tx.salesOrder.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
+      const prior = await tx.salesRefund.findUnique({
+        where: { id: dto.refundId },
+        include: { items: true },
+      });
+      if (prior) {
+        const requested = new Map(
+          dto.items.map((item) => [item.salesOrderItemId, item.quantity]),
+        );
+        const sameItems =
+          prior.items.length === dto.items.length &&
+          prior.items.every(
+            (item) =>
+              item.salesOrderItemId &&
+              requested.get(item.salesOrderItemId) === item.quantity,
+          );
+        if (prior.salesOrderId !== id || !sameItems)
+          this.throwRefundReferenceConflict();
+        return tx.salesOrder.findUniqueOrThrow({
+          where: { id },
+          include: orderDetailInclude,
+        });
+      }
+      if (order.status !== SalesOrderStatus.COMPLETED)
+        throw new ConflictException({
+          code: 'REFUND_QUANTITY_UNAVAILABLE',
+          message: 'Only completed sales can be refunded',
+        });
+
+      return this.recordRefund(tx, order, actorId, dto.refundId, dto.items);
+    });
+  }
+
+  private throwRefundReferenceConflict(): never {
+    throw new ConflictException({
+      code: 'REFUND_REFERENCE_REUSED',
+      message: 'This refund reference already belongs to a different refund.',
+    });
+  }
+
+  private async recordRefund(
+    tx: Prisma.TransactionClient,
+    order: SaleWithItems,
+    actorId: string,
+    refundId: string,
+    requested?: CreateSalesRefundDto['items'],
+    customerId?: string,
+  ) {
+    const refund = planSalesRefund(order.items, requested);
+    const claim = await tx.salesRefund.createMany({
+      data: {
+        id: refundId,
+        salesOrderId: order.id,
+        orderNumber: order.orderNumber,
+        branchId: order.branchId,
+        userId: actorId,
+        amount: refund.amount,
       },
+      skipDuplicates: true,
+    });
+    if (!claim.count) this.throwRefundReferenceConflict();
+    await tx.salesRefundLine.createMany({
+      data: refund.items.map((item) => ({ ...item, salesRefundId: refundId })),
+    });
+    await this.inventoryDomainService.restoreStockBatch(
+      tx,
+      refund.items,
+      order.branchId,
+      order.id,
+      actorId,
+      `Refund for sales order ${order.orderNumber}`,
+      refundId,
+    );
+
+    await this.statisticsService.syncMetrics(tx, {
+      revenue: -Number(refund.amount),
+      orderCount: refund.closesOrder ? -1 : 0,
+      unitsSold: -refund.units,
+      productReturnCount: refund.units,
+    });
+
+    return tx.salesOrder.update({
+      where: { id: order.id },
+      data: {
+        customerId,
+        status: refund.closesOrder
+          ? SalesOrderStatus.REFUNDED
+          : SalesOrderStatus.COMPLETED,
+        refundedAmount: { increment: refund.amount },
+        items: {
+          update: refund.items.map(({ salesOrderItemId, quantity }) => ({
+            where: { id: salesOrderItemId },
+            data: { refundedQuantity: { increment: quantity } },
+          })),
+        },
+      },
+      include: orderDetailInclude,
+    });
+  }
+
+  private async reverseRemainingSale(
+    tx: Prisma.TransactionClient,
+    order: SaleWithItems,
+    actorId: string,
+    note: string,
+  ) {
+    const items = remainingSaleItems(order.items);
+    await this.inventoryDomainService.restoreStockBatch(
+      tx,
+      items,
+      order.branchId,
+      order.id,
+      actorId,
+      note,
+    );
+    const units = items.reduce((sum, item) => sum + item.quantity, 0);
+    await this.statisticsService.syncMetrics(tx, {
+      revenue: -Number(
+        new Decimal(order.totalAmount).minus(order.refundedAmount),
+      ),
+      orderCount: -1,
+      unitsSold: -units,
+      productReturnCount: units,
+    });
+  }
+
+  updateDraftItems(
+    id: string,
+    dto: UpdateDraftItemsDto,
+    actorId: string,
+    actorRole: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, id);
+      const order = await tx.salesOrder.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
+      if (
+        order.status !== SalesOrderStatus.DRAFT ||
+        order.updatedAt.getTime() !== Date.parse(dto.updatedAt)
+      ) {
+        throw new ConflictException({
+          code: 'DRAFT_ORDER_CHANGED',
+          message: 'This order has changed. Reload it before editing again.',
+        });
+      }
+
+      const existingItems = new Map(order.items.map((item) => [item.id, item]));
+      const requestedIds = dto.items.flatMap((item) =>
+        item.id ? [item.id] : [],
+      );
+      const retainedIds = new Set(requestedIds);
+      if (retainedIds.size !== requestedIds.length) {
+        throw new BadRequestException('Draft item IDs must be unique');
+      }
+      if (
+        dto.items.some(
+          (item) =>
+            item.id && existingItems.get(item.id)?.productId !== item.productId,
+        )
+      ) {
+        throw new BadRequestException(
+          'An existing draft line must keep its original product',
+        );
+      }
+      const deletedIds = order.items
+        .filter((item) => !retainedIds.has(item.id))
+        .map((item) => item.id);
+      if (deletedIds.length && actorRole !== Role.OWNER) {
+        throw new ForbiddenException(
+          'Only owners can remove saved draft items',
+        );
+      }
+
+      const newProductIds = [
+        ...new Set(
+          dto.items.filter((item) => !item.id).map((item) => item.productId),
+        ),
+      ];
+      const products = newProductIds.length
+        ? await tx.product.findMany({
+            where: {
+              id: { in: newProductIds },
+              storeId: order.storeId,
+              isActive: true,
+              archivedAt: null,
+            },
+            select: { id: true, price: true },
+          })
+        : [];
+      const prices = new Map(
+        products.map((product) => [product.id, product.price]),
+      );
+      if (prices.size !== newProductIds.length) {
+        throw new BadRequestException(
+          'New draft items must be active products from the order’s store',
+        );
+      }
+
+      const update: Prisma.SalesOrderItemUpdateWithWhereUniqueWithoutSalesOrderInput[] =
+        [];
+      const create: Prisma.SalesOrderItemUncheckedCreateWithoutSalesOrderInput[] =
+        [];
+      let totalAmount = new Decimal(0);
+      for (const item of dto.items) {
+        const unitPrice = item.id
+          ? existingItems.get(item.id)!.unitPrice
+          : prices.get(item.productId)!;
+        const lineTotal = unitPrice
+          .times(item.quantity)
+          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+        totalAmount = totalAmount.plus(lineTotal);
+        if (item.id) {
+          update.push({
+            where: { id: item.id },
+            data: { quantity: item.quantity, lineTotal },
+          });
+        } else {
+          create.push({
+            productId: item.productId,
+            unitPrice,
+            quantity: item.quantity,
+            lineTotal,
+          });
+        }
+      }
+
+      const updated = await tx.salesOrder.update({
+        where: { id },
+        data: {
+          totalAmount,
+          updatedAt: new Date(
+            Math.max(Date.now(), order.updatedAt.getTime() + 1),
+          ),
+          items: { update, create, deleteMany: { id: { in: deletedIds } } },
+        },
+        include: orderDetailInclude,
+      });
+      await recordSaleActivity(
+        tx,
+        'SALE_EDITED',
+        actorId,
+        updated,
+        updated.updatedAt,
+      );
+      return updated;
     });
   }
 
@@ -229,6 +601,11 @@ export class SalesOrdersService {
           existing.status === SalesOrderStatus.DRAFT &&
           dto.status === SalesOrderStatus.COMPLETED
         ) {
+          if (!existing.items.length) {
+            throw new BadRequestException(
+              'Sales order requires at least one item',
+            );
+          }
           // Deduct stock in batch
           await this.inventoryDomainService.deductStockBatch(
             tx,
@@ -252,29 +629,26 @@ export class SalesOrdersService {
           });
         } else if (
           existing.status === SalesOrderStatus.COMPLETED &&
-          (dto.status === SalesOrderStatus.CANCELLED ||
-            dto.status === SalesOrderStatus.REFUNDED)
+          dto.status === SalesOrderStatus.REFUNDED
         ) {
-          // Restore stock in batch
-          await this.inventoryDomainService.restoreStockBatch(
+          return this.recordRefund(
             tx,
-            existing.items,
-            existing.branchId,
-            existing.id,
+            existing,
             actorId,
-            `${dto.status} sales order ${existing.orderNumber}`,
+            randomUUID(),
+            undefined,
+            dto.customerId,
           );
-
-          const totalUnits = existing.items.reduce(
-            (sum, item) => sum + item.quantity,
-            0,
+        } else if (
+          existing.status === SalesOrderStatus.COMPLETED &&
+          dto.status === SalesOrderStatus.CANCELLED
+        ) {
+          await this.reverseRemainingSale(
+            tx,
+            existing,
+            actorId,
+            `CANCELLED sales order ${existing.orderNumber}`,
           );
-          await this.statisticsService.syncMetrics(tx, {
-            revenue: -Number(existing.totalAmount),
-            orderCount: -1,
-            unitsSold: -totalUnits,
-            productReturnCount: totalUnits,
-          });
         } else if (
           existing.status === SalesOrderStatus.DRAFT &&
           dto.status === SalesOrderStatus.CANCELLED
@@ -287,7 +661,7 @@ export class SalesOrdersService {
         }
       }
 
-      return tx.salesOrder.update({
+      const updated = await tx.salesOrder.update({
         where: { id },
         data: dto,
         include: {
@@ -297,6 +671,26 @@ export class SalesOrdersService {
           user: { select: PUBLIC_USER_SELECT },
         },
       });
+      if (dto.status && dto.status !== existing.status) {
+        await recordSaleActivity(
+          tx,
+          dto.status === SalesOrderStatus.COMPLETED
+            ? 'SALE_COMPLETED'
+            : 'SALE_CANCELLED',
+          actorId,
+          updated,
+          updated.updatedAt,
+        );
+      } else if (dto.customerId && dto.customerId !== existing.customerId) {
+        await recordSaleActivity(
+          tx,
+          'SALE_EDITED',
+          actorId,
+          updated,
+          updated.updatedAt,
+        );
+      }
+      return updated;
     });
   }
 
@@ -309,28 +703,15 @@ export class SalesOrdersService {
       });
 
       if (existing.status === SalesOrderStatus.COMPLETED) {
-        await this.inventoryDomainService.restoreStockBatch(
+        await this.reverseRemainingSale(
           tx,
-          existing.items,
-          existing.branchId,
-          existing.id,
+          existing,
           actorId,
           `Deleted sales order ${existing.orderNumber}`,
         );
-
-        const totalUnits = existing.items.reduce(
-          (sum, item) => sum + item.quantity,
-          0,
-        );
-        await this.statisticsService.syncMetrics(tx, {
-          revenue: -Number(existing.totalAmount),
-          orderCount: -1,
-          unitsSold: -totalUnits,
-          productReturnCount: totalUnits,
-        });
       }
 
-      return tx.salesOrder.delete({
+      const deleted = await tx.salesOrder.delete({
         where: { id },
         include: {
           items: true,
@@ -339,6 +720,14 @@ export class SalesOrdersService {
           user: { select: PUBLIC_USER_SELECT },
         },
       });
+      await recordSaleActivity(
+        tx,
+        'SALE_DELETED',
+        actorId,
+        deleted,
+        new Date(),
+      );
+      return deleted;
     });
   }
 }

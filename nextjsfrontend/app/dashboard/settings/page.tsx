@@ -7,6 +7,7 @@ import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashb
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
 import type { Store } from "@/lib/api";
 import type { AuthUser, Role } from "@/lib/auth";
@@ -44,7 +45,7 @@ export default function SettingsPage() {
   const [description, setDescription] = useState<string | null>(null);
   const [currency, setCurrency] = useState("USD");
   const [timezone, setTimezone] = useState("Asia/Bangkok");
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useState<ApiError | string>("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -64,11 +65,11 @@ export default function SettingsPage() {
         code: currentStoreCode.trim() || undefined,
         description: currentDescription.trim() || undefined,
       });
-      clearResourceCache("dashboard:");
+      clearResourceCache();
       setSuccessMessage(t("saveSuccess"));
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
       setIsSaving(false);
     }
@@ -80,10 +81,10 @@ export default function SettingsPage() {
     setSuccessMessage("");
     try {
       await api.updateUser(auth.accessToken, id, input);
-      clearResourceCache("dashboard:");
+      clearResourceCache();
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
     }
   }
 
@@ -93,10 +94,10 @@ export default function SettingsPage() {
     setSuccessMessage("");
     try {
       await api.deleteUser(auth.accessToken, id);
-      clearResourceCache("dashboard:");
+      clearResourceCache();
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
     }
   }
 
@@ -115,15 +116,11 @@ export default function SettingsPage() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Section title={t("businessProfile")}>
           {successMessage ? (
-            <p className="mb-4 rounded-md bg-emerald-50 p-3 text-sm font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            <p className="mb-4 rounded-md bg-success-surface p-3 text-sm font-medium text-success">
               {successMessage}
             </p>
           ) : null}
-          {actionError ? (
-            <p className="mb-4 rounded-md bg-rose-50 p-3 text-sm font-medium text-rose-700 dark:bg-rose-950 dark:text-rose-300">
-              {actionError}
-            </p>
-          ) : null}
+          <RequestErrorNotice error={actionError} className="mb-4 rounded-md bg-danger-surface p-3 text-sm font-medium text-danger" />
           <div className="grid gap-4 md:grid-cols-2">
             <Field
               label={t("businessName")}
@@ -165,19 +162,19 @@ export default function SettingsPage() {
           </div>
         </Section>
 
-        <Section title={t("accessRoles")} aside={<ShieldCheck size={16} className="text-slate-400" />}>
+        <Section title={t("accessRoles")} aside={<ShieldCheck size={16} className="text-foreground-muted" />}>
           <div className="space-y-3">
             {[
               ["OWNER", t("fullControl")],
               ["MANAGER", t("manageOperations")],
               ["STAFF", t("staffAccess")],
             ].map(([role, copy]) => (
-              <div key={role} className="flex items-start justify-between gap-4 rounded-md border border-slate-200 p-4 dark:border-slate-800">
+              <div key={role} className="flex items-start justify-between gap-4 rounded-md border border-ui-border bg-surface p-4 shadow-ui-control">
                 <div>
                   <Badge tone={role === "OWNER" ? "rose" : role === "MANAGER" ? "blue" : "emerald"}>{role}</Badge>
-                  <div className="mt-2 text-sm text-slate-600 dark:text-slate-400">{copy}</div>
+                  <div className="mt-2 text-sm text-foreground-secondary">{copy}</div>
                 </div>
-                <UserCog size={17} className="text-slate-400" />
+                <UserCog size={17} className="text-foreground-muted" />
               </div>
             ))}
           </div>
@@ -201,23 +198,23 @@ export default function SettingsPage() {
             <DataTable
               columns={[t("name"), t("email"), t("role"), t("status"), t("management")]}
               rows={users.map((user) => [
-                <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{user.name ?? "-"}</span>,
+                <span key="name" className="font-semibold text-foreground">{user.name ?? "-"}</span>,
                 user.email,
                 <Badge key="role" tone={user.role === "OWNER" ? "rose" : user.role === "MANAGER" ? "blue" : "emerald"}>{user.role}</Badge>,
                 <Badge key="status" tone={user.isBanned ? "rose" : "emerald"}>{user.isBanned ? "BANNED" : t("active")}</Badge>,
                 <div key="actions" className="flex flex-wrap gap-2">
                   {user.role !== "OWNER" ? (
-                    <button onClick={() => updateUser(user.id, { role: user.role === "MANAGER" ? "STAFF" : "MANAGER" })} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-900">
+                    <button onClick={() => updateUser(user.id, { role: user.role === "MANAGER" ? "STAFF" : "MANAGER" })} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold shadow-ui-control hover:bg-surface-muted">
                       {user.role === "MANAGER" ? t("demote") : t("promote")}
                     </button>
                   ) : null}
                   {user.role !== "OWNER" ? (
-                    <button onClick={() => updateUser(user.id, { isBanned: !user.isBanned })} className="rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-900">
+                    <button onClick={() => updateUser(user.id, { isBanned: !user.isBanned })} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold shadow-ui-control hover:bg-surface-muted">
                       {user.isBanned ? t("unban") : t("ban")}
                     </button>
                   ) : null}
                   {user.role !== "OWNER" ? (
-                    <button onClick={() => deleteUser(user.id)} className="rounded-md border border-rose-200 px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950">
+                    <button onClick={() => deleteUser(user.id)} className="rounded-md border border-rose-200 px-2 py-1 text-xs font-semibold text-danger shadow-ui-control hover:bg-danger-surface dark:border-rose-900">
                       {t("delete")}
                     </button>
                   ) : null}

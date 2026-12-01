@@ -17,6 +17,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { api } from "@/lib/api";
 import type {
   Branch,
+  InventoryReorderRule,
   InventoryStock,
   Product,
   SalesOrder,
@@ -31,12 +32,15 @@ import {
 } from "@/lib/dashboard-data";
 import type { TranslationKey } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
+import chartStyles from "./charts.module.css";
+import { inventoryReorderRows } from "./inventory/inventory-reorder-data";
 
 type DashboardPayload = {
   products: Product[];
   stores: Store[];
   branches: Branch[];
   inventory: InventoryStock[];
+  reorderRules: InventoryReorderRule[];
   orders: SalesOrder[];
   statistics: StatisticsResponse;
 };
@@ -75,17 +79,18 @@ export default function DashboardPage() {
 
   const loadDashboard = useCallback(
     async (token: string): Promise<DashboardPayload> => {
-      const [products, stores, branches, inventory, orders, statistics] =
+      const [products, stores, branches, inventory, reorderRules, orders, statistics] =
         await Promise.all([
           api.products(token),
           api.stores(token),
           api.branches(token),
           api.inventory(token),
+          api.inventoryReorderRules(token),
           api.salesOrders(token),
           api.statistics(token, { period, month, year }),
         ]);
 
-      return { products, stores, branches, inventory, orders, statistics };
+      return { products, stores, branches, inventory, reorderRules, orders, statistics };
     },
     [month, period, year],
   );
@@ -100,9 +105,10 @@ export default function DashboardPage() {
   const inventory = data?.inventory ?? [];
   const statistics = data?.statistics;
   const recentOrders = orders.slice(0, 5);
+  const lowProductIds = new Set(inventoryReorderRows(inventory, data?.reorderRules ?? []).filter((row) => row.isLow).map((row) => row.productId));
   const attentionProducts = products
-    .map((product) => ({ product, stock: productStock(product, inventory) }))
-    .sort((a, b) => a.stock - b.stock)
+    .map((product) => ({ product, stock: productStock(product, inventory), isLow: lowProductIds.has(product.id) }))
+    .sort((a, b) => Number(b.isLow) - Number(a.isLow) || a.stock - b.stock)
     .slice(0, 5);
   const rangeLabel = statistics
     ? `${statistics.startDate} - ${statistics.endDate}`
@@ -142,7 +148,7 @@ export default function DashboardPage() {
       title={t("dashboardTitle")}
       description={t("dashboardDescription")}
       action={
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
           <PeriodControls
             period={period}
             setPeriod={setPeriod}
@@ -171,13 +177,13 @@ export default function DashboardPage() {
       >
         {statistics ? (
           <>
-            <div className="rounded-md border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+            <div className="rounded-md border border-ui-border bg-surface p-5 shadow-ui-card">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-950 dark:text-slate-50">
+                  <h2 className="text-lg font-bold text-foreground">
                     {t("statisticsDetailDashboard")}
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-sm text-foreground-secondary">
                     {rangeLabel}. {t("statisticsDetailDescription")}
                   </p>
                 </div>
@@ -211,10 +217,10 @@ export default function DashboardPage() {
               </div>
 
               <div className="mt-6">
-                <h3 className="text-sm font-semibold text-slate-950 dark:text-slate-50">
+                <h3 className="text-sm font-bold text-foreground">
                   {t("metricCategorySummary")}
                 </h3>
-                <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-sm leading-6 text-foreground-secondary">
                   {t("metricCategoryDescription")}
                 </p>
                 <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-5">
@@ -288,7 +294,7 @@ export default function DashboardPage() {
                 <DataTable
                   columns={[t("order"), t("customer"), t("branch"), t("total"), t("status")]}
                   rows={recentOrders.map((order) => [
-                    <span key="number" className="font-semibold text-slate-950 dark:text-slate-50">
+                    <span key="number" className="font-semibold text-foreground">
                       {order.orderNumber}
                     </span>,
                     order.customer?.name ?? "-",
@@ -305,7 +311,7 @@ export default function DashboardPage() {
                 <div className="space-y-4">
                   {recentOrders.slice(0, 4).map((order, index) => (
                     <div key={order.id} className="flex gap-3">
-                      <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                      <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-foreground-secondary">
                         {index === 0 ? (
                           <ShoppingCart size={16} />
                         ) : index === 1 ? (
@@ -315,17 +321,17 @@ export default function DashboardPage() {
                         )}
                       </div>
                       <div>
-                        <div className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                        <div className="text-sm font-medium text-foreground">
                           {order.orderNumber} - {formatCurrency(order.totalAmount)}
                         </div>
-                        <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="mt-1 text-xs text-foreground-secondary">
                           {formatDateTime(order.createdAt)}
                         </div>
                       </div>
                     </div>
                   ))}
                   {!recentOrders.length ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                    <p className="text-sm text-foreground-secondary">
                       {t("emptyDescription")}
                     </p>
                   ) : null}
@@ -336,20 +342,20 @@ export default function DashboardPage() {
             <div className="mt-6">
               <Section
                 title={t("productsAttention")}
-                aside={<ArrowUpRight size={16} className="text-slate-400" />}
+                aside={<ArrowUpRight size={16} className="text-foreground-muted" />}
               >
                 <DataTable
                   columns={[t("sku"), t("product"), t("category"), t("stock"), t("price"), t("status")]}
-                  rows={attentionProducts.map(({ product, stock }) => [
+                  rows={attentionProducts.map(({ product, stock, isLow }) => [
                     product.sku,
-                    <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">
+                    <span key="name" className="font-semibold text-foreground">
                       {product.name}
                     </span>,
                     product.category?.name ?? "-",
                     stock,
                     formatCurrency(product.price),
-                    <Badge key="status" tone={stock <= 10 ? "amber" : "emerald"}>
-                      {stock <= 10 ? t("reorder") : t("healthy")}
+                    <Badge key="status" tone={isLow ? "amber" : "emerald"}>
+                      {isLow ? t("reorder") : t("healthy")}
                     </Badge>,
                   ])}
                 />
@@ -379,7 +385,7 @@ function PeriodControls({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex h-10 overflow-hidden rounded-md border border-slate-200 bg-white text-sm font-semibold shadow-sm dark:border-slate-800 dark:bg-slate-950">
+      <div className="inline-flex h-10 overflow-hidden rounded-md border border-ui-border bg-surface text-sm font-semibold shadow-ui-control">
         {(["week", "month", "year"] as const).map((item) => (
           <button
             key={item}
@@ -387,8 +393,8 @@ function PeriodControls({
             onClick={() => setPeriod(item)}
             className={`cursor-pointer px-4 capitalize transition ${
               period === item
-                ? "bg-slate-950 text-white dark:bg-white dark:text-slate-950"
-                : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-900"
+                ? "bg-selected text-selected-foreground"
+                : "text-foreground-secondary hover:bg-surface-muted"
             }`}
           >
             {item}
@@ -399,7 +405,7 @@ function PeriodControls({
         <select
           value={month}
           onChange={(event) => setMonth(Number(event.target.value))}
-          className="h-10 cursor-pointer rounded-md border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+          className="h-10 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground-secondary shadow-ui-field"
         >
           {months.map(([label, value]) => (
             <option key={value} value={value}>
@@ -412,7 +418,7 @@ function PeriodControls({
         <select
           value={year}
           onChange={(event) => setYear(Number(event.target.value))}
-          className="h-10 cursor-pointer rounded-md border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300"
+          className="h-10 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground-secondary shadow-ui-field"
         >
           {years.map((item) => (
             <option key={item} value={item}>
@@ -435,14 +441,14 @@ function SummaryCard({
   note: string;
 }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/60">
-      <div className="text-sm font-medium text-slate-500 dark:text-slate-400">
+    <div className="rounded-md border border-ui-border bg-surface-muted p-5 shadow-ui-control">
+      <div className="text-sm font-medium text-foreground-secondary">
         {label}
       </div>
-      <div className="mt-2 text-2xl font-semibold text-slate-950 dark:text-slate-50">
+      <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">
         {value}
       </div>
-      <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+      <p className="mt-2 text-xs leading-5 text-foreground-secondary">
         {note}
       </p>
     </div>
@@ -451,23 +457,23 @@ function SummaryCard({
 
 function MetricCard({ item }: { item: MetricBreakdown }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+    <div className="rounded-md border border-ui-border bg-surface p-4 shadow-ui-control">
       <div className="flex items-center gap-2">
         <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-        <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+        <span className="text-sm font-semibold text-foreground">
           {item.label}
         </span>
       </div>
       <dl className="mt-4 space-y-2 text-xs">
         <div className="flex justify-between gap-3">
-          <dt className="text-slate-500 dark:text-slate-400">Value</dt>
-          <dd className="font-semibold text-slate-950 dark:text-slate-50">
+          <dt className="text-foreground-secondary">Value</dt>
+          <dd className="font-semibold text-foreground">
             {item.value.toLocaleString()} {item.unit}
           </dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-slate-500 dark:text-slate-400">Meaning</dt>
-          <dd className="text-right font-semibold text-slate-950 dark:text-slate-50">
+          <dt className="text-foreground-secondary">Meaning</dt>
+          <dd className="text-right font-semibold text-foreground">
             {item.detail}
           </dd>
         </div>
@@ -490,17 +496,17 @@ function ChartPanel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-md border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 p-5 dark:border-slate-800">
+    <section className="min-w-0 rounded-md border border-ui-border bg-surface shadow-ui-card">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-ui-border p-5">
         <div>
-          <div className="flex items-center gap-2 text-base font-semibold text-slate-950 dark:text-slate-50">
-            <span className="text-slate-400">{icon}</span>
+          <div className="flex items-center gap-2 text-base font-bold text-foreground">
+            <span className="text-foreground-muted">{icon}</span>
             {title}
           </div>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500 dark:text-slate-400">
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-foreground-secondary">
             {description}
           </p>
-          <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <p className="mt-2 text-xs font-semibold text-foreground-secondary">
             {detail}
           </p>
         </div>
@@ -527,11 +533,13 @@ function StackedActivityChart({
     ),
     1,
   );
-  const ticks = [max, Math.round(max * 0.66), Math.round(max * 0.33), 0];
+  const ticks = [
+    ...new Set([max, Math.round((max * 2) / 3), Math.round(max / 3), 0]),
+  ];
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap justify-end gap-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
+      <div className="mb-4 flex flex-wrap justify-end gap-3 text-xs font-semibold text-foreground-secondary">
         {labels.map((label, index) => (
           <span key={label} className="inline-flex items-center gap-1.5">
             <span
@@ -542,13 +550,20 @@ function StackedActivityChart({
           </span>
         ))}
       </div>
-      <div className="grid h-80 grid-cols-[44px_1fr] gap-3 rounded-md bg-slate-50 p-4 dark:bg-slate-900">
-        <div className="flex flex-col justify-between text-right text-[11px] font-medium text-slate-400">
+      <div className={`${chartStyles.plot} h-80 rounded-lg py-5 pr-4 pl-12 sm:pl-14`}>
+        <div className="relative isolate flex h-full items-end gap-0.5 border-b border-l border-ui-border px-1 sm:gap-1 sm:px-2">
           {ticks.map((tick) => (
-            <span key={tick}>{tick}</span>
+            <div
+              key={tick}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 -z-10 border-t border-ui-border"
+              style={{ bottom: `${(tick / max) * 100}%` }}
+            >
+              <span className="absolute right-full -translate-y-1/2 pr-2 text-[11px] font-medium tabular-nums text-foreground-muted">
+                {tick}
+              </span>
+            </div>
           ))}
-        </div>
-        <div className="flex items-end gap-1 border-l border-b border-slate-200 pl-3 dark:border-slate-800">
           {statistics.series.map((item) => {
             const segments = [
               item.orderCount,
@@ -557,29 +572,44 @@ function StackedActivityChart({
               item.productReturnCount,
             ];
             const total = segments.reduce((sum, value) => sum + value, 0);
+            const description = [
+              item.date,
+              ...segments.map((value, index) => `${labels[index]} ${value.toLocaleString()}`),
+            ].join(" · ");
 
             return (
               <div
                 key={item.date}
-                className="flex min-w-[10px] flex-1 flex-col justify-end overflow-hidden rounded-t"
-                title={`${item.date}: ${total} activities`}
-                style={{ height: `${Math.max(8, (total / max) * 100)}%` }}
+                className="flex h-full min-w-0 flex-1 items-end justify-center"
+                role="img"
+                aria-label={description}
+                title={description}
               >
-                {segments.map((value, segmentIndex) => (
-                  <span
-                    key={segmentIndex}
-                    style={{
-                      height: `${Math.max(4, (value / Math.max(total, 1)) * 100)}%`,
-                      backgroundColor: metricColors[segmentIndex],
-                    }}
-                  />
-                ))}
+                {total > 0 && (
+                  <div
+                    className={`${chartStyles.bar} flex flex-col overflow-hidden rounded-t-sm`}
+                    style={{ height: `${(total / max) * 100}%` }}
+                  >
+                    {segments.map((value, segmentIndex) => (
+                      value > 0 && (
+                        <span
+                          key={segmentIndex}
+                          className={`${chartStyles.segment} flex-none`}
+                          style={{
+                            height: `${(value / total) * 100}%`,
+                            backgroundColor: metricColors[segmentIndex],
+                          }}
+                        />
+                      )
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       </div>
-      <div className="mt-3 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+      <div className="mt-3 flex justify-between text-xs text-foreground-secondary">
         <span>{statistics.series[0]?.date}</span>
         <span>{statistics.series[statistics.series.length - 1]?.date}</span>
       </div>
@@ -594,56 +624,52 @@ function DonutShareChart({
   breakdown: MetricBreakdown[];
   totalLabel: string;
 }) {
-  const total = breakdown.reduce((sum, item) => sum + item.value, 0) || 1;
-  const gradient = breakdown
-    .reduce(
-      (result, item, index) => {
-        const start = result.cursor;
-        const end = start + (item.value / total) * 360;
-
-        return {
-          cursor: end,
-          stops: [...result.stops, `${metricColors[index]} ${start}deg ${end}deg`],
-        };
-      },
-      { cursor: 0, stops: [] as string[] },
-    )
-    .stops.join(", ");
+  const total = breakdown.reduce((sum, item) => sum + item.value, 0);
+  const stops: string[] = [];
+  let cumulative = 0;
+  for (const item of breakdown) {
+    if (item.value > 0) {
+      const start = (cumulative / total) * 360;
+      cumulative += item.value;
+      const end = (cumulative / total) * 360;
+      stops.push(`${item.color} ${start}deg ${end}deg`);
+    }
+  }
 
   return (
     <div className="grid min-h-80 items-center gap-6">
       <div
-        className="mx-auto grid h-52 w-52 place-items-center rounded-full"
-        style={{ background: `conic-gradient(${gradient})` }}
+        className={`${chartStyles.donut} relative isolate mx-auto mb-2 grid aspect-square w-56 max-w-full place-items-center rounded-full`}
+        style={{ backgroundImage: stops.length ? `conic-gradient(${stops.join(", ")})` : undefined }}
       >
-        <div className="grid h-28 w-28 place-items-center rounded-full border border-slate-200 bg-white text-center shadow-sm dark:border-slate-800 dark:bg-slate-950">
+        <div className={`${chartStyles.donutCenter} relative grid aspect-square w-[56%] place-items-center rounded-full text-center`}>
           <div>
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-medium text-foreground-secondary">
               {totalLabel}
             </div>
-            <div className="mt-1 text-lg font-semibold text-slate-950 dark:text-slate-50">
+            <div className="mt-1 text-lg font-bold tabular-nums text-foreground">
               {total.toLocaleString()}
             </div>
           </div>
         </div>
       </div>
       <div className="space-y-3">
-        {breakdown.map((item, index) => {
-          const percent = (item.value / total) * 100;
+        {breakdown.map((item) => {
+          const percent = total > 0 ? (item.value / total) * 100 : 0;
 
           return (
             <div
               key={item.label}
-              className="flex items-center justify-between gap-4 border-b border-slate-100 pb-2 text-sm last:border-0 dark:border-slate-800"
+              className="flex items-center justify-between gap-4 border-b border-ui-border pb-2 text-sm last:border-0"
             >
-              <span className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+              <span className="flex items-center gap-2 text-foreground-secondary">
                 <span
                   className="h-2.5 w-2.5 rounded-sm"
-                  style={{ backgroundColor: metricColors[index] }}
+                  style={{ backgroundColor: item.color }}
                 />
                 {item.label}
               </span>
-              <span className="text-right font-semibold text-slate-950 dark:text-slate-50">
+              <span className="text-right font-semibold text-foreground">
                 {percent.toFixed(1)}% · {item.value.toLocaleString()}
               </span>
             </div>
@@ -664,12 +690,12 @@ function RankPanel({
   rows: Array<{ label: string; meta: string; value: string; percent: number }>;
 }) {
   return (
-    <section className="rounded-md border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+    <section className="rounded-md border border-ui-border bg-surface p-5 shadow-ui-card">
       <div>
-        <h3 className="text-base font-semibold text-slate-950 dark:text-slate-50">
+        <h3 className="text-base font-bold text-foreground">
           {title}
         </h3>
-        <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-sm leading-6 text-foreground-secondary">
           {description}
         </p>
       </div>
@@ -678,23 +704,23 @@ function RankPanel({
           <div key={`${row.label}-${index}`}>
             <div className="flex items-start justify-between gap-4">
               <div className="flex gap-3">
-                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded bg-slate-100 text-xs font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded bg-surface-muted text-xs font-semibold text-foreground-secondary">
                   {index + 1}
                 </span>
                 <div>
-                  <div className="text-sm font-semibold text-slate-950 dark:text-slate-50">
+                  <div className="text-sm font-semibold text-foreground">
                     {row.label}
                   </div>
-                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="mt-1 text-xs text-foreground-secondary">
                     {row.meta}
                   </div>
                 </div>
               </div>
-              <div className="text-sm font-semibold text-slate-950 dark:text-slate-50">
+              <div className="text-sm font-semibold text-foreground">
                 {row.value}
               </div>
             </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-900">
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-muted">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-400"
                 style={{ width: `${Math.max(8, Math.min(100, row.percent * 100))}%` }}

@@ -14,16 +14,19 @@
     "build": "npm --workspace nextjsfrontend run build && npm --workspace nestbackend run build",
     "lint": "npm --workspace nextjsfrontend run lint && npm --workspace nestbackend run lint",
     "test": "npm --workspace nestbackend run test",
+    "test:frontend": "node --experimental-strip-types --test nextjsfrontend/test/frontend-data.test.mjs",
+    "test:browser": "node --test nextjsfrontend/test/storepilot.browser.test.mjs",
     "db:generate": "npm --workspace nestbackend run prisma:generate",
     "db:migrate": "npm --workspace nestbackend run prisma:migrate",
     "db:deploy": "npm --workspace nestbackend run prisma:deploy",
     "db:seed": "npm --workspace nestbackend run prisma:seed",
-    "verify": "npm run db:generate && npm run lint && npm run test && npm run build && docker compose config",
+    "verify": "npm run db:generate && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down"
   },
   "devDependencies": {
     "@types/passport-jwt": "^4.0.1",
-    "concurrently": "^10.0.3"
+    "concurrently": "^10.0.3",
+    "playwright": "1.65.1"
   }
 }

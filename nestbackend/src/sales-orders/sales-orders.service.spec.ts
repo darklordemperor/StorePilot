@@ -1,4 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +14,7 @@ jest.mock('../prisma/prisma.service', () => ({
 describe('SalesOrdersService', () => {
   const tx = {
     $queryRaw: jest.fn(),
+    activityEvent: { create: jest.fn() },
     branch: {
       findUnique: jest.fn(),
     },
@@ -37,6 +40,7 @@ describe('SalesOrdersService', () => {
     salesOrder: {
       findMany: jest.Mock;
       findUniqueOrThrow: jest.Mock;
+      groupBy: jest.Mock;
     };
   };
 
@@ -47,6 +51,7 @@ describe('SalesOrdersService', () => {
     salesOrder: {
       findMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
+      groupBy: jest.fn(),
     },
   };
 
@@ -96,6 +101,28 @@ describe('SalesOrdersService', () => {
     isActive: true,
   };
 
+  it('includes the store name and sales ledger for a receipt without exposing private user fields', async () => {
+    const order = { id: 'so-1', store: { name: 'Nimble Retail' } };
+    prisma.salesOrder.findUniqueOrThrow.mockResolvedValue(order);
+
+    await expect(service.findOne(order.id)).resolves.toBe(order);
+    expect(prisma.salesOrder.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: order.id },
+      include: {
+        items: { include: { product: true } },
+        customer: true,
+        branch: true,
+        store: { select: { name: true } },
+        user: { select: PUBLIC_USER_SELECT },
+        stockMovements: true,
+        refunds: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          include: { items: true, user: { select: PUBLIC_USER_SELECT } },
+        },
+      },
+    });
+  });
+
   it('creates a DRAFT sales order without deducting stock or syncing metrics', async () => {
     tx.branch.findUnique.mockResolvedValue(validBranch);
     tx.product.findMany.mockResolvedValue([validProduct]);
@@ -118,6 +145,13 @@ describe('SalesOrdersService', () => {
     expect(result.id).toBe('so-1');
     expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
     expect(statisticsService.syncMetrics).not.toHaveBeenCalled();
+    expect(tx.activityEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'SALE_CREATED',
+        subjectId: 'so-1',
+        actorId: 'user-1',
+      }) as unknown,
+    });
   });
 
   it('creates a COMPLETED sales order, deducts stock via batch decrement and syncs statistics', async () => {
@@ -284,6 +318,23 @@ describe('SalesOrdersService', () => {
     expect(tx.salesOrder.create).not.toHaveBeenCalled();
   });
 
+  it('rejects approval of an empty draft without deducting stock', async () => {
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue({
+      status: SalesOrderStatus.DRAFT,
+      items: [],
+    });
+
+    await expect(
+      service.update(
+        'order-1',
+        { status: SalesOrderStatus.COMPLETED },
+        'user-1',
+      ),
+    ).rejects.toThrow('Sales order requires at least one item');
+    expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
+    expect(tx.salesOrder.update).not.toHaveBeenCalled();
+  });
+
   it('approves order from DRAFT to COMPLETED by verifying transition, deducting stock batch and syncing stats', async () => {
     const draftOrder = {
       id: 'so-draft',
@@ -333,10 +384,18 @@ describe('SalesOrdersService', () => {
       orderNumber: 'SO-888',
       status: SalesOrderStatus.COMPLETED,
       totalAmount: 31,
+      refundedAmount: 10,
       branchId: 'branch-1',
       userId: 'user-1',
       customerId: null,
-      items: [{ productId: 'prod-1', quantity: 2, product: validProduct }],
+      items: [
+        {
+          productId: 'prod-1',
+          quantity: 2,
+          refundedQuantity: 1,
+          product: validProduct,
+        },
+      ],
     };
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
     tx.salesOrder.update.mockResolvedValue({
@@ -353,7 +412,7 @@ describe('SalesOrdersService', () => {
     expect(inventoryDomainService.restoreStockBatch).toHaveBeenCalledWith(
       tx,
       expect.arrayContaining([
-        expect.objectContaining({ productId: 'prod-1', quantity: 2 }),
+        expect.objectContaining({ productId: 'prod-1', quantity: 1 }),
       ]),
       'branch-1',
       'so-completed',
@@ -363,10 +422,10 @@ describe('SalesOrdersService', () => {
     expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({
-        revenue: -31,
+        revenue: -21,
         orderCount: -1,
-        unitsSold: -2,
-        productReturnCount: 2,
+        unitsSold: -1,
+        productReturnCount: 1,
       }),
     );
   });
@@ -394,9 +453,10 @@ describe('SalesOrdersService', () => {
       orderNumber: 'SO-DEL-1',
       status: SalesOrderStatus.COMPLETED,
       totalAmount: 15.5,
+      refundedAmount: 0,
       branchId: 'branch-1',
       userId: 'user-1',
-      items: [{ productId: 'prod-1', quantity: 1 }],
+      items: [{ productId: 'prod-1', quantity: 1, refundedQuantity: 0 }],
     };
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
     tx.salesOrder.delete.mockResolvedValue(completedOrder);
@@ -431,7 +491,8 @@ describe('SalesOrdersService', () => {
       await service.findAll({
         storeId: 'store-1',
         branchId: 'branch-1',
-        search: 'SO-100',
+        search: ' SO-100 ',
+        status: SalesOrderStatus.REFUNDED,
         limit: 10,
         page: 2,
       });
@@ -441,6 +502,7 @@ describe('SalesOrdersService', () => {
           where: {
             storeId: 'store-1',
             branchId: 'branch-1',
+            status: SalesOrderStatus.REFUNDED,
             OR: [
               { orderNumber: { contains: 'SO-100', mode: 'insensitive' } },
               {
@@ -450,7 +512,7 @@ describe('SalesOrdersService', () => {
           },
           take: 10,
           skip: 10,
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
       );
     });
@@ -463,9 +525,69 @@ describe('SalesOrdersService', () => {
       expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {},
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
       );
     });
+  });
+
+  it('summarizes completed sales and keeps empty draft counts at zero', async () => {
+    prisma.salesOrder.groupBy.mockResolvedValue([
+      {
+        status: SalesOrderStatus.COMPLETED,
+        _count: { _all: 2 },
+        _sum: {
+          totalAmount: new Decimal('41.50'),
+          refundedAmount: new Decimal('5.00'),
+        },
+      },
+    ]);
+
+    await expect(service.summarize()).resolves.toEqual({
+      completedTotal: '36.5',
+      completedCount: 2,
+      draftCount: 0,
+    });
+    expect(prisma.salesOrder.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reports matching orders for the inclusive Bangkok date range, with refund amounts', async () => {
+    prisma.salesOrder.findMany.mockResolvedValue([
+      {
+        orderNumber: 'SO-9',
+        createdAt: new Date('2026-07-01T12:00:00Z'),
+        status: SalesOrderStatus.REFUNDED,
+        totalAmount: new Decimal('12.50'),
+        branch: { name: 'Riverside' },
+        customer: null,
+      },
+    ]);
+
+    const report = await service.report({
+      startDate: '2026-07-01',
+      endDate: '2026-07-01',
+      branchId: 'riverside',
+      status: SalesOrderStatus.REFUNDED,
+    });
+    expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          branchId: 'riverside',
+          status: SalesOrderStatus.REFUNDED,
+          createdAt: {
+            gte: new Date('2026-06-30T17:00:00Z'),
+            lt: new Date('2026-07-01T17:00:00Z'),
+          },
+        },
+      }),
+    );
+    expect(report[0]).toEqual(
+      expect.objectContaining({
+        branchName: 'Riverside',
+        customerName: '',
+        totalAmount: '12.50',
+        refundAmount: '12.50',
+      }),
+    );
   });
 });

@@ -1,121 +1,55 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ApiError } from "./api";
 
-type ResourceState<T> = {
-  data: T | null;
-  error: ApiError | Error | null;
-  isLoading: boolean;
-  reload: () => void;
-};
+export { clearResourceCache } from "./resource-cache";
 
-const resourceCache = new Map<string, unknown>();
-
-export function clearResourceCache(prefix?: string): void {
-  if (!prefix) {
-    resourceCache.clear();
-    return;
-  }
-  for (const key of Array.from(resourceCache.keys())) {
-    if (key.startsWith(prefix)) {
-      resourceCache.delete(key);
-    }
-  }
-}
-
-export function useApiResource<T>(
-  load: (accessToken: string) => Promise<T>,
-  cacheKey?: string,
-): ResourceState<T> {
+export function useApiResource<T>(load: (accessToken: string) => Promise<T>, revision?: number | string) {
   const { auth, refresh } = useAuth();
-  const [data, setData] = useState<T | null>(() =>
-    cacheKey && resourceCache.has(cacheKey)
-      ? (resourceCache.get(cacheKey) as T)
-      : null,
-  );
-  const [error, setError] = useState<ApiError | Error | null>(null);
-  const [isLoading, setIsLoading] = useState(
-    !(cacheKey && resourceCache.has(cacheKey)),
-  );
-  const [version, setVersion] = useState(0);
-
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
+  const accessToken = auth?.accessToken;
+  const [attempt, setAttempt] = useState(0);
+  const lastRefresh = useRef<{ load: typeof load; attempt: number; revision?: number | string } | null>(null);
+  const [result, setResult] = useState<{
+    load: typeof load;
+    accessToken: string;
+    attempt: number;
+    revision: number | string | undefined;
+    data: T | null;
+    error: Error | null;
+  } | null>(null);
+  const reload = useCallback(() => setAttempt((current) => current + 1), []);
 
   useEffect(() => {
+    if (!accessToken) return;
     let cancelled = false;
+    const request = { load, accessToken, attempt, revision };
 
-    if (!auth?.accessToken) {
-      queueMicrotask(() => {
-        if (!cancelled) {
-          setIsLoading(false);
+    async function run(token: string) {
+      try {
+        const data = await load(token);
+        if (!cancelled) setResult({ ...request, data, error: null });
+      } catch (failure) {
+        if (cancelled) return;
+        const refreshedForRequest = lastRefresh.current?.load === load && lastRefresh.current.attempt === attempt && lastRefresh.current.revision === revision;
+        if (failure instanceof ApiError && failure.status === 401 && !refreshedForRequest) {
+          lastRefresh.current = { load, attempt, revision };
+          const refreshed = await refresh().catch(() => null);
+          // A new access token starts a new effect, scoped to that session.
+          if (refreshed && refreshed.accessToken !== token) return;
         }
-      });
-
-      return () => {
-        cancelled = true;
-      };
+        if (!cancelled) {
+          setResult({ ...request, data: null, error: failure instanceof Error ? failure : new Error("Request failed") });
+        }
+      }
     }
 
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setIsLoading(!cacheKey || !resourceCache.has(cacheKey));
-        setError(null);
-      }
-    });
+    void run(accessToken);
+    return () => { cancelled = true; };
+  }, [accessToken, attempt, load, refresh, revision]);
 
-    load(auth.accessToken)
-      .then((payload) => {
-        if (!cancelled) {
-          if (cacheKey) {
-            resourceCache.set(cacheKey, payload);
-          }
-          setData(payload);
-        }
-      })
-      .catch(async (err: unknown) => {
-        if (err instanceof ApiError && err.status === 401) {
-          const refreshed = await refresh().catch(() => null);
-
-          if (refreshed) {
-            try {
-              const payload = await load(refreshed.accessToken);
-
-              if (!cancelled) {
-                if (cacheKey) {
-                  resourceCache.set(cacheKey, payload);
-                }
-                setData(payload);
-                return;
-              }
-            } catch (retryErr) {
-              if (!cancelled) {
-                setError(
-                  retryErr instanceof Error
-                    ? retryErr
-                    : new Error("Request failed"),
-                );
-              }
-              return;
-            }
-          }
-        }
-
-        if (!cancelled) {
-          setError(err instanceof Error ? err : new Error("Request failed"));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [auth?.accessToken, cacheKey, load, refresh, version]);
-
-  return { data, error, isLoading, reload };
+  const current = result && result.load === load && result.accessToken === accessToken && result.attempt === attempt && result.revision === revision ? result : null;
+  const previous = result?.load === load && result.accessToken === accessToken ? result : null;
+  return { data: current ? current.data : previous?.data ?? null, error: current?.error ?? null, isLoading: Boolean(accessToken && !current), reload };
 }

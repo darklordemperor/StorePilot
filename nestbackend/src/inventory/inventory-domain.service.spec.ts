@@ -288,6 +288,7 @@ describe('InventoryDomainService', () => {
 
   describe('restoreStockBatch', () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'branch-1' }]),
       inventoryStock: {
         upsert: jest.fn(),
       },
@@ -316,6 +317,9 @@ describe('InventoryDomainService', () => {
         'Order return',
       );
 
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.inventoryStock.upsert.mock.invocationCallOrder[0],
+      );
       expect(tx.inventoryStock.upsert).toHaveBeenCalledWith({
         where: {
           productId_branchId: { productId: 'prod-1', branchId: 'branch-1' },
@@ -362,6 +366,7 @@ describe('InventoryDomainService', () => {
           'so-1',
         ),
       ).rejects.toThrow('Movement quantity must be greater than zero');
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('does nothing when items array is empty', async () => {

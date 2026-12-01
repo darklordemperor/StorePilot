@@ -26,4 +26,22 @@ describe('BranchesService', () => {
       data: { archivedAt: expect.any(Date) as unknown },
     });
   });
+
+  it('rejects archival when the branch has a purchase awaiting delivery', async () => {
+    const tx = {
+      branch: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      purchaseOrder: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'purchase-1' }),
+      },
+    };
+    const prisma = {
+      $transaction: (operation: (client: typeof tx) => unknown) =>
+        operation(tx),
+    };
+    const service = new BranchesService(prisma as unknown as PrismaService);
+
+    await expect(service.remove('branch-1')).rejects.toThrow(
+      'Receive outstanding purchase orders',
+    );
+  });
 });

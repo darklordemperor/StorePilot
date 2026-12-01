@@ -1,58 +1,95 @@
 "use client";
 
-import { Boxes, Download } from "lucide-react";
+import { ArrowLeftRight, Boxes, ClipboardList, Download } from "lucide-react";
+import Link from "next/link";
 import { useCallback } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Badge, DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api } from "@/lib/api";
 import type { InventoryStock } from "@/lib/api";
-import { formatCurrency, inventoryValue, lowStockCount, totalInventoryValue } from "@/lib/dashboard-data";
-import { useApiResource } from "@/lib/use-api-resource";
+import { downloadCsv } from "@/lib/csv";
+import { formatCurrency, inventoryValue, totalInventoryValue } from "@/lib/dashboard-data";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { canManage } from "@/lib/roles";
+import { inventoryReorderRows } from "./inventory-reorder-data";
+import { ReorderRuleEditor } from "./reorder-rule-editor";
+import { StockTransferQueue } from "./stock-transfer-queue";
 
 export default function InventoryPage() {
   const { t } = usePreferences();
+  const { auth } = useAuth();
   const loadInventory = useCallback((token: string) => api.inventory(token), []);
   const { data, error, isLoading, reload } = useApiResource<InventoryStock[]>(loadInventory, "dashboard:inventory");
+  const rules = useApiResource(api.inventoryReorderRules);
   const inventory = data ?? [];
+  const columns = [t("product"), t("branch"), t("onHand"), t("minimumStock"), t("targetStock"), t("neededStock"), t("value"), t("status")];
+  const rows = inventoryReorderRows(inventory, rules.data ?? []);
+  const low = rows.filter((row) => row.isLow).sort((first, second) => second.needed - first.needed);
+  const loading = isLoading || rules.isLoading;
+  const loadError = error ?? rules.error;
+  const retry = error ? reload : rules.reload;
+  const descriptions = { forbiddenTitle: t("forbidden"), forbiddenDescription: t("forbiddenDescription"), errorTitle: t("requestFailed"), retryLabel: t("retry") };
+
+  function exportInventory() {
+    const records = [columns, ...rows.map(({ product, branch, quantity, minimum, target, needed, balance, isLow, active, archived }) => [
+      product, branch, quantity, minimum, target, needed, (balance ? inventoryValue(balance) : 0).toFixed(2), t(archived ? "archived" : !active ? "inactive" : isLow ? "reorder" : "healthy"),
+    ])];
+    downloadCsv("storepilot-inventory.csv", records);
+  }
 
   return (
     <DashboardShell
       title={t("inventory")}
       description={t("inventoryDescription")}
-      action={<PageAction><Download size={16} /> {t("export")}</PageAction>}
+      action={<>
+        <Link href="/dashboard/inventory/counts" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-primary shadow-ui-control hover:bg-surface-muted"><ClipboardList size={16} aria-hidden="true" /> {t("stockCounts")}</Link>
+        <a href="#stock-transfers" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-primary shadow-ui-control hover:bg-surface-muted"><ArrowLeftRight size={16} aria-hidden="true" /> {t("transferQueue")}</a>
+        <PageAction onClick={exportInventory} disabled={loading || Boolean(loadError) || !rows.length}><Download size={16} aria-hidden="true" /> {t("export")}</PageAction>
+      </>}
     >
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard label={t("value")} value={formatCurrency(totalInventoryValue(inventory))} change={t("active")} tone="emerald" />
-        <StatCard label={t("reorder")} value={String(lowStockCount(inventory))} change={t("reorderLevel")} tone="amber" />
+        <StatCard label={t("lowStock")} value={loading || loadError ? "—" : String(low.length)} change={t("minimumStock")} tone="amber" />
         <StatCard label={t("stock")} value={String(inventory.reduce((total, item) => total + item.quantity, 0))} change={t("onHand")} tone="blue" />
       </div>
 
+      <div className={`mt-6 grid items-start gap-6 ${canManage(auth?.user.role) ? "xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]" : ""}`}>
+        <Section title={t("lowStock")}>
+          <ResourceState {...descriptions} isLoading={loading} error={loadError} isEmpty={!low.length} emptyTitle={t("noLowStock")} emptyDescription={t("noLowStockDescription")} onRetry={retry}>
+            <DataTable stackOnMobile columns={columns.slice(0, 6)} rows={low.map(({ product, branch, quantity, minimum, target, needed }) => [
+              product, branch, quantity, minimum, target, <span key="needed" className="font-bold text-warning">{needed}</span>,
+            ])} />
+          </ResourceState>
+        </Section>
+        {canManage(auth?.user.role) ? <ReorderRuleEditor rules={rules.data ?? []} rulesReady={!rules.isLoading && !rules.error} onSaved={() => { clearResourceCache("/inventory-stock/reorder-rules"); rules.reload(); }} /> : null}
+      </div>
+
       <div className="mt-6">
-        <Section title={t("branchStock")} aside={<Boxes size={16} className="text-slate-400" />}>
+        <Section title={t("branchStock")} aside={<Boxes size={16} className="text-foreground-muted" />}>
           <ResourceState
-            isLoading={isLoading}
-            error={error}
-            isEmpty={!inventory.length}
+            {...descriptions}
+            isLoading={loading}
+            error={loadError}
+            isEmpty={!rows.length}
             emptyTitle={t("empty")}
             emptyDescription={t("emptyDescription")}
-            forbiddenTitle={t("forbidden")}
-            forbiddenDescription={t("forbiddenDescription")}
-            errorTitle={t("requestFailed")}
-            retryLabel={t("retry")}
-            onRetry={reload}
+            onRetry={retry}
           >
             <DataTable
-              columns={[t("product"), t("branch"), t("onHand"), t("reorderLevel"), t("value"), t("status")]}
-              rows={inventory.map((item) => [
-                <span key="product" className="font-semibold text-slate-950 dark:text-slate-50">{item.product?.name ?? item.productId}</span>,
-                item.branch?.name ?? item.branchId,
-                item.quantity,
-                10,
-                formatCurrency(inventoryValue(item)),
-                <Badge key="status" tone={item.quantity <= 10 ? "amber" : "emerald"}>
-                  {item.quantity <= 10 ? t("reorder") : t("healthy")}
+              columns={columns}
+              rows={rows.map(({ product, branch, quantity, minimum, target, needed, balance, isLow, active, archived }) => [
+                <span key="product" className="font-semibold text-foreground">{product}</span>,
+                branch,
+                quantity,
+                minimum,
+                target,
+                needed,
+                formatCurrency(balance ? inventoryValue(balance) : 0),
+                <Badge key="status" tone={!active ? "slate" : isLow ? "amber" : "emerald"}>
+                  {t(archived ? "archived" : !active ? "inactive" : isLow ? "reorder" : "healthy")}
                 </Badge>,
               ])}
             />
@@ -60,13 +97,8 @@ export default function InventoryPage() {
         </Section>
       </div>
 
-      <div className="mt-6">
-        <Section title={t("transferQueue")}>
-          <EmptyState
-            title={t("noTransfers")}
-            description={t("noTransfersDescription")}
-          />
-        </Section>
+      <div id="stock-transfers" tabIndex={-1} className="mt-6 scroll-mt-48 lg:scroll-mt-24">
+        <StockTransferQueue inventory={data} onReceived={() => { clearResourceCache("/inventory-stock", "/stock-movements"); reload(); }} />
       </div>
     </DashboardShell>
   );

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { recordSaleActivity } from '../activity/record-activity';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -12,7 +13,7 @@ import { UpdateSalesOrderItemDto } from './dto/update-sales-order-item.dto';
 export class SalesOrderItemsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateSalesOrderItemRecordDto) {
+  create(dto: CreateSalesOrderItemRecordDto, actorId: string) {
     if (dto.quantity <= 0) {
       throw new BadRequestException('Item quantity must be greater than zero');
     }
@@ -51,10 +52,17 @@ export class SalesOrderItemsService {
         include: { product: true, salesOrder: true },
       });
 
-      await tx.salesOrder.update({
+      const updated = await tx.salesOrder.update({
         where: { id: dto.salesOrderId },
         data: { totalAmount: { increment: lineTotal } },
       });
+      await recordSaleActivity(
+        tx,
+        'SALE_EDITED',
+        actorId,
+        updated,
+        updated.updatedAt,
+      );
 
       return item;
     });
@@ -74,7 +82,7 @@ export class SalesOrderItemsService {
     });
   }
 
-  update(id: string, dto: UpdateSalesOrderItemDto) {
+  update(id: string, dto: UpdateSalesOrderItemDto, actorId: string) {
     if (dto.quantity !== undefined && dto.quantity <= 0) {
       throw new BadRequestException('Item quantity must be greater than zero');
     }
@@ -108,16 +116,28 @@ export class SalesOrderItemsService {
         include: { product: true, salesOrder: true },
       });
 
-      await tx.salesOrder.update({
+      const updated = await tx.salesOrder.update({
         where: { id: existing.salesOrderId },
         data: { totalAmount: { increment: diff } },
       });
+      if (
+        quantity !== existing.quantity ||
+        unitPrice !== Number(existing.unitPrice)
+      ) {
+        await recordSaleActivity(
+          tx,
+          'SALE_EDITED',
+          actorId,
+          updated,
+          updated.updatedAt,
+        );
+      }
 
       return item;
     });
   }
 
-  remove(id: string) {
+  remove(id: string, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       await lockSalesOrderForItem(tx, id);
       const existing = await tx.salesOrderItem.findUniqueOrThrow({
@@ -136,10 +156,17 @@ export class SalesOrderItemsService {
         include: { product: true, salesOrder: true },
       });
 
-      await tx.salesOrder.update({
+      const updated = await tx.salesOrder.update({
         where: { id: existing.salesOrderId },
         data: { totalAmount: { decrement: existing.lineTotal } },
       });
+      await recordSaleActivity(
+        tx,
+        'SALE_EDITED',
+        actorId,
+        updated,
+        updated.updatedAt,
+      );
 
       return deleted;
     });

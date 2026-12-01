@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
-import React from "react";
+import React, { useEffect, useRef } from "react";
+import { usePreferences } from "./app-preferences-provider";
 
 export function PageAction({
   children,
@@ -15,7 +18,7 @@ export function PageAction({
   disabled?: boolean;
 }) {
   const className =
-    "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200";
+    "ui-primary-depth inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-primary";
 
   if (href) {
     return (
@@ -47,9 +50,9 @@ export function Section({
   aside?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-slate-200/80 bg-white shadow-[0_18px_45px_rgba(15,23,42,0.04)] dark:border-slate-800/80 dark:bg-slate-950">
-      <div className="flex items-center justify-between gap-4 border-b border-slate-200/80 px-5 py-4 dark:border-slate-800/80">
-        <h2 className="text-base font-semibold text-slate-950 dark:text-slate-50">{title}</h2>
+    <section className="min-w-0 rounded-lg border border-ui-border/80 bg-surface shadow-ui-card">
+      <div className="flex items-center justify-between gap-4 border-b border-ui-border/80 px-5 py-4">
+        <h2 className="text-base font-bold text-foreground">{title}</h2>
         {aside}
       </div>
       <div className="p-5">{children}</div>
@@ -69,17 +72,17 @@ export function StatCard({
   tone?: "emerald" | "blue" | "amber" | "rose" | "slate";
 }) {
   const tones = {
-    emerald: "bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900",
+    emerald: "bg-success-surface text-success border-emerald-100 dark:border-emerald-900",
     blue: "bg-sky-50 text-sky-700 border-sky-100 dark:bg-sky-950 dark:text-sky-300 dark:border-sky-900",
-    amber: "bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900",
-    rose: "bg-rose-50 text-rose-700 border-rose-100 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-900",
-    slate: "bg-slate-50 text-slate-700 border-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800",
+    amber: "bg-warning-surface text-warning border-amber-100 dark:border-amber-900",
+    rose: "bg-danger-surface text-danger border-rose-100 dark:border-rose-900",
+    slate: "bg-surface-muted text-foreground-secondary border-ui-border",
   };
 
   return (
-    <div className="rounded-lg border border-slate-200/80 bg-white p-5 shadow-[0_18px_45px_rgba(15,23,42,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_55px_rgba(15,23,42,0.07)] dark:border-slate-800/80 dark:bg-slate-950">
-      <div className="text-sm font-semibold text-slate-500 dark:text-slate-400">{label}</div>
-      <div className="mt-3 text-3xl font-semibold text-slate-950 dark:text-slate-50">{value}</div>
+    <div className="min-w-0 rounded-lg border border-ui-border/80 bg-surface p-5 shadow-ui-card">
+      <div className="text-sm font-semibold text-foreground-secondary">{label}</div>
+      <div className="mt-3 wrap-anywhere text-3xl font-bold tabular-nums text-foreground">{value}</div>
       <div className={`mt-4 inline-flex rounded-md border px-2 py-1 text-xs font-semibold ${tones[tone]}`}>
         {change}
       </div>
@@ -90,28 +93,54 @@ export function StatCard({
 export function DataTable({
   columns,
   rows,
+  stackOnMobile = false,
 }: {
   columns: string[];
   rows: Array<Array<React.ReactNode>>;
+  stackOnMobile?: boolean;
 }) {
+  const { t } = usePreferences();
+  const scroller = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLTableElement>(null);
+
+  useEffect(() => {
+    const region = scroller.current;
+    const content = table.current;
+    if (!region || !content) return;
+    const observer = new ResizeObserver(() => {
+      if (region.scrollWidth > region.clientWidth) {
+        region.tabIndex = 0;
+        region.setAttribute("role", "region");
+        region.setAttribute("aria-label", t("scrollableTable"));
+      } else {
+        region.removeAttribute("tabindex");
+        region.removeAttribute("role");
+        region.removeAttribute("aria-label");
+      }
+    });
+    observer.observe(region);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [t]);
+
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800/80">
-      <table className="w-full border-collapse text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-900/80 dark:text-slate-400">
-          <tr>
+    <div ref={scroller} className="overflow-x-auto rounded-lg border border-ui-border/80 shadow-ui-control">
+      <table ref={table} role="table" className={`w-full border-collapse text-left text-sm tabular-nums ${stackOnMobile ? "max-sm:block" : ""}`}>
+        <thead role="rowgroup" className={`bg-surface-muted text-xs uppercase text-foreground-secondary ${stackOnMobile ? "max-sm:sr-only" : ""}`}>
+          <tr role="row">
             {columns.map((column) => (
-              <th key={column} className="whitespace-nowrap px-4 py-3 font-semibold tracking-normal">
+              <th key={column} role="columnheader" scope="col" className="whitespace-nowrap px-4 py-3 font-semibold tracking-normal">
                 {column}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800 dark:bg-slate-950">
+        <tbody role="rowgroup" className={`divide-y divide-ui-border bg-surface ${stackOnMobile ? "max-sm:block" : ""}`}>
           {rows.map((row, index) => (
-            <tr key={index} className="transition hover:bg-teal-50/60 dark:hover:bg-slate-900">
+            <tr key={index} role="row" className={`transition hover:bg-selected/30 ${stackOnMobile ? "max-sm:grid max-sm:gap-1 max-sm:p-3" : ""}`}>
               {row.map((cell, cellIndex) => (
-                <td key={cellIndex} className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
-                  {cell}
+                <td key={cellIndex} role="cell" className={`text-foreground ${stackOnMobile ? "grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-2 py-1 sm:table-cell sm:px-4 sm:py-3.5" : "px-4 py-3.5"}`}>
+                  {stackOnMobile ? <><span aria-hidden="true" className="text-xs font-semibold text-foreground-secondary sm:hidden">{columns[cellIndex]}</span><div className="min-w-0 wrap-anywhere">{cell}</div></> : cell}
                 </td>
               ))}
             </tr>
@@ -130,11 +159,11 @@ export function Badge({
   tone?: "emerald" | "blue" | "amber" | "rose" | "slate";
 }) {
   const tones = {
-    emerald: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900",
+    emerald: "bg-success-surface text-success ring-1 ring-emerald-200 dark:ring-emerald-900",
     blue: "bg-sky-100 text-sky-700 ring-1 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
-    amber: "bg-amber-100 text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900",
-    rose: "bg-rose-100 text-rose-700 ring-1 ring-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:ring-rose-900",
-    slate: "bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800",
+    amber: "bg-warning-surface text-warning ring-1 ring-amber-200 dark:ring-amber-900",
+    rose: "bg-danger-surface text-danger ring-1 ring-rose-200 dark:ring-rose-900",
+    slate: "bg-surface-muted text-foreground-secondary ring-1 ring-ui-border",
   };
 
   return (
@@ -160,7 +189,7 @@ export function Field({
   type?: string;
 }) {
   return (
-    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+    <label className="block text-sm font-semibold text-foreground-secondary">
       {label}
       <input
         type={type}
@@ -168,7 +197,7 @@ export function Field({
         onChange={onChange}
         disabled={disabled}
         placeholder={placeholder}
-        className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50 dark:disabled:bg-slate-800"
+        className="mt-2 h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field outline-none transition placeholder:text-foreground-muted focus:border-primary focus:ring-4 focus:ring-primary/20 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:shadow-none"
       />
     </label>
   );
@@ -178,15 +207,20 @@ export function EmptyState({
   title,
   description,
   action,
+  tone = "neutral",
 }: {
   title: string;
-  description: string;
+  description: React.ReactNode;
   action?: React.ReactNode;
+  tone?: "neutral" | "danger";
 }) {
+  const panelColors = tone === "danger" ? "border-danger/30 bg-danger-surface" : "border-ui-border bg-surface-muted";
+  const titleColor = tone === "danger" ? "text-danger" : "text-foreground";
+
   return (
-    <div className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center dark:border-slate-700 dark:bg-slate-900">
-      <div className="text-sm font-semibold text-slate-950 dark:text-slate-50">{title}</div>
-      <div className="mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
+    <div className={`flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed px-6 py-8 text-center ${panelColors}`}>
+      <div className={`text-sm font-bold ${titleColor}`}>{title}</div>
+      <div className="mt-2 max-w-md text-sm leading-6 text-foreground-secondary">
         {description}
       </div>
       {action ? <div className="mt-5">{action}</div> : null}
@@ -200,13 +234,13 @@ export function LoadingRows() {
       {[0, 1, 2, 3].map((item) => (
         <div
           key={item}
-          className="grid grid-cols-5 gap-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950"
+          className="grid grid-cols-5 gap-3 rounded-lg border border-ui-border bg-surface p-4"
         >
-          <div className="h-4 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-4 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-4 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-4 rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-4 rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-4 rounded bg-placeholder" />
+          <div className="h-4 rounded bg-placeholder" />
+          <div className="h-4 rounded bg-placeholder" />
+          <div className="h-4 rounded bg-placeholder" />
+          <div className="h-4 rounded bg-placeholder" />
         </div>
       ))}
     </div>
@@ -220,7 +254,7 @@ export function ErrorState({
   onRetry,
 }: {
   title: string;
-  description: string;
+  description: React.ReactNode;
   actionLabel: string;
   onRetry?: () => void;
 }) {
@@ -228,11 +262,12 @@ export function ErrorState({
     <EmptyState
       title={title}
       description={description}
+      tone="danger"
       action={
         onRetry ? (
           <button
             onClick={onRetry}
-            className="h-10 rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+            className="ui-primary-depth min-h-11 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover"
           >
             {actionLabel}
           </button>

@@ -9,6 +9,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import type { CurrentUser } from '../../auth/current-user.decorator';
+import { ApiErrorLog } from './api-error-log';
 
 type ErrorResponseBody = {
   error?: string;
@@ -16,12 +19,16 @@ type ErrorResponseBody = {
   code?: string;
 };
 
+export const API_ERROR_ID_HEADER = 'X-Error-Id';
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost) {
+  constructor(private readonly errorLog = new ApiErrorLog()) {}
+
+  async catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<Request & { user?: CurrentUser }>();
     const mappedException = this.mapException(exception);
     const statusCode = mappedException.getStatus();
     const body = mappedException.getResponse();
@@ -29,17 +36,33 @@ export class ApiExceptionFilter implements ExceptionFilter {
       typeof body === 'object' && body !== null
         ? (body as ErrorResponseBody)
         : ({ message: body } as ErrorResponseBody);
+    const code =
+      responseBody.code ?? this.toCode(responseBody.error, statusCode);
+    const timestamp = new Date().toISOString();
+    const route = (request.route as { path?: unknown } | undefined)?.path;
+    const id = randomUUID();
 
+    await this.errorLog.write({
+      id,
+      timestamp,
+      code,
+      statusCode,
+      method: request.method,
+      route: typeof route === 'string' ? route : null,
+      userId: request.user?.userId ?? null,
+    });
+
+    response.setHeader(API_ERROR_ID_HEADER, id);
     response.status(statusCode).json({
       statusCode,
-      code: responseBody.code ?? this.toCode(responseBody.error, statusCode),
+      code,
       message:
         responseBody.message ??
         responseBody.error ??
         mappedException.message ??
         'Request failed',
       path: request.originalUrl ?? request.url,
-      timestamp: new Date().toISOString(),
+      timestamp,
     });
   }
 

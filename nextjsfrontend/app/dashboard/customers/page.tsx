@@ -1,73 +1,111 @@
 "use client";
 
 import { Plus, Trash2, Users } from "lucide-react";
-import { FormEvent, useCallback, useState } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
-import { api, ApiError } from "@/lib/api";
-import type { Customer, SalesOrder, Store } from "@/lib/api";
-import { customerSpend, formatCurrency } from "@/lib/dashboard-data";
+import { RequestErrorNotice } from "@/components/request-error-notice";
+import { api } from "@/lib/api";
+import { formatCurrency } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
-import { useApiResource } from "@/lib/use-api-resource";
+import { focusFormField } from "@/lib/focus-form-field";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { CustomerPurchasePanel } from "./customer-purchase-panel";
+import { CustomerSegments } from "./customer-segments";
+import { customerButton, customerField, useCustomerResourceLabels } from "./customer-ui";
 
-type CustomersPayload = {
-  customers: Customer[];
-  orders: SalesOrder[];
-  stores: Store[];
-};
+const pageSize = 20;
 
 export default function CustomersPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
+  const labels = useCustomerResourceLabels();
   const canEdit = canManage(auth?.user.role);
   const canDelete = auth?.user.role === "OWNER";
-  const loadCustomers = useCallback(async (token: string): Promise<CustomersPayload> => {
-    const [customers, orders, stores] = await Promise.all([api.customers(token), api.salesOrders(token), api.stores(token)]);
-    return { customers, orders, stores };
-  }, []);
-  const { data, error, isLoading, reload } = useApiResource(loadCustomers, "dashboard:customers");
-  const customers = data?.customers ?? [];
-  const orders = data?.orders ?? [];
-  const stores = data?.stores ?? [];
-  const [form, setForm] = useState({ name: "", email: "", phone: "", address: "" });
-  const [actionError, setActionError] = useState("");
+  const stores = useApiResource(api.stores);
+  const segments = useApiResource(api.customerSegments);
+  const [search, setSearch] = useState("");
+  const [storeId, setStoreId] = useState("");
+  const [segmentId, setSegmentId] = useState("");
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
+  const [actionError, setActionError] = useState<Error | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const topCustomer = customers
-    .map((customer) => ({ customer, spend: customerSpend(customer, orders) }))
-    .sort((a, b) => b.spend - a.spend)[0];
+  const firstField = useRef<HTMLInputElement>(null);
+  const directoryHeading = useRef<HTMLDivElement>(null);
+  const loadDirectory = useCallback(
+    (token: string) =>
+      api.customerDirectory(token, { search, storeId, segmentId, limit: pageSize, offset: page * pageSize }),
+    [search, storeId, segmentId, page],
+  );
+  const directory = useApiResource(loadDirectory);
+  const customerStores = stores.data ?? [];
+  const groups = segments.data ?? [];
+  const topCustomer = directory.data?.topCustomer;
+
+  function applySegment(id: string, showDirectory = false) {
+    const group = groups.find((item) => item.id === id);
+    if (group && group.storeId !== storeId) setStoreId(group.storeId);
+    setSegmentId(id);
+    setPage(0);
+    if (showDirectory) {
+      directoryHeading.current?.focus({ preventScroll: true });
+      directoryHeading.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }
+
+  function segmentsChanged(deletedId?: string) {
+    segments.reload();
+    if (deletedId && deletedId === segmentId) applySegment("");
+    else if (segmentId) {
+      setPage(0);
+      directory.reload();
+    }
+  }
 
   async function createCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!auth?.accessToken || !stores[0]) return;
-    setActionError("");
+    if (!auth || isSaving) return;
+    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const text = (name: string) => String(fields.get(name) ?? "").trim();
+    setActionError(null);
     setIsSaving(true);
     try {
       await api.createCustomer(auth.accessToken, {
-        name: form.name,
-        email: form.email || undefined,
-        phone: form.phone || undefined,
-        address: form.address || undefined,
-        storeId: stores[0].id,
+        name: text("name"),
+        email: text("email") || undefined,
+        phone: text("phone") || undefined,
+        address: text("address") || undefined,
+        storeId: text("storeId"),
       });
-      setForm({ name: "", email: "", phone: "", address: "" });
-      reload();
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      form.reset();
+      clearResourceCache("/customers");
+      setPage(0);
+      directory.reload();
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure : new Error(t("requestFailed")));
     } finally {
       setIsSaving(false);
     }
   }
 
   async function deleteCustomer(id: string) {
-    if (!auth?.accessToken) return;
+    if (!auth || isSaving) return;
+    setActionError(null);
+    setIsSaving(true);
     try {
       await api.deleteCustomer(auth.accessToken, id);
-      reload();
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      clearResourceCache("/customers");
+      setPage(0);
+      directory.reload();
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure : new Error(t("requestFailed")));
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -75,71 +113,265 @@ export default function CustomersPage() {
     <DashboardShell
       title={t("customers")}
       description={t("customersDescription")}
-      action={canEdit ? <PageAction><Plus size={16} /> {t("addCustomer")}</PageAction> : null}
+      action={
+        canEdit ? (
+          <PageAction onClick={() => focusFormField(firstField.current)} disabled={!customerStores.length}>
+            <Plus size={16} aria-hidden="true" />
+            {t("addCustomer")}
+          </PageAction>
+        ) : null
+      }
     >
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label={t("customers")} value={String(customers.length)} change={t("active")} tone="emerald" />
-        <StatCard label={t("salesOrders")} value={String(orders.length)} change={t("completed")} tone="blue" />
-        <StatCard label={t("topAccount")} value={topCustomer?.customer.name ?? "-"} change={formatCurrency(topCustomer?.spend ?? 0)} tone="amber" />
+        <StatCard
+          label={t("customers")}
+          value={directory.data ? String(directory.data.total) : "—"}
+          change={t("active")}
+          tone="emerald"
+        />
+        <StatCard
+          label={t("customerPurchaseCount")}
+          value={directory.data ? String(directory.data.purchases) : "—"}
+          change={t("completed")}
+          tone="blue"
+        />
+        <StatCard
+          label={t("topAccount")}
+          value={topCustomer?.name ?? "—"}
+          change={topCustomer ? formatCurrency(topCustomer.netSpend) : "—"}
+          tone="amber"
+        />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_360px]">
-        <Section title={t("customerList")} aside={<Users size={16} className="text-slate-400" />}>
-          <ResourceState
-            isLoading={isLoading}
-            error={error}
-            isEmpty={!customers.length}
-            emptyTitle={t("empty")}
-            emptyDescription={t("emptyDescription")}
-            forbiddenTitle={t("forbidden")}
-            forbiddenDescription={t("forbiddenDescription")}
-            errorTitle={t("requestFailed")}
-            retryLabel={t("retry")}
-            onRetry={reload}
+      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div ref={directoryHeading} tabIndex={-1} className="min-w-0 scroll-mt-52 lg:scroll-mt-24">
+          <Section
+            title={t("customerList")}
+            aside={<Users size={16} className="text-foreground-muted" aria-hidden="true" />}
           >
-            <DataTable
-              columns={[t("customer"), t("email"), t("phone"), t("lifetimeSpend"), canDelete ? t("actions") : t("status")]}
-              rows={customers.map((customer) => [
-                <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{customer.name}</span>,
-                customer.email ?? "-",
-                customer.phone ?? "-",
-                formatCurrency(customerSpend(customer, orders)),
-                canDelete ? (
-                  <button key="delete" onClick={() => deleteCustomer(customer.id)} title={t("delete")} className="inline-flex items-center gap-1 font-semibold text-rose-600 hover:text-rose-500">
-                    <Trash2 size={14} /> {t("delete")}
+            <div className="mb-4 grid gap-3 sm:grid-cols-2">
+              <form
+                role="search"
+                className="min-w-0 sm:col-span-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setSearch(String(new FormData(event.currentTarget).get("search") ?? "").trim());
+                  setPage(0);
+                }}
+              >
+                <label htmlFor="customer-search" className="block text-sm font-semibold">
+                  {t("customerSearch")}
+                </label>
+                <div className="mt-1 flex gap-2">
+                  <input
+                    id="customer-search"
+                    type="search"
+                    name="search"
+                    className={`${customerField} mt-0`}
+                  />
+                  <button className={customerButton} type="submit">
+                    {t("customerSearchAction")}
                   </button>
-                ) : t("active"),
-              ])}
-            />
-          </ResourceState>
-        </Section>
+                </div>
+              </form>
+              <label className="min-w-0 text-sm font-semibold">
+                {t("customerStore")}
+                <select
+                  className={customerField}
+                  value={storeId}
+                  onChange={(event) => {
+                    setStoreId(event.target.value);
+                    setSegmentId("");
+                    setPage(0);
+                  }}
+                >
+                  <option value="">{t("allCustomerStores")}</option>
+                  {customerStores.map((store) => (
+                    <option key={store.id} value={store.id}>
+                      {store.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="min-w-0 text-sm font-semibold">
+                {t("customerSegment")}
+                <select
+                  className={customerField}
+                  value={segmentId}
+                  disabled={segments.isLoading || Boolean(segments.error)}
+                  onChange={(event) => applySegment(event.target.value)}
+                >
+                  <option value="">{t("allCustomerSegments")}</option>
+                  {groups
+                    .filter((group) => !storeId || group.storeId === storeId)
+                    .map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                        {storeId ? "" : ` · ${group.store?.name ?? ""}`}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
+            <RequestErrorNotice error={actionError} className="mb-3 text-sm text-danger" />
+            <ResourceState
+              {...labels}
+              isLoading={directory.isLoading}
+              error={directory.error}
+              isEmpty={!directory.data?.items.length}
+              emptyTitle={t("customerNoMatches")}
+              emptyDescription={t("customerNoMatchesDescription")}
+              onRetry={directory.reload}
+            >
+              <DataTable
+                stackOnMobile
+                columns={[
+                  t("customer"),
+                  t("customerContact"),
+                  t("customerPurchaseCount"),
+                  t("customerNetSpend"),
+                  t("actions"),
+                ]}
+                rows={(directory.data?.items ?? []).map((customer) => [
+                  <div key="customer">
+                    <strong>{customer.name}</strong>
+                    <p className="mt-0.5 text-xs text-foreground-secondary">{customer.storeName}</p>
+                  </div>,
+                  <div key="contact" className="space-y-1 text-xs text-foreground-secondary">
+                    {customer.email ? <p>{customer.email}</p> : null}
+                    {customer.phone ? <p>{customer.phone}</p> : null}
+                    {!customer.email && !customer.phone ? "—" : null}
+                  </div>,
+                  customer.purchases,
+                  formatCurrency(customer.netSpend),
+                  <div key="actions" className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      id={`purchase-history-${customer.id}`}
+                      className={`${customerButton} whitespace-nowrap`}
+                      aria-haspopup="dialog"
+                      aria-label={`${t("customerPurchaseHistory")} ${customer.name}`}
+                      onClick={() => setSelected(customer)}
+                    >
+                      {t("customerPurchaseHistory")}
+                    </button>
+                    {canDelete ? (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void deleteCustomer(customer.id)}
+                        className="inline-flex min-h-11 items-center gap-1 font-semibold text-danger hover:underline"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        {t("delete")}
+                      </button>
+                    ) : null}
+                  </div>,
+                ])}
+              />
+            </ResourceState>
+            {page > 0 || (directory.data?.total ?? 0) > pageSize ? (
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  className={customerButton}
+                  disabled={page === 0 || directory.isLoading}
+                  onClick={() => setPage((current) => current - 1)}
+                >
+                  {t("previousPage")}
+                </button>
+                <button
+                  type="button"
+                  className={customerButton}
+                  disabled={directory.isLoading || (page + 1) * pageSize >= (directory.data?.total ?? 0)}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  {t("nextPage")}
+                </button>
+              </div>
+            ) : null}
+          </Section>
+        </div>
 
-        {canEdit ? (
-          <Section title={t("customerProfile")}>
-            <form onSubmit={createCustomer} className="space-y-4">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t("name")}<input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" /></label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t("email")}<input type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" /></label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t("phone")}<input value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" /></label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t("address")}<input value={form.address} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" /></label>
-              {actionError ? <p className="text-sm text-rose-600">{actionError}</p> : null}
-              <button disabled={isSaving || !stores.length} className="h-10 w-full rounded-md bg-slate-950 text-sm font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-slate-950">{isSaving ? t("loading") : t("saveCustomer")}</button>
-            </form>
-          </Section>
-        ) : (
-          <Section title={t("customerProfile")}>
+        <Section title={t("customerProfile")}>
+          {canEdit ? (
+            <ResourceState
+              {...labels}
+              isLoading={stores.isLoading}
+              error={stores.error}
+              isEmpty={!customerStores.length}
+              emptyTitle={t("empty")}
+              emptyDescription={t("emptyDescription")}
+              onRetry={stores.reload}
+            >
+              <form onSubmit={createCustomer} className="space-y-4" aria-busy={isSaving}>
+                <fieldset disabled={isSaving} className="min-w-0 space-y-4">
+                  <label className="block text-sm font-semibold">
+                    {t("name")}
+                    <input ref={firstField} name="name" required className={customerField} />
+                  </label>
+                  <label className="block text-sm font-semibold">
+                    {t("customerStore")}
+                    <select
+                      name="storeId"
+                      defaultValue={customerStores[0]?.id}
+                      className={customerField}
+                      required
+                    >
+                      {customerStores.map((store) => (
+                        <option key={store.id} value={store.id}>
+                          {store.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold">
+                    {t("email")}
+                    <input type="email" name="email" className={customerField} />
+                  </label>
+                  <label className="block text-sm font-semibold">
+                    {t("phone")}
+                    <input type="tel" name="phone" className={customerField} />
+                  </label>
+                  <label className="block text-sm font-semibold">
+                    {t("address")}
+                    <input name="address" className={customerField} />
+                  </label>
+                </fieldset>
+                <PageAction type="submit" disabled={isSaving}>
+                  {t(isSaving ? "loading" : "saveCustomer")}
+                </PageAction>
+              </form>
+            </ResourceState>
+          ) : (
             <EmptyState title={t("readOnly")} description={t("forbiddenDescription")} />
-          </Section>
-        )}
+          )}
+        </Section>
       </div>
 
       <div className="mt-6">
-        <Section title={t("customerSegments")}>
-          <EmptyState
-            title={t("noSegments")}
-            description={t("noSegmentsDescription")}
-          />
-        </Section>
+        <CustomerSegments
+          segments={groups}
+          stores={customerStores}
+          storeId={storeId}
+          activeId={segmentId}
+          isLoading={segments.isLoading}
+          error={segments.error}
+          onRetry={segments.reload}
+          onApply={(id) => applySegment(id === segmentId ? "" : id, true)}
+          onChanged={segmentsChanged}
+        />
       </div>
+      {selected ? (
+        <CustomerPurchasePanel
+          key={selected.id}
+          customer={selected}
+          onClose={() => {
+            setSelected(null);
+            document.getElementById(`purchase-history-${selected.id}`)?.focus();
+          }}
+        />
+      ) : null}
     </DashboardShell>
   );
 }

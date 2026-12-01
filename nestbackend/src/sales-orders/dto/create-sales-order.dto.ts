@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -11,18 +11,23 @@ import {
 import { SalesOrderStatus } from '../../generated/prisma/enums';
 import { CreateSalesOrderItemDto } from './create-sales-order-item.dto';
 
+const initialStatuses = [
+  SalesOrderStatus.DRAFT,
+  SalesOrderStatus.COMPLETED,
+] as const;
+
 export class CreateSalesOrderDto {
   @ApiProperty({ example: 'SO-1001' })
   @IsString()
   orderNumber: string;
 
   @ApiPropertyOptional({
-    enum: SalesOrderStatus,
+    enum: initialStatuses,
     default: SalesOrderStatus.COMPLETED,
   })
   @IsOptional()
-  @IsEnum(SalesOrderStatus)
-  status?: SalesOrderStatus;
+  @IsIn(initialStatuses)
+  status?: (typeof initialStatuses)[number];
 
   @ApiProperty()
   @IsUUID()

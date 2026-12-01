@@ -11,11 +11,12 @@ import {
 } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { AuthResponse, AuthState, LoginInput, RegisterInput } from "@/lib/auth";
-import { clearResourceCache } from "@/lib/use-api-resource";
+import { clearResourceCache } from "@/lib/resource-cache";
 
 const STORAGE_KEY = "storepilot.auth";
 let cachedAuthText: string | null = null;
 let cachedAuthState: AuthState | null = null;
+const refreshRequests = new Map<string, Promise<AuthState | null>>();
 
 type AuthContextValue = {
   auth: AuthState | null;
@@ -65,7 +66,7 @@ function readStoredAuth(): AuthState | null {
     return cachedAuthState;
   } catch {
     window.localStorage.removeItem(STORAGE_KEY);
-  clearResourceCache();
+    clearResourceCache();
     cachedAuthText = null;
     cachedAuthState = null;
     return null;
@@ -217,10 +218,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
-    const response = await api.refresh(current.refreshToken);
-    const nextAuth = persistAuth(response);
-    setIsSessionReady(true);
-    return nextAuth;
+    const inProgress = refreshRequests.get(current.refreshToken);
+    if (inProgress) return inProgress;
+
+    const request = api.refresh(current.refreshToken).then((response) => {
+      const latest = readStoredAuth();
+      if (latest?.refreshToken !== current.refreshToken) return latest;
+      const nextAuth = persistAuth(response);
+      setIsSessionReady(true);
+      return nextAuth;
+    }).finally(() => refreshRequests.delete(current.refreshToken));
+    refreshRequests.set(current.refreshToken, request);
+    return request;
   }, []);
 
   const logout = useCallback(async () => {

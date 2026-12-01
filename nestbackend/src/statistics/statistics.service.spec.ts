@@ -1,4 +1,5 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { branchPerformanceRange } from './branch-performance';
 import { StatisticsService, TransactionClient } from './statistics.service';
 
 jest.mock('../prisma/prisma.service', () => ({
@@ -25,6 +26,16 @@ describe('StatisticsService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     service = new StatisticsService(prisma as unknown as PrismaService);
+  });
+
+  it('uses Bangkok midnight as the inclusive start and the day after the selected end', () => {
+    expect(branchPerformanceRange('2026-07-01', '2026-07-02')).toEqual({
+      start: new Date('2026-06-30T17:00:00.000Z'),
+      end: new Date('2026-07-02T17:00:00.000Z'),
+    });
+    expect(() => branchPerformanceRange('2026-07-02', '2026-07-01')).toThrow(
+      'Choose a valid branch performance date range',
+    );
   });
 
   describe('findAll', () => {

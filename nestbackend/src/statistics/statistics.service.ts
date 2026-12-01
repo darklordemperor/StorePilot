@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { getBranchPerformance } from './branch-performance';
+import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 
 export type StatisticsPeriod = 'week' | 'month' | 'year';
 
@@ -26,6 +28,10 @@ export type MetricSyncDelta = {
 @Injectable()
 export class StatisticsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  branchPerformance(query: BranchPerformanceQueryDto) {
+    return getBranchPerformance(this.prisma, query);
+  }
 
   async findAll(query: StatisticsQuery) {
     const latest = await this.prisma.businessStatistic.findFirst({

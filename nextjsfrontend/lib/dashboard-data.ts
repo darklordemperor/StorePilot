@@ -1,6 +1,5 @@
 import type {
   Branch,
-  Customer,
   InventoryStock,
   Product,
   SalesOrder,
@@ -49,12 +48,6 @@ export function activeBranchCount(stores: Store[], branches: Branch[]) {
 
 export function totalSales(orders: SalesOrder[]) {
   return orders.reduce((total, order) => total + Number(order.totalAmount ?? 0), 0);
-}
-
-export function customerSpend(customer: Customer, orders: SalesOrder[]) {
-  return orders
-    .filter((order) => order.customerId === customer.id)
-    .reduce((total, order) => total + Number(order.totalAmount ?? 0), 0);
 }
 
 export function movementQuantity(movement: StockMovement) {

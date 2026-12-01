@@ -31,11 +31,14 @@ describe('SalesOrderItemsService', () => {
     );
 
     await expect(
-      service.create({
-        salesOrderId: 'order-1',
-        productId: 'product-1',
-        quantity: 1,
-      }),
+      service.create(
+        {
+          salesOrderId: 'order-1',
+          productId: 'product-1',
+          quantity: 1,
+        },
+        'user-1',
+      ),
     ).rejects.toThrow('Archived products cannot be added to an order');
     expect(tx.salesOrderItem.create).not.toHaveBeenCalled();
   });

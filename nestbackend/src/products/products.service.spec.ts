@@ -14,8 +14,12 @@ describe('ProductsService', () => {
     };
     const tx = {
       product: {
-        updateMany: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUniqueOrThrow: jest.fn().mockResolvedValue(archived),
+      },
+      purchaseOrderLine: {
+        fields: { quantity: 'quantity-field-reference' },
+        findFirst: jest.fn().mockResolvedValue(null),
       },
     };
     const prisma = {

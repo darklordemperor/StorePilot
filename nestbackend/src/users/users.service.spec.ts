@@ -7,7 +7,9 @@ jest.mock('../prisma/prisma.service', () => ({
 }));
 
 describe('UsersService', () => {
-  const prisma = {
+  const tx = {
+    $queryRaw: jest.fn(),
+    activityEvent: { create: jest.fn() },
     user: {
       create: jest.fn(),
       findMany: jest.fn(),
@@ -18,6 +20,10 @@ describe('UsersService', () => {
     refreshToken: {
       updateMany: jest.fn(),
     },
+  };
+  const prisma = {
+    ...tx,
+    $transaction: (operation: (client: typeof tx) => unknown) => operation(tx),
   };
 
   let service: UsersService;
@@ -69,7 +75,11 @@ describe('UsersService', () => {
     prisma.user.update.mockResolvedValue(updatedUser);
     prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 });
 
-    const result = await service.update('user-1', { isBanned: true });
+    const result = await service.update(
+      'user-1',
+      { isBanned: true },
+      'owner-1',
+    );
 
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -84,6 +94,7 @@ describe('UsersService', () => {
       }) as unknown,
     });
     expect(result.isBanned).toBe(true);
+    expect(tx.activityEvent.create).not.toHaveBeenCalled();
   });
 
   it('does not revoke refresh tokens when updating non-ban fields', async () => {
@@ -94,9 +105,19 @@ describe('UsersService', () => {
       isBanned: false,
     };
     prisma.user.update.mockResolvedValue(updatedUser);
+    tx.$queryRaw.mockResolvedValue([{ role: Role.STAFF }]);
 
-    await service.update('user-1', { role: Role.MANAGER });
+    await service.update('user-1', { role: Role.MANAGER }, 'owner-1');
 
     expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.activityEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'USER_ROLE_CHANGED',
+        actorId: 'owner-1',
+        subjectId: 'user-1',
+        previousRole: Role.STAFF,
+        newRole: Role.MANAGER,
+      }) as unknown,
+    });
   });
 });

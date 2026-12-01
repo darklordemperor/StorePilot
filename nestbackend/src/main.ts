@@ -5,7 +5,10 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as classTransformer from 'class-transformer';
 import * as classValidator from 'class-validator';
 import { AppModule } from './app.module';
-import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import {
+  API_ERROR_ID_HEADER,
+  ApiExceptionFilter,
+} from './common/filters/api-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, new ExpressAdapter());
@@ -22,6 +25,7 @@ async function bootstrap() {
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({
     origin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000',
+    exposedHeaders: [API_ERROR_ID_HEADER],
   });
 
   const swaggerConfig = new DocumentBuilder()

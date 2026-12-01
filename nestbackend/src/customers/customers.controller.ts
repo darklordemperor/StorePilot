@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,11 @@ import { RolesGuard } from '../auth/roles.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { Role } from '../generated/prisma/enums';
 import { CreateCustomerDto } from './dto/create-customer.dto';
+import {
+  CreateCustomerSegmentDto,
+  CustomerDirectoryQueryDto,
+  CustomerSegmentRulesDto,
+} from './dto/customer-segment.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { CustomersService } from './customers.service';
 
@@ -37,6 +43,48 @@ export class CustomersController {
   @Get()
   findAll(@Query() query: PaginationQueryDto) {
     return this.customersService.findAll(query);
+  }
+
+  @Get('directory')
+  directory(@Query() query: CustomerDirectoryQueryDto) {
+    return this.customersService.directory(query);
+  }
+
+  @Get('segments')
+  segments(@Query() query: PaginationQueryDto) {
+    return this.customersService.segments(query);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Post('segments')
+  createSegment(@Body() dto: CreateCustomerSegmentDto) {
+    return this.customersService.createSegment(dto);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Put('segments/:id')
+  replaceSegment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CustomerSegmentRulesDto,
+  ) {
+    return this.customersService.replaceSegment(id, dto);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Delete('segments/:id')
+  removeSegment(@Param('id', ParseUUIDPipe) id: string) {
+    return this.customersService.removeSegment(id);
+  }
+
+  @Get(':id/purchases')
+  purchases(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.customersService.purchases(id, query);
   }
 
   @Get(':id')

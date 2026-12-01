@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -64,10 +64,24 @@ export class ProductsService {
 
   remove(id: string) {
     return this.prisma.$transaction(async (tx) => {
-      await tx.product.updateMany({
+      const archived = await tx.product.updateMany({
         where: { id, archivedAt: null },
         data: { archivedAt: new Date(), isActive: false },
       });
+      if (archived.count) {
+        const outstanding = await tx.purchaseOrderLine.findFirst({
+          where: {
+            productId: id,
+            receivedQuantity: { lt: tx.purchaseOrderLine.fields.quantity },
+          },
+          select: { productId: true },
+        });
+        if (outstanding) {
+          throw new ConflictException(
+            'Receive outstanding purchase quantities before archiving this product',
+          );
+        }
+      }
       return tx.product.findUniqueOrThrow({ where: { id } });
     });
   }

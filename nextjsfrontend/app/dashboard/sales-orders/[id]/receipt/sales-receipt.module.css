@@ -1,0 +1,67 @@
+.lines :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 0.625rem 0.375rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.lines tfoot :is(th, td) {
+  border-bottom: 0;
+  border-top: 2px solid var(--control-border);
+  padding-top: 0.875rem;
+}
+
+@media print {
+  :global(html):has(.page) {
+    color-scheme: light only;
+    background: white;
+  }
+
+  :global(body):has(.page) {
+    display: block;
+    min-height: 0;
+    color-scheme: light only;
+    background: white;
+  }
+
+  .controls {
+    display: none;
+  }
+
+  .page,
+  .sheet {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: white;
+    color: var(--slate-ink);
+    color-scheme: light;
+    box-shadow: none;
+  }
+
+  .receiptHeader,
+  .tableHeader,
+  .lines :is(th, td) {
+    border-color: #b7c2ce;
+  }
+
+  .muted {
+    color: #475569;
+  }
+
+  .tableHeader {
+    display: table-header-group;
+    background: transparent;
+  }
+
+  .lines tr {
+    break-inside: avoid;
+  }
+
+  .lines tfoot {
+    display: table-row-group;
+  }
+}

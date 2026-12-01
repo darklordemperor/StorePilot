@@ -14,6 +14,45 @@ enum Role {
   STAFF
 }
 
+enum ActivityAction {
+  SALE_CREATED
+  SALE_COMPLETED
+  SALE_EDITED
+  SALE_CANCELLED
+  SALE_DELETED
+  REFUND_ISSUED
+  TRANSFER_REQUESTED
+  TRANSFER_APPROVED
+  TRANSFER_RECEIVED
+  TRANSFER_CANCELLED
+  STOCK_ADJUSTED
+  USER_ROLE_CHANGED
+}
+
+model ActivityEvent {
+  id                String         @id @default(uuid())
+  action            ActivityAction
+  subjectId         String
+  subjectLabel      String
+  actorId           String?
+  actorName         String?
+  storeId           String?
+  branchId          String?
+  destinationId     String?
+  branchName        String?
+  destinationName   String?
+  relatedId         String?
+  amount            Decimal?
+  quantity          Int?
+  note              String?
+  previousRole      Role?
+  newRole           Role?
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt, id])
+  @@index([action, createdAt, id])
+}
+
 enum StockMovementType {
   IN
   OUT
@@ -29,69 +68,107 @@ enum SalesOrderStatus {
   REFUNDED
 }
 
+enum StockTransferStatus {
+  REQUESTED
+  APPROVED
+  RECEIVED
+  CANCELLED
+}
+
+enum PurchaseOrderStatus {
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+}
+
+enum StockCountStatus {
+  COUNTING
+  PENDING_REVIEW
+  RECONCILED
+  RECOUNT_REQUIRED
+}
+
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
-  passwordHash  String
-  name          String?
-  role          Role           @default(STAFF)
-  isBanned      Boolean        @default(false)
-  storeId       String?
-  branchId      String?
-  store         Store?         @relation(fields: [storeId], references: [id], onDelete: SetNull)
-  branch        Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  refreshTokens RefreshToken[]
-  salesOrders   SalesOrder[]
-  stockMovements StockMovement[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id                   String            @id @default(uuid())
+  email                String            @unique
+  passwordHash         String
+  name                 String?
+  role                 Role              @default(STAFF)
+  isBanned             Boolean           @default(false)
+  storeId              String?
+  branchId             String?
+  store                Store?            @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  branch               Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  refreshTokens        RefreshToken[]
+  salesOrders          SalesOrder[]
+  salesRefunds         SalesRefund[]
+  stockMovements       StockMovement[]
+  requestedTransfers   StockTransfer[]   @relation("TransferRequester")
+  approvedTransfers    StockTransfer[]   @relation("TransferApprover")
+  receivedTransfers    StockTransfer[]   @relation("TransferReceiver")
+  cancelledTransfers   StockTransfer[]   @relation("TransferCanceller")
+  purchaseOrders       PurchaseOrder[]
+  purchaseReceipts     PurchaseReceipt[]
+  openedStockCounts    StockCount[]      @relation("StockCountOpener")
+  submittedStockCounts StockCount[]      @relation("StockCountSubmitter")
+  reviewedStockCounts  StockCount[]      @relation("StockCountReviewer")
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
   @@index([storeId])
   @@index([branchId])
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   tokenHash String
   expiresAt DateTime
   revokedAt DateTime?
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([userId])
 }
 
 model Store {
-  id          String       @id @default(uuid())
-  name        String
-  code        String?      @unique
-  description String?
-  branches    Branch[]
-  users       User[]
-  categories  Category[]
-  products    Product[]
-  customers   Customer[]
-  salesOrders SalesOrder[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id               String            @id @default(uuid())
+  name             String
+  code             String?           @unique
+  description      String?
+  branches         Branch[]
+  users            User[]
+  categories       Category[]
+  products         Product[]
+  customers        Customer[]
+  customerSegments CustomerSegment[]
+  salesOrders      SalesOrder[]
+  suppliers        Supplier[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 }
 
 model Branch {
-  id             String           @id @default(uuid())
-  name           String
-  code           String?
-  address        String?
-  archivedAt     DateTime?        @db.Timestamptz(3)
-  storeId        String
-  store          Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  users          User[]
-  inventoryStock InventoryStock[]
-  stockMovements StockMovement[]
-  salesOrders    SalesOrder[]
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  id                String                 @id @default(uuid())
+  name              String
+  code              String?
+  address           String?
+  archivedAt        DateTime?              @db.Timestamptz(3)
+  storeId           String
+  store             Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  users             User[]
+  inventoryStock    InventoryStock[]
+  reorderRules      InventoryReorderRule[]
+  stockMovements    StockMovement[]
+  salesOrders       SalesOrder[]
+  outboundTransfers StockTransfer[]        @relation("TransferSource")
+  inboundTransfers  StockTransfer[]        @relation("TransferDestination")
+  purchaseOrders    PurchaseOrder[]
+  salesRefunds      SalesRefund[]
+  stockCounts       StockCount[]
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
 
   @@unique([storeId, code])
   @@index([storeId])
@@ -112,23 +189,29 @@ model Category {
 }
 
 model Product {
-  id              String           @id @default(uuid())
-  name            String
-  sku             String
-  description     String?
-  price           Decimal          @default(0)
-  cost            Decimal          @default(0)
-  isActive        Boolean          @default(true)
-  archivedAt      DateTime?        @db.Timestamptz(3)
-  storeId         String
-  categoryId      String?
-  store           Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  category        Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  inventoryStock  InventoryStock[]
-  stockMovements  StockMovement[]
-  salesOrderItems SalesOrderItem[]
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                   String                 @id @default(uuid())
+  name                 String
+  sku                  String
+  description          String?
+  price                Decimal                @default(0)
+  cost                 Decimal                @default(0)
+  isActive             Boolean                @default(true)
+  archivedAt           DateTime?              @db.Timestamptz(3)
+  storeId              String
+  categoryId           String?
+  store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category             Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  inventoryStock       InventoryStock[]
+  reorderRules         InventoryReorderRule[]
+  stockMovements       StockMovement[]
+  salesOrderItems      SalesOrderItem[]
+  stockTransferLines   StockTransferLine[]
+  purchaseOrderLines   PurchaseOrderLine[]
+  purchaseReceiptLines PurchaseReceiptLine[]
+  stockCountLines      StockCountLine[]
+  salesRefundLines     SalesRefundLine[]
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
 
   @@unique([storeId, sku])
   @@index([storeId])
@@ -149,25 +232,206 @@ model InventoryStock {
   @@index([branchId])
 }
 
-model StockMovement {
-  id           String            @id @default(uuid())
-  type         StockMovementType
-  quantity     Int
-  note         String?
-  productId    String
-  branchId     String
-  userId       String?
-  salesOrderId String?
-  product      Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
-  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  user         User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
-  salesOrder   SalesOrder?       @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
-  createdAt    DateTime          @default(now())
+model InventoryReorderRule {
+  productId String
+  branchId  String
+  minimum   Int
+  target    Int
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
+  @@id([productId, branchId])
+  @@index([branchId])
+}
+
+model StockMovement {
+  id                String            @id @default(uuid())
+  type              StockMovementType
+  quantity          Int
+  note              String?
+  productId         String
+  branchId          String
+  userId            String?
+  salesOrderId      String?
+  salesRefundId     String?
+  stockTransferId   String?
+  purchaseReceiptId String?
+  stockCountId      String?
+  product           Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  branch            Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  salesOrder        SalesOrder?       @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  salesRefund       SalesRefund?      @relation(fields: [salesRefundId], references: [id], onDelete: Restrict)
+  stockTransfer     StockTransfer?    @relation(fields: [stockTransferId], references: [id], onDelete: Restrict)
+  purchaseReceipt   PurchaseReceipt?  @relation(fields: [purchaseReceiptId], references: [id], onDelete: Restrict)
+  stockCount        StockCount?       @relation(fields: [stockCountId], references: [id], onDelete: Restrict)
+  createdAt         DateTime          @default(now())
+
+  @@unique([stockTransferId, productId, type])
+  @@unique([purchaseReceiptId, productId])
+  @@unique([stockCountId, productId])
+  @@index([branchId, productId])
   @@index([productId])
   @@index([branchId])
   @@index([userId])
   @@index([salesOrderId])
+  @@index([salesRefundId])
+}
+
+model StockCount {
+  id            String           @id @default(uuid())
+  branchId      String
+  status        StockCountStatus @default(COUNTING)
+  openedById    String?
+  submittedById String?
+  reviewedById  String?
+  reviewReason  String?
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
+  submittedAt   DateTime?        @db.Timestamptz(3)
+  reviewedAt    DateTime?        @db.Timestamptz(3)
+  branch        Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  openedBy      User?            @relation("StockCountOpener", fields: [openedById], references: [id], onDelete: SetNull)
+  submittedBy   User?            @relation("StockCountSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy    User?            @relation("StockCountReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  items         StockCountLine[]
+  movements     StockMovement[]
+
+  @@index([createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([branchId, createdAt, id])
+  @@index([openedById])
+  @@index([submittedById])
+  @@index([reviewedById])
+}
+
+model StockCountLine {
+  stockCountId  String
+  productId     String
+  expected      Int
+  movementCount Int
+  counted       Int?
+  stockCount    StockCount @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
+  product       Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([stockCountId, productId])
+  @@index([productId])
+}
+
+model StockTransfer {
+  id                  String              @id @default(uuid())
+  status              StockTransferStatus @default(REQUESTED)
+  sourceBranchId      String
+  destinationBranchId String
+  requestedById       String?
+  approvedById        String?
+  receivedById        String?
+  cancelledById       String?
+  createdAt           DateTime            @default(now()) @db.Timestamptz(3)
+  approvedAt          DateTime?           @db.Timestamptz(3)
+  receivedAt          DateTime?           @db.Timestamptz(3)
+  cancelledAt         DateTime?           @db.Timestamptz(3)
+  sourceBranch        Branch              @relation("TransferSource", fields: [sourceBranchId], references: [id], onDelete: Restrict)
+  destinationBranch   Branch              @relation("TransferDestination", fields: [destinationBranchId], references: [id], onDelete: Restrict)
+  requestedBy         User?               @relation("TransferRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedBy          User?               @relation("TransferApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  receivedBy          User?               @relation("TransferReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+  cancelledBy         User?               @relation("TransferCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  items               StockTransferLine[]
+  stockMovements      StockMovement[]
+
+  @@index([createdAt, id])
+  @@index([sourceBranchId])
+  @@index([destinationBranchId])
+  @@index([requestedById])
+  @@index([approvedById])
+  @@index([receivedById])
+  @@index([cancelledById])
+}
+
+model StockTransferLine {
+  stockTransferId String
+  productId       String
+  quantity        Int
+  stockTransfer   StockTransfer @relation(fields: [stockTransferId], references: [id], onDelete: Cascade)
+  product         Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([stockTransferId, productId])
+  @@index([productId])
+}
+
+model Supplier {
+  id        String          @id @default(uuid())
+  storeId   String
+  name      String
+  email     String?
+  phone     String?
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
+  store     Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders    PurchaseOrder[]
+
+  @@unique([storeId, name])
+}
+
+model PurchaseOrder {
+  id          String              @id @default(uuid())
+  orderNumber String
+  status      PurchaseOrderStatus @default(ORDERED)
+  branchId    String
+  supplierId  String
+  orderedById String?
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @db.Timestamptz(3)
+  branch      Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  supplier    Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  orderedBy   User?               @relation(fields: [orderedById], references: [id], onDelete: SetNull)
+  items       PurchaseOrderLine[]
+  receipts    PurchaseReceipt[]
+
+  @@unique([branchId, orderNumber])
+  @@index([status, createdAt, id])
+  @@index([createdAt, id])
+  @@index([supplierId])
+  @@index([orderedById])
+}
+
+model PurchaseOrderLine {
+  purchaseOrderId  String
+  productId        String
+  quantity         Int
+  receivedQuantity Int           @default(0)
+  unitCost         Decimal       @db.Decimal(18, 2)
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product          Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([purchaseOrderId, productId])
+  @@index([productId])
+}
+
+model PurchaseReceipt {
+  id              String                @id
+  purchaseOrderId String
+  receivedById    String?
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  purchaseOrder   PurchaseOrder         @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  receivedBy      User?                 @relation(fields: [receivedById], references: [id], onDelete: SetNull)
+  items           PurchaseReceiptLine[]
+  stockMovements  StockMovement[]
+
+  @@index([purchaseOrderId, createdAt, id])
+  @@index([receivedById])
+}
+
+model PurchaseReceiptLine {
+  purchaseReceiptId String
+  productId         String
+  quantity          Int
+  purchaseReceipt   PurchaseReceipt @relation(fields: [purchaseReceiptId], references: [id], onDelete: Cascade)
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([purchaseReceiptId, productId])
+  @@index([productId])
 }
 
 model Customer {
@@ -185,56 +449,109 @@ model Customer {
   @@index([storeId])
 }
 
+model CustomerSegment {
+  id               String   @id @default(uuid())
+  storeId          String
+  name             String
+  minimumPurchases Int      @default(0)
+  minimumNetSpend  Decimal  @default(0) @db.Decimal(18, 2)
+  store            Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([storeId, name])
+}
+
 model SalesOrder {
-  id             String             @id @default(uuid())
+  id             String           @id @default(uuid())
   orderNumber    String
-  status         SalesOrderStatus   @default(COMPLETED)
-  totalAmount    Decimal            @default(0)
+  status         SalesOrderStatus @default(COMPLETED)
+  totalAmount    Decimal          @default(0)
+  refundedAmount Decimal          @default(0)
   storeId        String
   branchId       String
   customerId     String?
   userId         String?
-  store          Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  branch         Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  customer       Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  user           User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  store          Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  branch         Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer       Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  user           User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   items          SalesOrderItem[]
+  refunds        SalesRefund[]
   stockMovements StockMovement[]
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@unique([storeId, orderNumber])
   @@index([storeId])
   @@index([branchId])
   @@index([customerId])
+  @@index([customerId, status, createdAt, id])
   @@index([userId])
 }
 
 model SalesOrderItem {
-  id           String     @id @default(uuid())
-  quantity     Int
-  unitPrice    Decimal
-  lineTotal    Decimal
-  salesOrderId String
-  productId    String
-  salesOrder   SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
-  product      Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
-  createdAt    DateTime   @default(now())
+  id               String            @id @default(uuid())
+  quantity         Int
+  refundedQuantity Int               @default(0)
+  unitPrice        Decimal
+  lineTotal        Decimal
+  salesOrderId     String
+  productId        String
+  salesOrder       SalesOrder        @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  product          Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  refunds          SalesRefundLine[]
+  createdAt        DateTime          @default(now())
 
   @@index([salesOrderId])
   @@index([productId])
 }
 
+model SalesRefund {
+  id             String            @id @default(uuid())
+  salesOrderId   String?
+  orderNumber    String
+  branchId       String
+  userId         String?
+  amount         Decimal
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  salesOrder     SalesOrder?       @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  branch         Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  user           User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items          SalesRefundLine[]
+  stockMovements StockMovement[]
+
+  @@index([salesOrderId, createdAt, id])
+  @@index([branchId, createdAt, id])
+  @@index([userId])
+}
+
+model SalesRefundLine {
+  id               String          @id @default(uuid())
+  salesRefundId    String
+  salesOrderItemId String?
+  productId        String
+  quantity         Int
+  amount           Decimal
+  salesRefund      SalesRefund     @relation(fields: [salesRefundId], references: [id], onDelete: Cascade)
+  salesOrderItem   SalesOrderItem? @relation(fields: [salesOrderItemId], references: [id], onDelete: SetNull)
+  product          Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([salesRefundId, salesOrderItemId])
+  @@index([salesOrderItemId])
+  @@index([productId])
+}
+
 model BusinessStatistic {
-  id                String   @id @default(uuid())
-  date              DateTime @unique
-  revenue           Decimal  @default(0)
-  orderCount        Int      @default(0)
-  unitsSold         Int      @default(0)
-  productBuyCount   Int      @default(0)
-  productReturnCount Int     @default(0)
-  customerCount     Int      @default(0)
-  createdAt         DateTime @default(now())
+  id                 String   @id @default(uuid())
+  date               DateTime @unique
+  revenue            Decimal  @default(0)
+  orderCount         Int      @default(0)
+  unitsSold          Int      @default(0)
+  productBuyCount    Int      @default(0)
+  productReturnCount Int      @default(0)
+  customerCount      Int      @default(0)
+  createdAt          DateTime @default(now())
 
   @@index([date])
 }

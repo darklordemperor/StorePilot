@@ -5,6 +5,7 @@ coverage
 .env.*
 npm-debug.log*
 *.log
+logs
 .git
 .gitignore
 Dockerfile
