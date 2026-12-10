@@ -137,7 +137,12 @@ describeWithDatabase('Phase 4 & 5 operations (e2e)', () => {
   });
 
   it('tracks operating expenses and surfaces Net Profit in branch performance & executive summary', async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
     const created = await http
       .post('/api/expenses')
       .set('Authorization', `Bearer ${ownerToken}`)
