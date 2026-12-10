@@ -60,6 +60,9 @@ export const activityCategories = {
     ActivityAction.CASH_SHIFT_OPENED,
     ActivityAction.CASH_SHIFT_CLOSED,
     ActivityAction.CASH_SHIFT_MOVEMENT_RECORDED,
+    ActivityAction.EXPENSE_CREATED,
+    ActivityAction.EXPENSE_UPDATED,
+    ActivityAction.EXPENSE_DELETED,
   ],
 };
 

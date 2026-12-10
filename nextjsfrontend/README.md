@@ -14,7 +14,7 @@ Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4 retail operati
   - `csv.ts` — UTF-8 BOM formula-safe CSV encoder & browser downloader
   - `dashboard-data.ts` & `roles.ts` — Dynamic currency/timezone formatters, inventory/sales aggregation, and UI RBAC helpers
 - **Dashboard Routes (`app/dashboard/`)**:
-  - Overview, Products (with CSV bulk import & printable shelf labels), Stores, Branch Performance (with COGS/margin & CSV export), Inventory (with low-stock PO generator, stock counts, and transfers), Purchases, Stock Movements, Customers, Sales Orders (POS quick-scan, VAT/discount, promo codes, loyalty points, printable receipts), Cash Shifts (drawer movements, reconciliation, printable Z-Report), Activity (audit timeline & `X-Error-Id` lookup), and Settings (store profile, user admin, active sessions).
+  - Overview, Products (variants/bundles, CSV bulk import/export & printable shelf labels), Stores, Branch Performance (COGS, Operating Expenses, Net Profit & CSV export), Inventory (low-stock PO generator, stock counts, transfers & printable transfer slips), Purchases (CSV export & printable POs), Stock Movements, Customers (CSV export, segments & loyalty), Sales Orders (POS `F2`/`Ctrl+Enter` shortcuts, split payments, VAT/discount, promo codes, loyalty points, printable receipts with Code 39 barcodes), Cash Shifts (drawer movements, reconciliation, printable Z-Report), Expenses (operating expense tracker & CSV export), Activity (audit timeline & `X-Error-Id` lookup), and Settings (store profile, user admin, active sessions). Header includes a live Operational Alerts bell.
 
 ## Commands (Run from Repo Root on Windows)
 

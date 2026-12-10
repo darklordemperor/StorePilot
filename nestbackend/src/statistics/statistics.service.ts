@@ -144,6 +144,74 @@ export class StatisticsService {
     };
   }
 
+  async executiveSummary(storeId?: string) {
+    const orderWhere = {
+      ...(storeId ? { storeId } : {}),
+      status: { in: ['COMPLETED' as const, 'REFUNDED' as const] },
+    };
+    const [orders, expensesAgg] = await Promise.all([
+      this.prisma.salesOrder.findMany({
+        where: orderWhere,
+        select: {
+          paymentMethod: true,
+          totalAmount: true,
+          refundedAmount: true,
+          payments: { select: { method: true, amount: true } },
+          items: {
+            select: { quantity: true, refundedQuantity: true, unitCost: true },
+          },
+        },
+      }),
+      this.prisma.expense.aggregate({
+        where: storeId ? { storeId } : undefined,
+        _sum: { amount: true },
+      }),
+    ]);
+
+    let netSales = 0;
+    let totalCogs = 0;
+    const paymentMix: Record<string, number> = {
+      CASH: 0,
+      CARD: 0,
+      QR: 0,
+      TRANSFER: 0,
+      GIFT_CARD: 0,
+    };
+
+    for (const order of orders) {
+      const net = Number(order.totalAmount) - Number(order.refundedAmount);
+      netSales += net;
+      for (const item of order.items) {
+        const activeQty = Math.max(0, item.quantity - item.refundedQuantity);
+        totalCogs += activeQty * Number(item.unitCost ?? 0);
+      }
+      if (order.payments?.length) {
+        for (const p of order.payments) {
+          paymentMix[p.method] = (paymentMix[p.method] ?? 0) + Number(p.amount);
+        }
+      } else {
+        paymentMix[order.paymentMethod] =
+          (paymentMix[order.paymentMethod] ?? 0) + net;
+      }
+    }
+
+    const operatingExpenses = Number(expensesAgg._sum.amount ?? 0);
+    const grossProfit = netSales - totalCogs;
+    const netProfit = grossProfit - operatingExpenses;
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+
+    return {
+      netSales: round2(netSales),
+      totalCogs: round2(totalCogs),
+      grossProfit: round2(grossProfit),
+      operatingExpenses: round2(operatingExpenses),
+      netProfit: round2(netProfit),
+      paymentMix: Object.fromEntries(
+        Object.entries(paymentMix).map(([k, v]) => [k, round2(v)]),
+      ),
+    };
+  }
+
   async findAll(query: StatisticsQuery) {
     const latest = await this.prisma.businessStatistic.findFirst({
       orderBy: { date: 'desc' },

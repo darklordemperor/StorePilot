@@ -16,6 +16,10 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import {
+  assertBranchAccess,
+  resolveTenantBranchId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CashShiftsService } from './cash-shifts.service';
 import {
@@ -39,13 +43,17 @@ export class CashShiftsController {
     @Query() query: CashShiftQueryDto,
     @CurrentUser() user: CurrentUserType,
   ) {
-    return this.cashShiftsService.findAll(query, user);
+    return this.cashShiftsService.findAll(
+      { ...query, branchId: resolveTenantBranchId(user, query.branchId) },
+      user,
+    );
   }
 
   @Post('open')
   @Roles(Role.OWNER, Role.MANAGER, Role.STAFF)
   @ApiOperation({ summary: 'Open a new cash drawer shift for a branch' })
   open(@Body() dto: OpenCashShiftDto, @CurrentUser() user: CurrentUserType) {
+    assertBranchAccess(user, dto.branchId);
     return this.cashShiftsService.open(dto, user);
   }
 

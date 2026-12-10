@@ -31,6 +31,10 @@ async function main() {
   await prisma.activityEvent.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.businessStatistic.deleteMany();
+  await prisma.webhookDelivery.deleteMany();
+  await prisma.webhookEndpoint.deleteMany();
+  await prisma.giftCardTransaction.deleteMany();
+  await prisma.giftCard.deleteMany();
   await prisma.cashShiftMovement.deleteMany();
   await prisma.cashShift.deleteMany();
   await prisma.expense.deleteMany();

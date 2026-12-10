@@ -36,6 +36,7 @@ import { planSalesRefund, remainingSaleItems } from './sales-refund-plan';
 
 const orderDetailInclude = {
   items: { include: { product: true } },
+  payments: { orderBy: { createdAt: 'asc' } },
   customer: true,
   branch: true,
   store: { select: { name: true, timezone: true, currency: true } },
@@ -522,9 +523,13 @@ export class SalesOrdersService {
     await tx.salesRefundLine.createMany({
       data: refund.items.map((item) => ({ ...item, salesRefundId: refundId })),
     });
-    await this.inventoryDomainService.restoreStockBatch(
+    const refundStockItems = await this.expandBundleStockItems(
       tx,
       refund.items,
+    );
+    await this.inventoryDomainService.restoreStockBatch(
+      tx,
+      refundStockItems,
       order.branchId,
       order.id,
       actorId,
@@ -565,9 +570,10 @@ export class SalesOrdersService {
     note: string,
   ) {
     const items = remainingSaleItems(order.items);
+    const stockItems = await this.expandBundleStockItems(tx, items);
     await this.inventoryDomainService.restoreStockBatch(
       tx,
-      items,
+      stockItems,
       order.branchId,
       order.id,
       actorId,
@@ -737,9 +743,13 @@ export class SalesOrdersService {
             );
           }
           // Deduct stock in batch
-          await this.inventoryDomainService.deductStockBatch(
+          const stockItems = await this.expandBundleStockItems(
             tx,
             existing.items,
+          );
+          await this.inventoryDomainService.deductStockBatch(
+            tx,
+            stockItems,
             existing.branchId,
             existing.id,
             actorId,

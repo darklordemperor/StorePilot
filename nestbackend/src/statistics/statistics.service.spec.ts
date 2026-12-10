@@ -16,6 +16,8 @@ describe('StatisticsService', () => {
     stockTransfer: { count: jest.Mock };
     stockCount: { count: jest.Mock };
     cashShift: { findMany: jest.Mock };
+    salesOrder: { findMany: jest.Mock };
+    expense: { aggregate: jest.Mock };
   };
 
   const prisma: MockPrismaService = {
@@ -27,6 +29,8 @@ describe('StatisticsService', () => {
     stockTransfer: { count: jest.fn() },
     stockCount: { count: jest.fn() },
     cashShift: { findMany: jest.fn() },
+    salesOrder: { findMany: jest.fn() },
+    expense: { aggregate: jest.fn() },
   };
 
   let service: StatisticsService;
@@ -281,6 +285,43 @@ describe('StatisticsService', () => {
       expect(result.items).toHaveLength(5);
       expect(result.items[0].severity).toBe('danger');
       expect(result.items[4].type).toBe('CASH_VARIANCE');
+    });
+  });
+
+  describe('executiveSummary', () => {
+    it('computes net sales, COGS, gross profit, operating expenses, net profit, and payment mix', async () => {
+      prisma.salesOrder.findMany.mockResolvedValue([
+        {
+          paymentMethod: 'CASH',
+          totalAmount: '100.00',
+          refundedAmount: '10.00',
+          payments: [
+            { method: 'CASH', amount: '60.00' },
+            { method: 'QR', amount: '40.00' },
+          ],
+          items: [{ quantity: 4, refundedQuantity: 1, unitCost: '10.00' }],
+        },
+        {
+          paymentMethod: 'CARD',
+          totalAmount: '50.00',
+          refundedAmount: '0.00',
+          payments: [],
+          items: [{ quantity: 2, refundedQuantity: 0, unitCost: '8.00' }],
+        },
+      ]);
+      prisma.expense.aggregate.mockResolvedValue({
+        _sum: { amount: '25.50' },
+      });
+
+      const result = await service.executiveSummary('store-1');
+      expect(result.netSales).toBe(140);
+      expect(result.totalCogs).toBe(46);
+      expect(result.grossProfit).toBe(94);
+      expect(result.operatingExpenses).toBe(25.5);
+      expect(result.netProfit).toBe(68.5);
+      expect(result.paymentMix.CASH).toBe(60);
+      expect(result.paymentMix.QR).toBe(40);
+      expect(result.paymentMix.CARD).toBe(50);
     });
   });
 });

@@ -62,6 +62,9 @@ const actions = {
   PROMO_CODE_UPDATED: ["activityPromoUpdated", "slate"],
   PROMO_CODE_DELETED: ["activityPromoDeleted", "rose"],
   LOYALTY_POINTS_ADJUSTED: ["activityLoyaltyPointsAdjusted", "amber"],
+  EXPENSE_CREATED: ["activityExpenseCreated", "amber"],
+  EXPENSE_UPDATED: ["activityExpenseUpdated", "slate"],
+  EXPENSE_DELETED: ["activityExpenseDeleted", "rose"],
 } as const satisfies Record<ActivityEvent["action"], readonly [TranslationKey, string]>;
 
 const roleLabels = { OWNER: "activityRoleOwner", MANAGER: "manager", STAFF: "activityRoleStaff" } as const;

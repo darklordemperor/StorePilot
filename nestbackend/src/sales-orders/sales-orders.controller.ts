@@ -24,7 +24,9 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import {
+  assertBranchAccess,
   assertStoreAccess,
+  resolveTenantBranchId,
   resolveTenantStoreId,
 } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
@@ -49,6 +51,7 @@ export class SalesOrdersController {
     @CurrentUser() user: CurrentUserType,
   ) {
     assertStoreAccess(user, dto.storeId);
+    assertBranchAccess(user, dto.branchId);
     return this.salesOrdersService.create(dto, user.userId);
   }
 
@@ -60,6 +63,7 @@ export class SalesOrdersController {
     return this.salesOrdersService.findAll({
       ...query,
       storeId: resolveTenantStoreId(user, query.storeId),
+      branchId: resolveTenantBranchId(user, query.branchId),
     });
   }
 

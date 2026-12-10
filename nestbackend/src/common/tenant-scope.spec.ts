@@ -44,3 +44,40 @@ describe('tenant-scope', () => {
     );
   });
 });
+
+describe('STAFF branch isolation helpers', () => {
+  const { resolveTenantBranchId, assertBranchAccess } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('./tenant-scope') as typeof import('./tenant-scope');
+
+  it('scopes STAFF to their assigned branch when isolation is enabled and allows OWNER/MANAGER store-wide', () => {
+    const staff = {
+      userId: 'u-s',
+      email: 'staff@local',
+      role: 'STAFF' as const,
+      storeId: 's-1',
+      branchId: 'b-1',
+    };
+    const manager = {
+      userId: 'u-m',
+      email: 'mgr@local',
+      role: 'MANAGER' as const,
+      storeId: 's-1',
+      branchId: 'b-1',
+    };
+
+    expect(resolveTenantBranchId(staff, undefined, false)).toBeUndefined();
+    expect(resolveTenantBranchId(staff, undefined, true)).toBe('b-1');
+    expect(resolveTenantBranchId(staff, 'b-1', true)).toBe('b-1');
+    expect(() => resolveTenantBranchId(staff, 'b-2', true)).toThrow(
+      'Staff users are restricted to their assigned branch',
+    );
+    expect(resolveTenantBranchId(manager, 'b-2', true)).toBe('b-2');
+
+    expect(() => assertBranchAccess(staff, 'b-1', true)).not.toThrow();
+    expect(() => assertBranchAccess(staff, 'b-2', true)).toThrow(
+      'Staff users are restricted to their assigned branch',
+    );
+    expect(() => assertBranchAccess(manager, 'b-2', true)).not.toThrow();
+  });
+});

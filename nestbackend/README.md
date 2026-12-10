@@ -14,8 +14,9 @@ NestJS 11 + Prisma `7.7.0` + PostgreSQL 16 REST API for StorePilot. All routes a
 - `customers/` — Customer directory, purchase history, segments, and append-only loyalty points ledger (`GET/POST /api/customers/:id/points`)
 - `promo-codes/` — Store-scoped percentage and fixed coupon rules (`GET/POST/PATCH/DELETE /api/promo-codes`, `POST /api/promo-codes/validate`)
 - `sales-orders/`, `sales-order-items/` — Order lifecycle (`DRAFT` / `COMPLETED` / `CANCELLED` / `REFUNDED`), partial/full refunds, payment methods, discounts, VAT, promo codes, and loyalty point redemption
-- `cash-shifts/` — Branch cash drawer shifts, `CASH_IN`/`CASH_OUT`/`SAFE_DROP` movements, reconciliation variance, and End-of-Day Z-Reports
-- `statistics/`, `activity/`, `health/` — Dashboard metrics, branch performance (with COGS & margin), owner activity timeline, `X-Error-Id` log lookup, structured JSON request logging (`X-Request-Id`), and enriched `/api/health`
+- `cash-shifts/` — Branch cash drawer shifts, `CASH_IN`/`CASH_OUT`/`SAFE_DROP` movements, split-payment cash reconciliation, variance, and End-of-Day Z-Reports
+- `expenses/` — Store and branch operating expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`) feeding Net Profit P&L
+- `statistics/`, `activity/`, `health/` — Dashboard metrics, operational alerts (`GET /api/statistics/alerts`), branch performance (COGS, Gross Profit, Operating Expenses, Net Profit in store timezone), owner activity timeline, `X-Error-Id` log lookup, structured JSON request logging (`X-Request-Id`), and enriched `/api/health`
 
 ## Commands (Run from Repo Root on Windows)
 
@@ -27,6 +28,8 @@ npm.cmd --workspace nestbackend run start:dev
 npm.cmd --workspace nestbackend run test
 npm.cmd --workspace nestbackend run test:cov
 npm.cmd --workspace nestbackend run build
+npm.cmd run openapi:export
+npm.cmd run openapi:check
 ```
 
 Run PostgreSQL HTTP E2E tests against a disposable database (`storepilot_concurrency_test`):

@@ -39,3 +39,42 @@ export function assertStoreAccess(
     throw new ForbiddenException('You do not have access to this store record');
   }
 }
+
+export function resolveTenantBranchId(
+  user: CurrentUser | undefined,
+  requestedBranchId?: string,
+  enforceStaffIsolation = process.env.ENFORCE_STAFF_BRANCH_ISOLATION === 'true',
+): string | undefined {
+  if (!enforceStaffIsolation || !user || user.role !== Role.STAFF) {
+    return requestedBranchId;
+  }
+  if (!user.branchId) {
+    return requestedBranchId;
+  }
+  if (requestedBranchId && requestedBranchId !== user.branchId) {
+    throw new ForbiddenException(
+      'Staff users are restricted to their assigned branch',
+    );
+  }
+  return user.branchId;
+}
+
+export function assertBranchAccess(
+  user: CurrentUser | undefined,
+  recordBranchId: string | null | undefined,
+  enforceStaffIsolation = process.env.ENFORCE_STAFF_BRANCH_ISOLATION === 'true',
+): void {
+  if (
+    !enforceStaffIsolation ||
+    !user ||
+    user.role !== Role.STAFF ||
+    !user.branchId
+  ) {
+    return;
+  }
+  if (recordBranchId && recordBranchId !== user.branchId) {
+    throw new ForbiddenException(
+      'Staff users are restricted to their assigned branch',
+    );
+  }
+}

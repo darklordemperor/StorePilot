@@ -114,7 +114,18 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
             <dd className="mt-1 wrap-anywhere font-semibold">{order.customer.name}</dd>
           </div>
         ) : null}
-        {order.paymentMethod ? (
+        {order.payments && order.payments.length > 0 ? (
+          <div className="min-w-0">
+            <dt className={`${styles.muted} text-foreground-secondary`}>{t("paymentMethod")}</dt>
+            <dd className="mt-1 space-y-0.5 font-semibold">
+              {order.payments.map((payment) => (
+                <div key={payment.id} className="tabular-nums">
+                  {payment.method}: {formatCurrency(payment.amount)}
+                </div>
+              ))}
+            </dd>
+          </div>
+        ) : order.paymentMethod ? (
           <div className="min-w-0">
             <dt className={`${styles.muted} text-foreground-secondary`}>{t("paymentMethod")}</dt>
             <dd className="mt-1 font-semibold">{order.paymentMethod}</dd>

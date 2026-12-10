@@ -111,6 +111,7 @@ describe('SalesOrdersService', () => {
       where: { id: order.id },
       include: {
         items: { include: { product: true } },
+        payments: { orderBy: { createdAt: 'asc' } },
         customer: true,
         branch: true,
         store: { select: { name: true, timezone: true, currency: true } },

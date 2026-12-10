@@ -288,3 +288,8 @@ This document is an actionable engineering specification for AI coding agents an
 - Mid-shift `CashShiftMovement` (`CASH_IN`/`CASH_OUT`/`SAFE_DROP`) and printable End-of-Day Z-Report (`GET /api/cash-shifts/:id/z-report`).
 - One-click low-stock PO generation, store-unique `Product.barcode`, printable shelf labels, and formula-safe CSV exports across Branch Performance, Cash Shifts, and Activity logs.
 - Active session management (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`), route-level `@Throttle` hardening, expanded Playwright browser E2E, and frontend LCOV coverage (`test:frontend:cov`) wired into SonarQube and CI.
+
+### [x] Phase 4 — Store Timezone Reports, Hardened Docker, OpenAPI Check, Alerts, Split Payments, Expenses P&L & Variants/Bundles
+- Store-timezone date-range bounds (`nestbackend/src/common/timezone.ts` + frontend timezone labels), expanded `ActivityAction` audit coverage, POS keyboard shortcuts (`F2` / `Ctrl+Enter`), Code 39 receipt/PO/transfer barcodes, and CSV exports across Products, Customers, Purchases, and Expenses.
+- Non-root hardened Dockerfiles with `HEALTHCHECK`, `nestbackend/openapi.json` export & CI contract gate (`npm run openapi:check`), and CI LCOV/Playwright artifact uploads.
+- Operational alerts endpoint (`GET /api/statistics/alerts`) + header notification bell, split-tender `SalesOrderPayment` checkout & cash-shift reconciliation, `ExpensesModule` + Branch Performance Net Profit P&L, and Product Variants (`parentProductId` / `variantAttributes`) + Bundle Kits (`ProductBundleItem`).

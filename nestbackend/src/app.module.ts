@@ -12,6 +12,7 @@ import { CategoriesModule } from './categories/categories.module';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 import { CustomersModule } from './customers/customers.module';
 import { ExpensesModule } from './expenses/expenses.module';
+import { GiftCardsModule } from './gift-cards/gift-cards.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -26,6 +27,7 @@ import { StockTransfersModule } from './stock-transfers/stock-transfers.module';
 import { StatisticsModule } from './statistics/statistics.module';
 import { StoresModule } from './stores/stores.module';
 import { UsersModule } from './users/users.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -46,6 +48,8 @@ import { UsersModule } from './users/users.module';
     BranchesModule,
     CashShiftsModule,
     ExpensesModule,
+    GiftCardsModule,
+    WebhooksModule,
     CategoriesModule,
     ProductsModule,
     PromoCodesModule,

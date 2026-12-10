@@ -14,9 +14,9 @@ nestbackend/             NestJS 11 API (global prefix /api)
   src/common/            shared DTOs, constants (prisma-selects.ts), filters
   src/generated/prisma/  generated Prisma client (gitignored; run db:generate)
 nextjsfrontend/          Next.js 16 App Router, React 19, Tailwind
-  app/dashboard/         dashboard pages per resource (incl. cash-shifts)
-  components/            shared UI chrome, AuthProvider, StoreContextProvider
-  lib/                   api.ts, auth.ts, csv.ts, dashboard-data.ts, i18n.ts, roles.ts, use-api-resource.ts
+  app/dashboard/         dashboard pages per resource (incl. cash-shifts, expenses, print routes)
+  components/            shared UI chrome, AlertsBell, Code39Barcode, AuthProvider, StoreContextProvider
+  lib/                   api.ts, auth.ts, barcode.ts, csv.ts, dashboard-data.ts, i18n.ts, resource-cache.ts, roles.ts, use-api-resource.ts
   AGENTS.md              Next.js version rules: read them before frontend work
 nginx/                   optional reverse proxy (docker compose --profile proxy)
 scripts/                 operational helpers (backup-staging.ps1)
@@ -68,6 +68,7 @@ npm.cmd --workspace nestbackend run test -- <file>.spec.ts --runInBand
 npm.cmd --workspace nestbackend run test:cov
 npm.cmd run test:frontend:cov     # frontend unit tests + LCOV report
 npm.cmd run lint:cpd              # code duplication gate (< 3%)
+npm.cmd run openapi:check         # OpenAPI contract sync gate
 npm.cmd run verify                # generate + lint + test + build + docker compose config
 ```
 

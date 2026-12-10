@@ -286,6 +286,7 @@ export class CashShiftsService {
       CARD: new Decimal(0),
       QR: new Decimal(0),
       TRANSFER: new Decimal(0),
+      GIFT_CARD: new Decimal(0),
     };
     let grossSales = new Decimal(0);
     let totalDiscounts = new Decimal(0);

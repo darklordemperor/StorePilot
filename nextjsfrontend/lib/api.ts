@@ -297,6 +297,10 @@ export const api = {
     const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : "";
     return request<OperationalAlerts>(`/statistics/alerts${query}`, { accessToken });
   },
+  executiveSummary(accessToken: string, storeId?: string) {
+    const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : "";
+    return request<ExecutiveSummary>(`/statistics/executive-summary${query}`, { accessToken });
+  },
   branchPerformance(accessToken: string, input: BranchPerformanceQuery) {
     const params = new URLSearchParams({ startDate: input.startDate, endDate: input.endDate });
     if (input.storeId) params.set("storeId", input.storeId);
@@ -435,11 +439,16 @@ export const api = {
   cashShifts(accessToken: string, query?: PaginationQuery & { status?: "OPEN" | "CLOSED" }) {
     return request<CashShift[]>(`/cash-shifts${toQueryString(query)}`, { accessToken });
   },
-  expenses(accessToken: string, query?: PaginationQuery & { category?: ExpenseCategory }) {
+  expenses(
+    accessToken: string,
+    query?: PaginationQuery & { category?: ExpenseCategory; startDate?: string; endDate?: string },
+  ) {
     const params = new URLSearchParams(
-      toQueryString(query ? { ...query, category: undefined } : undefined).replace(/^\?/, ""),
+      toQueryString(query ? { ...query, category: undefined, startDate: undefined, endDate: undefined } : undefined).replace(/^\?/, ""),
     );
     if (query?.category) params.set("category", query.category);
+    if (query?.startDate) params.set("startDate", query.startDate);
+    if (query?.endDate) params.set("endDate", query.endDate);
     const qs = params.toString();
     return request<Expense[]>(`/expenses${qs ? `?${qs}` : ""}`, { accessToken });
   },
@@ -757,9 +766,17 @@ export type SalesOrder = {
   createdAt: string;
 };
 
+export type SalesOrderPayment = {
+  id: string;
+  method: PaymentMethod;
+  amount: string;
+  reference?: string | null;
+};
+
 export type SalesOrderDetail = SalesOrder & {
   store: Pick<Store, "name"> & Partial<Pick<Store, "timezone" | "currency">>;
   items: NonNullable<SalesOrder["items"]>;
+  payments?: SalesOrderPayment[];
   stockMovements: StockMovement[];
   refunds: SalesRefund[];
   updatedAt: string;
@@ -825,6 +842,7 @@ export type CreateProductInput = {
   parentProductId?: string;
   variantAttributes?: Record<string, string>;
   isBundle?: boolean;
+  bundleComponents?: Array<{ componentProductId: string; quantity: number }>;
 };
 
 export type UpdateProductInput = Partial<Pick<CreateProductInput, "name" | "sku" | "barcode" | "price" | "cost">>;
@@ -1016,7 +1034,10 @@ export type ActivityEvent = {
     | "PROMO_CODE_CREATED"
     | "PROMO_CODE_UPDATED"
     | "PROMO_CODE_DELETED"
-    | "LOYALTY_POINTS_ADJUSTED";
+    | "LOYALTY_POINTS_ADJUSTED"
+    | "EXPENSE_CREATED"
+    | "EXPENSE_UPDATED"
+    | "EXPENSE_DELETED";
   subjectId: string;
   subjectLabel: string;
   actorId: string | null;
@@ -1030,6 +1051,15 @@ export type ActivityEvent = {
   previousRole: AuthResponse["user"]["role"] | null;
   newRole: AuthResponse["user"]["role"] | null;
   createdAt: string;
+};
+
+export type ExecutiveSummary = {
+  netSales: number;
+  totalCogs: number;
+  grossProfit: number;
+  operatingExpenses: number;
+  netProfit: number;
+  paymentMix: Record<string, number>;
 };
 
 export type OperationalAlertItem = {

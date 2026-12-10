@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { ExecutivePnlPanel } from "@/components/executive-pnl-panel";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -214,6 +215,10 @@ export default function DashboardPage() {
                   )}
                   note={t("averageOrderNote")}
                 />
+              </div>
+
+              <div className="mt-6">
+                <ExecutivePnlPanel />
               </div>
 
               <div className="mt-6">

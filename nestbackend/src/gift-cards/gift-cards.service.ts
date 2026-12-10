@@ -1,0 +1,145 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import type { CurrentUser } from '../auth/current-user.decorator';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
+import { GiftCardTransactionType } from '../generated/prisma/enums';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  AdjustGiftCardDto,
+  CreateGiftCardDto,
+  RedeemGiftCardDto,
+} from './dto/gift-card.dto';
+
+@Injectable()
+export class GiftCardsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findAll(query: PaginationQueryDto, user?: CurrentUser) {
+    const storeId = resolveTenantStoreId(user, query.storeId);
+    return this.prisma.giftCard.findMany({
+      where: { storeId },
+      include: {
+        customer: { select: { id: true, name: true } },
+        transactions: { orderBy: { createdAt: 'desc' }, take: 5 },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: resolvePaginationSkip(query),
+      take: query.limit ?? 50,
+    });
+  }
+
+  async create(dto: CreateGiftCardDto, user?: CurrentUser) {
+    assertStoreAccess(user, dto.storeId);
+    const code = dto.code.trim().toUpperCase();
+    if (!code) {
+      throw new BadRequestException('Gift card code cannot be blank');
+    }
+    const balance = new Decimal(dto.initialBalance).toDecimalPlaces(2);
+    return this.prisma.giftCard.create({
+      data: {
+        storeId: dto.storeId,
+        code,
+        initialBalance: balance,
+        balance,
+        customerId: dto.customerId ?? null,
+        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+        transactions: {
+          create: {
+            type: GiftCardTransactionType.ISSUE,
+            amount: balance,
+            note: 'Gift card issued',
+          },
+        },
+      },
+      include: { transactions: true },
+    });
+  }
+
+  async redeem(dto: RedeemGiftCardDto, user?: CurrentUser) {
+    assertStoreAccess(user, dto.storeId);
+    const code = dto.code.trim().toUpperCase();
+    const amount = new Decimal(dto.amount).toDecimalPlaces(2);
+
+    return this.prisma.$transaction(async (tx) => {
+      const card = await tx.giftCard.findUnique({
+        where: { storeId_code: { storeId: dto.storeId, code } },
+      });
+      if (!card) {
+        throw new NotFoundException(`Gift card ${code} not found`);
+      }
+      if (!card.isActive) {
+        throw new BadRequestException('Gift card is inactive');
+      }
+      if (card.expiresAt && new Date() > card.expiresAt) {
+        throw new BadRequestException('Gift card has expired');
+      }
+      const current = new Decimal(card.balance);
+      if (current.lessThan(amount)) {
+        throw new BadRequestException(
+          `Insufficient gift card balance (${current.toFixed(2)})`,
+        );
+      }
+      const nextBalance = current.sub(amount).toDecimalPlaces(2);
+      const updated = await tx.giftCard.update({
+        where: { id: card.id },
+        data: { balance: nextBalance },
+      });
+      await tx.giftCardTransaction.create({
+        data: {
+          giftCardId: card.id,
+          salesOrderId: dto.salesOrderId ?? null,
+          type: GiftCardTransactionType.REDEEM,
+          amount: amount.neg(),
+          note: dto.note?.trim() || 'POS redemption',
+        },
+      });
+      return updated;
+    });
+  }
+
+  async adjust(id: string, dto: AdjustGiftCardDto, user?: CurrentUser) {
+    if (dto.amount === 0) {
+      throw new BadRequestException('Adjustment amount must be non-zero');
+    }
+    const delta = new Decimal(dto.amount).toDecimalPlaces(2);
+    return this.prisma.$transaction(async (tx) => {
+      const card = await tx.giftCard.findUnique({ where: { id } });
+      if (!card) {
+        throw new NotFoundException(`Gift card ${id} not found`);
+      }
+      assertStoreAccess(user, card.storeId);
+      const nextBalance = new Decimal(card.balance)
+        .add(delta)
+        .toDecimalPlaces(2);
+      if (nextBalance.lessThan(0)) {
+        throw new BadRequestException('Gift card balance cannot be negative');
+      }
+      const updated = await tx.giftCard.update({
+        where: { id: card.id },
+        data: { balance: nextBalance },
+      });
+      await tx.giftCardTransaction.create({
+        data: {
+          giftCardId: card.id,
+          type: delta.greaterThan(0)
+            ? GiftCardTransactionType.REFUND_CREDIT
+            : GiftCardTransactionType.ADJUSTMENT,
+          amount: delta,
+          note: dto.note?.trim() || 'Balance adjustment',
+        },
+      });
+      return updated;
+    });
+  }
+}

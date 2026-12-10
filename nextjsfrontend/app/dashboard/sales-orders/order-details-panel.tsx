@@ -176,6 +176,18 @@ function OrderDetails({ order }: { order: SalesOrderDetail }) {
           <dt className="text-foreground-secondary">{t("time")}</dt>
           <dd className="mt-1 font-semibold"><time dateTime={order.createdAt}>{formatDateTime(order.createdAt)}</time></dd>
         </div>
+        {order.payments && order.payments.length > 0 ? (
+          <div className="col-span-2">
+            <dt className="text-foreground-secondary">{t("paymentMethod")}</dt>
+            <dd className="mt-1 flex flex-wrap gap-2">
+              {order.payments.map((payment) => (
+                <Badge key={payment.id} tone="blue">
+                  {payment.method} · {formatCurrency(payment.amount)}
+                </Badge>
+              ))}
+            </dd>
+          </div>
+        ) : null}
         {hasRefund ? <div><dt className="text-foreground-secondary">{t("refundAmount")}</dt><dd className="mt-1 font-semibold">{formatCurrency(order.status === "REFUNDED" ? order.totalAmount : order.refundedAmount)}</dd></div> : null}
       </dl>
 

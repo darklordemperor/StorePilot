@@ -1,0 +1,200 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import type { CurrentUser } from '../auth/current-user.decorator';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
+import type { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
+
+export function signWebhookPayload(secret: string, body: string): string {
+  return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
+}
+
+@Injectable()
+export class WebhooksService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  findAll(query: PaginationQueryDto, user?: CurrentUser) {
+    const storeId = resolveTenantStoreId(user, query.storeId);
+    return this.prisma.webhookEndpoint.findMany({
+      where: { storeId },
+      select: {
+        id: true,
+        storeId: true,
+        url: true,
+        events: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: resolvePaginationSkip(query),
+      take: query.limit ?? 50,
+    });
+  }
+
+  create(dto: CreateWebhookDto, user?: CurrentUser) {
+    assertStoreAccess(user, dto.storeId);
+    const secret = dto.secret?.trim() || randomBytes(24).toString('hex');
+    return this.prisma.webhookEndpoint.create({
+      data: {
+        storeId: dto.storeId,
+        url: dto.url.trim(),
+        secret,
+        events: Array.from(
+          new Set(dto.events.map((e) => e.trim().toUpperCase())),
+        ),
+      },
+    });
+  }
+
+  async update(id: string, dto: UpdateWebhookDto, user?: CurrentUser) {
+    const existing = await this.prisma.webhookEndpoint.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Webhook endpoint ${id} not found`);
+    }
+    assertStoreAccess(user, existing.storeId);
+    return this.prisma.webhookEndpoint.update({
+      where: { id },
+      data: {
+        url: dto.url?.trim(),
+        events: dto.events
+          ? Array.from(new Set(dto.events.map((e) => e.trim().toUpperCase())))
+          : undefined,
+        isActive: dto.isActive,
+      },
+      select: {
+        id: true,
+        storeId: true,
+        url: true,
+        events: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  async remove(id: string, user?: CurrentUser) {
+    const existing = await this.prisma.webhookEndpoint.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Webhook endpoint ${id} not found`);
+    }
+    assertStoreAccess(user, existing.storeId);
+    return this.prisma.webhookEndpoint.delete({
+      where: { id },
+      select: { id: true, url: true },
+    });
+  }
+
+  async deliveries(endpointId: string, user?: CurrentUser) {
+    const endpoint = await this.prisma.webhookEndpoint.findUnique({
+      where: { id: endpointId },
+    });
+    if (!endpoint) {
+      throw new NotFoundException(`Webhook endpoint ${endpointId} not found`);
+    }
+    assertStoreAccess(user, endpoint.storeId);
+    return this.prisma.webhookDelivery.findMany({
+      where: { webhookEndpointId: endpointId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+  }
+
+  async dispatch(
+    storeId: string,
+    event: string,
+    payload: Record<string, unknown>,
+  ) {
+    const endpoints = await this.prisma.webhookEndpoint.findMany({
+      where: {
+        storeId,
+        isActive: true,
+        events: { has: event },
+      },
+    });
+    const results: Array<{ endpointId: string; success: boolean }> = [];
+    for (const endpoint of endpoints) {
+      const delivery = await this.deliverToEndpoint(endpoint, event, payload);
+      results.push({ endpointId: endpoint.id, success: delivery.success });
+    }
+    return results;
+  }
+
+  async retryDelivery(deliveryId: string, user?: CurrentUser) {
+    const existing = await this.prisma.webhookDelivery.findUnique({
+      where: { id: deliveryId },
+      include: { webhookEndpoint: true },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Webhook delivery ${deliveryId} not found`);
+    }
+    assertStoreAccess(user, existing.webhookEndpoint.storeId);
+    return this.deliverToEndpoint(
+      existing.webhookEndpoint,
+      existing.event,
+      existing.payload as Record<string, unknown>,
+      existing.attempts + 1,
+    );
+  }
+
+  private async deliverToEndpoint(
+    endpoint: { id: string; url: string; secret: string },
+    event: string,
+    payload: Record<string, unknown>,
+    attempts = 1,
+  ) {
+    const body = JSON.stringify({
+      event,
+      timestamp: new Date().toISOString(),
+      data: payload,
+    });
+    const signature = signWebhookPayload(endpoint.secret, body);
+    let statusCode: number | null = null;
+    let responseBody: string | null = null;
+    let success = false;
+
+    try {
+      const response = await fetch(endpoint.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-StorePilot-Event': event,
+          'X-StorePilot-Signature': signature,
+        },
+        body,
+        signal: AbortSignal.timeout(5_000),
+      });
+      statusCode = response.status;
+      success = response.ok;
+      responseBody = (await response.text()).slice(0, 500);
+    } catch (error) {
+      responseBody =
+        error instanceof Error ? error.message.slice(0, 500) : 'Network error';
+    }
+
+    return this.prisma.webhookDelivery.create({
+      data: {
+        webhookEndpointId: endpoint.id,
+        event,
+        payload: payload as Prisma.InputJsonValue,
+        statusCode,
+        responseBody,
+        success,
+        attempts,
+      },
+    });
+  }
+}

@@ -5,7 +5,7 @@ import { type FormEvent, useCallback, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { Badge, DataTable, Field, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -24,9 +24,22 @@ export default function ExpensesPage() {
   const canEdit = canManage(auth?.user.role);
   const canDelete = canDeleteOwnerOnly(auth?.user.role);
 
+  const [filterCategory, setFilterCategory] = useState<ExpenseCategory | "">("");
+  const [filterBranchId, setFilterBranchId] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+
   const loadExpenses = useCallback(
-    (token: string) => api.expenses(token, { storeId: activeStoreId || undefined, limit: 100 }),
-    [activeStoreId],
+    (token: string) =>
+      api.expenses(token, {
+        storeId: activeStoreId || undefined,
+        branchId: filterBranchId || undefined,
+        category: filterCategory || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        limit: 100,
+      }),
+    [activeStoreId, filterBranchId, filterCategory, startDate, endDate],
   );
   const loadBranches = useCallback((token: string) => api.branches(token), []);
   const expenses = useApiResource(loadExpenses);
@@ -42,6 +55,7 @@ export default function ExpensesPage() {
   const storeBranches = (branches.data ?? []).filter((b) => !b.archivedAt && (!activeStoreId || b.storeId === activeStoreId));
   const selectedBranchId = branchId || defaultBranchId;
   const rows = expenses.data ?? [];
+  const totalAmount = rows.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,8 +119,50 @@ export default function ExpensesPage() {
         </PageAction>
       }
     >
+      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <StatCard label={t("totalExpenses")} value={formatCurrency(totalAmount)} change={t("expenses")} tone="amber" />
+        <StatCard label={t("expenseEntries")} value={String(rows.length)} change={t("active")} tone="blue" />
+      </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("expenses")}>
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <select
+              aria-label={t("category")}
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value as ExpenseCategory | "")}
+              className="h-10 rounded-md border border-control-border bg-surface px-3 text-sm"
+            >
+              <option value="">{t("allCategories")}</option>
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            <select
+              aria-label={t("branch")}
+              value={filterBranchId}
+              onChange={(e) => setFilterBranchId(e.target.value)}
+              className="h-10 rounded-md border border-control-border bg-surface px-3 text-sm"
+            >
+              <option value="">{t("allBranches")}</option>
+              {storeBranches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <input
+              type="date"
+              aria-label={t("reportStartDate")}
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="h-10 rounded-md border border-control-border bg-surface px-3 text-sm"
+            />
+            <input
+              type="date"
+              aria-label={t("reportEndDate")}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="h-10 rounded-md border border-control-border bg-surface px-3 text-sm"
+            />
+          </div>
           <RequestErrorNotice error={actionError} />
           <ResourceState
             isLoading={expenses.isLoading}

@@ -25,7 +25,19 @@ type ProductsPayload = {
   branches: Branch[];
 };
 
-const emptyForm = { name: "", sku: "", barcode: "", price: "", cost: "" };
+const emptyForm = {
+  name: "",
+  sku: "",
+  barcode: "",
+  price: "",
+  cost: "",
+  parentProductId: "",
+  variantSize: "",
+  variantColor: "",
+  isBundle: false,
+  bundleComponentId: "",
+  bundleComponentQty: "1",
+};
 type ProductForm = typeof emptyForm;
 
 export default function ProductsPage() {
@@ -78,7 +90,7 @@ export default function ProductsPage() {
   } : null;
   const hasChanges = changes !== null && Object.values(changes).some((value) => value !== undefined);
 
-  function changeField(field: keyof ProductForm, value: string) {
+  function changeField<K extends keyof ProductForm>(field: K, value: ProductForm[K]) {
     if (editing) {
       setEditing((current) => current && { ...current, form: { ...current.form, [field]: value } });
     } else {
@@ -89,12 +101,19 @@ export default function ProductsPage() {
   function startEditing(product: Product) {
     if (isBusy || (editing && editing.productId !== product.id)) return;
     if (!editing) {
-      const values = {
+      const attrs = product.variantAttributes ?? {};
+      const values: ProductForm = {
         name: product.name,
         sku: product.sku,
         barcode: product.barcode ?? "",
         price: Number(product.price).toFixed(2),
         cost: Number(product.cost).toFixed(2),
+        parentProductId: product.parentProductId ?? "",
+        variantSize: attrs.size ?? "",
+        variantColor: attrs.color ?? "",
+        isBundle: Boolean(product.isBundle),
+        bundleComponentId: "",
+        bundleComponentQty: "1",
       };
       setSuccess(null);
       setActionError("");
@@ -127,6 +146,9 @@ export default function ProductsPage() {
         setEditing(null);
         setSuccess("productUpdated");
       } else if (storeId) {
+        const variantAttributes: Record<string, string> = {};
+        if (form.variantSize.trim()) variantAttributes.size = form.variantSize.trim();
+        if (form.variantColor.trim()) variantAttributes.color = form.variantColor.trim();
         await api.createProduct(auth.accessToken, {
           name: form.name,
           sku: form.sku,
@@ -135,6 +157,13 @@ export default function ProductsPage() {
           cost: form.cost ? Number(form.cost) : undefined,
           storeId,
           isActive: true,
+          parentProductId: form.parentProductId || undefined,
+          variantAttributes: Object.keys(variantAttributes).length ? variantAttributes : undefined,
+          isBundle: form.isBundle || undefined,
+          bundleComponents:
+            form.isBundle && form.bundleComponentId
+              ? [{ componentProductId: form.bundleComponentId, quantity: Math.max(1, Number(form.bundleComponentQty) || 1) }]
+              : undefined,
         });
         setCreateForm(emptyForm);
         setSuccess("productAdded");
@@ -280,6 +309,50 @@ export default function ProductsPage() {
                   {t("cost")}
                   <input required={editing !== null} type="number" step="0.01" min="0" value={form.cost} onChange={(event) => changeField("cost", event.target.value)} placeholder="8.00" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
                 </label>
+                {!editing ? (
+                  <>
+                    <label className="block text-sm font-semibold text-foreground-secondary">
+                      {t("parentProduct")}
+                      <select value={form.parentProductId} onChange={(event) => changeField("parentProductId", event.target.value)} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
+                        <option value="">{t("noParentProduct")}</option>
+                        {products.filter((p) => !p.parentProductId && !p.isBundle).map((p) => (
+                          <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block text-sm font-semibold text-foreground-secondary">
+                        {t("variantSize")}
+                        <input value={form.variantSize} onChange={(event) => changeField("variantSize", event.target.value)} placeholder="M / L" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                      </label>
+                      <label className="block text-sm font-semibold text-foreground-secondary">
+                        {t("variantColor")}
+                        <input value={form.variantColor} onChange={(event) => changeField("variantColor", event.target.value)} placeholder="Black" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                      </label>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
+                      <input type="checkbox" checked={form.isBundle} onChange={(event) => changeField("isBundle", event.target.checked)} className="h-4 w-4 rounded border-control-border" />
+                      {t("bundleKitToggle")}
+                    </label>
+                    {form.isBundle ? (
+                      <div className="grid grid-cols-[1fr_80px] gap-2">
+                        <label className="block text-xs font-semibold text-foreground-secondary">
+                          {t("bundleComponent")}
+                          <select value={form.bundleComponentId} onChange={(event) => changeField("bundleComponentId", event.target.value)} className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground">
+                            <option value="">{t("selectProduct")}</option>
+                            {products.filter((p) => !p.isBundle).map((p) => (
+                              <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block text-xs font-semibold text-foreground-secondary">
+                          {t("quantity")}
+                          <input type="number" min="1" step="1" value={form.bundleComponentQty} onChange={(event) => changeField("bundleComponentQty", event.target.value)} className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground" />
+                        </label>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
               </fieldset>
               <RequestErrorNotice error={actionError} />
               {success ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(success)}</p> : null}

@@ -40,6 +40,11 @@ type PromoCodeActivity = Extract<
   'PROMO_CODE_CREATED' | 'PROMO_CODE_UPDATED' | 'PROMO_CODE_DELETED'
 >;
 
+type ExpenseActivity = Extract<
+  ActivityAction,
+  'EXPENSE_CREATED' | 'EXPENSE_UPDATED' | 'EXPENSE_DELETED'
+>;
+
 export function recordSaleActivity(
   tx: Prisma.TransactionClient,
   action: SaleActivity,
@@ -231,6 +236,33 @@ export function recordLoyaltyPointsActivity(
       storeId: entry.storeId,
       quantity: entry.points,
       note: entry.note ?? undefined,
+    },
+  });
+}
+
+export function recordExpenseActivity(
+  tx: Prisma.TransactionClient,
+  action: ExpenseActivity,
+  actorId: string | null,
+  expense: {
+    id: string;
+    description: string;
+    storeId: string;
+    branchId?: string | null;
+    amount?: Prisma.ActivityEventCreateInput['amount'];
+    note?: string | null;
+  },
+) {
+  return tx.activityEvent.create({
+    data: {
+      action,
+      actorId,
+      subjectId: expense.id,
+      subjectLabel: expense.description,
+      storeId: expense.storeId,
+      branchId: expense.branchId ?? undefined,
+      amount: expense.amount,
+      note: expense.note ?? undefined,
     },
   });
 }

@@ -45,6 +45,9 @@ enum ActivityAction {
   PROMO_CODE_UPDATED
   PROMO_CODE_DELETED
   LOYALTY_POINTS_ADJUSTED
+  EXPENSE_CREATED
+  EXPENSE_UPDATED
+  EXPENSE_DELETED
 }
 
 model ActivityEvent {
@@ -112,6 +115,7 @@ enum PaymentMethod {
   CARD
   QR
   TRANSFER
+  GIFT_CARD
 }
 
 enum CashShiftStatus {
@@ -144,6 +148,13 @@ enum ExpenseCategory {
   SUPPLIES
   MARKETING
   OTHER
+}
+
+enum GiftCardTransactionType {
+  ISSUE
+  REDEEM
+  REFUND_CREDIT
+  ADJUSTMENT
 }
 
 model User {
@@ -215,6 +226,8 @@ model Store {
   suppliers        Supplier[]
   promoCodes       PromoCode[]
   expenses         Expense[]
+  giftCards        GiftCard[]
+  webhookEndpoints WebhookEndpoint[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 }
@@ -544,6 +557,7 @@ model Customer {
   store        Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
   salesOrders  SalesOrder[]
   pointEntries CustomerPointEntry[]
+  giftCards    GiftCard[]
   createdAt    DateTime             @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -589,6 +603,7 @@ model SalesOrder {
   refunds        SalesRefund[]
   stockMovements StockMovement[]
   pointEntries   CustomerPointEntry[]
+  giftCardTransactions GiftCardTransaction[]
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
@@ -770,4 +785,67 @@ model Expense {
 
   @@index([storeId, incurredAt])
   @@index([branchId, incurredAt])
+}
+
+model GiftCard {
+  id             String                @id @default(uuid())
+  storeId        String
+  code           String
+  initialBalance Decimal               @db.Decimal(18, 2)
+  balance        Decimal               @db.Decimal(18, 2)
+  isActive       Boolean               @default(true)
+  expiresAt      DateTime?             @db.Timestamptz(3)
+  customerId     String?
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @db.Timestamptz(3)
+  store          Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  customer       Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  transactions   GiftCardTransaction[]
+
+  @@unique([storeId, code])
+  @@index([storeId, isActive])
+}
+
+model GiftCardTransaction {
+  id           String                  @id @default(uuid())
+  giftCardId   String
+  salesOrderId String?
+  type         GiftCardTransactionType
+  amount       Decimal                 @db.Decimal(18, 2)
+  note         String?
+  createdAt    DateTime                @default(now()) @db.Timestamptz(3)
+  giftCard     GiftCard                @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder?             @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+
+  @@index([giftCardId, createdAt])
+}
+
+model WebhookEndpoint {
+  id         String            @id @default(uuid())
+  storeId    String
+  url        String
+  secret     String
+  events     String[]
+  isActive   Boolean           @default(true)
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @db.Timestamptz(3)
+  store      Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([storeId, isActive])
+}
+
+model WebhookDelivery {
+  id                String          @id @default(uuid())
+  webhookEndpointId String
+  event             String
+  payload           Json
+  statusCode        Int?
+  responseBody      String?
+  success           Boolean         @default(false)
+  attempts          Int             @default(1)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  webhookEndpoint   WebhookEndpoint @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
+
+  @@index([webhookEndpointId, createdAt])
 }

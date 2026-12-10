@@ -27,6 +27,16 @@ export class StatisticsController {
     );
   }
 
+  @Get('executive-summary')
+  executiveSummary(
+    @Query('storeId') storeId: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.executiveSummary(
+      resolveTenantStoreId(user, storeId),
+    );
+  }
+
   @Get('branch-performance')
   branchPerformance(
     @Query() query: BranchPerformanceQueryDto,

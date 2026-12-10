@@ -26,6 +26,9 @@ describe('ExpensesService', () => {
       branch: {
         findUnique: jest.fn(),
       },
+      activityEvent: {
+        create: jest.fn(),
+      },
     };
     return { service: new ExpensesService(prisma as never), prisma };
   }

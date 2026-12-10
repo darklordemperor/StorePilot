@@ -32,12 +32,13 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Role-aware UI for `OWNER`, `MANAGER`, and `STAFF` with global store switcher (`StoreContextProvider`) and per-store dynamic ISO-4217 currency & IANA timezone formatting
 - Backend RBAC as the source of truth for protected actions, tenant store scoping, owner self-lockout protection, refresh token family reuse revocation, active device session management (`GET/DELETE /api/auth/sessions`), and route-level rate limiting
 - Owner user administration: create, promote, demote, assign store/branch, ban, unban, and delete users
-- Products & Catalog: SKU + store-unique `barcode`, CSV bulk product & opening-stock import with dry-run preview (`POST /api/products/import`), and printable shelf/barcode labels
-- POS & Sales Orders: barcode/SKU quick-scan checkout, payment methods (`CASH`, `CARD`, `QR`, `TRANSFER`), discounts, VAT/tax calculation, store-scoped Promo Codes (`PERCENTAGE` / `FIXED`), customer loyalty points redemption & automatic earning, and printable receipts
-- Branch Cash Drawer Shifts (`/dashboard/cash-shifts`): open/close shifts, mid-shift `CASH_IN` / `CASH_OUT` / `SAFE_DROP` movements, automated expected-cash & variance reconciliation, and printable End-of-Day Z-Reports
-- Purchasing & Costing: supplier archival, PO cancellation/short-close, partial/full receipts with automatic Weighted Average Cost (WAC) recalculation, and one-click low-stock PO generation
-- Analytics & Reporting: Branch Performance with COGS, Gross Profit, and Gross Margin %, plus formula-safe UTF-8 CSV exports across Sales Orders, Inventory, Branch Performance, Cash Shifts, and Owner Activity logs
-- Observability & Quality Gates: structured JSON request logging with `X-Request-Id`, enriched `/api/health`, owner API error log lookup (`X-Error-Id`), PostgreSQL backup/restore script (`scripts/backup-staging.ps1`), Jest + Node LCOV coverage (`sonar-project.properties`), and `jscpd` duplication gate (`npm run lint:cpd`)
+- Products & Catalog: SKU + store-unique `barcode`, product variants (`parentProductId` / `variantAttributes`), bundle kits (`isBundle` / `ProductBundleItem` with automatic component stock deduction), CSV bulk product & opening-stock import with dry-run preview (`POST /api/products/import`), CSV export, and printable shelf/barcode labels
+- POS & Sales Orders: keyboard-first checkout (`F2` scanner focus, `Ctrl+Enter` submit), barcode/SKU quick-scan, single & split-tender multi-payment methods (`CASH`, `CARD`, `QR`, `TRANSFER`), discounts, VAT/tax calculation, store-scoped Promo Codes (`PERCENTAGE` / `FIXED`), customer loyalty points redemption & automatic earning, and printable receipts with Code 39 order barcodes
+- Branch Cash Drawer Shifts (`/dashboard/cash-shifts`): open/close shifts, mid-shift `CASH_IN` / `CASH_OUT` / `SAFE_DROP` movements, automated expected-cash & variance reconciliation (cash portion on split tenders), and printable End-of-Day Z-Reports
+- Operating Expenses & Net Profit P&L (`/dashboard/expenses`): track branch/store expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`), surfaced alongside COGS and Gross Profit in Branch Performance
+- Purchasing & Costing: supplier archival, PO cancellation/short-close, partial/full receipts with automatic Weighted Average Cost (WAC) recalculation, one-click low-stock PO generation, and printable Purchase Orders & Stock Transfer packing slips with Code 39 barcodes
+- Analytics, Alerts & Reporting: live Operational Alerts bell (`GET /api/statistics/alerts`), Branch Performance with COGS, Gross Profit, Operating Expenses, and Net Profit (evaluated in each store's IANA `Store.timezone`), plus formula-safe UTF-8 CSV exports across Sales Orders, Products, Customers, Purchases, Expenses, Inventory, Branch Performance, Cash Shifts, and Owner Activity logs
+- Observability & Quality Gates: structured JSON request logging with `X-Request-Id`, enriched `/api/health`, owner API error log lookup (`X-Error-Id`), OpenAPI schema contract check (`npm run openapi:check`), PostgreSQL backup/restore script (`scripts/backup-staging.ps1` with `-Staging`), non-root hardened Dockerfiles with `HEALTHCHECK`, Jest + Node LCOV coverage (`sonar-project.properties`), and `jscpd` duplication gate (`npm run lint:cpd`)
 - The customer directory shows net spend and completed purchase counts after refunds. Each customer has paginated purchase history with items and refunded amounts. Owners and managers can save store-specific segments using minimum completed purchases and net spend. Segment membership updates with sales and refunds.
 - The Sales Orders queue searches by order number or customer name and can filter by branch and status through `GET /api/sales-orders` (`search`, `branchId`, `status`)
 - The queue loads 20 orders per page, and `GET /api/sales-orders/summary` supplies the overall sales cards independently of those filters.
@@ -176,6 +177,8 @@ npm.cmd run db:generate
 npm.cmd run db:migrate
 npm.cmd run db:seed
 npm.cmd run lint:cpd
+npm.cmd run openapi:export
+npm.cmd run openapi:check
 npm.cmd run test:frontend:cov
 npm.cmd --workspace nestbackend run test:cov
 npm.cmd --workspace nestbackend run build
@@ -301,12 +304,14 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/products` (including `barcode` support and `POST /api/products/import` for CSV bulk import with dry-run preview)
 - `/api/promo-codes` (`GET`, `POST`, `POST /api/promo-codes/validate`, `PATCH`, `DELETE`) for store-scoped percentage and fixed coupon rules
 - `/api/cash-shifts` (`GET /api/cash-shifts`, `POST /api/cash-shifts/open`, `POST /api/cash-shifts/:id/movements`, `PATCH /api/cash-shifts/:id/close`, `GET /api/cash-shifts/:id/z-report`) for branch cash drawer shifts, safe drops, and End-of-Day Z-Reports
+- `/api/expenses` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`) for store/branch operating expense tracking
 - `/api/inventory-stock`
 - `/api/inventory-stock/reorder-rules` for reading reorder rules and saving a rule via `PUT` as an Owner or Manager
 - `/api/stock-counts` lists counts and opens a starting snapshot. Use `GET /api/stock-counts/:id` for details and `PATCH /api/stock-counts/:id/submit` for counted quantities. Owners and managers use `PATCH /api/stock-counts/:id/review` with `RECONCILE` or `RECOUNT` and a reason.
 - `/api/stock-movements`
 - `/api/statistics`
-- `/api/statistics/branch-performance` accepts `startDate`, `endDate`, and optional `storeId`.
+- `/api/statistics/alerts` returns live operational alerts (low stock, pending transfers/stock counts, and non-zero cash shift variances).
+- `/api/statistics/branch-performance` accepts `startDate`, `endDate`, and optional `storeId` (returns COGS, Gross Profit, Operating Expenses, and Net Profit in the store's timezone).
 - Owner-only `GET /api/activity` accepts `category` (`SALES`, `REFUNDS`, `TRANSFERS`, `ADJUSTMENTS`, `PURCHASES`, `COUNTS`, `CATALOG`, `ROLES`, or `SHIFTS`), `search`, optional `startDate` and `endDate` (evaluated in the store timezone), `storeId`, `branchId`, and pagination. It returns newest-first `events` and `hasMore`. `GET /api/activity/errors` lets owners look up rotated `api-errors.jsonl` records by `X-Error-Id`.
 - `/api/customers` (including `GET/POST /api/customers/:id/points` for customer loyalty points ledger)
 - `/api/customers/directory` supports `search`, `storeId`, `segmentId`, and pagination. `/api/customers/:id/purchases` lists completed and refunded purchase history.
