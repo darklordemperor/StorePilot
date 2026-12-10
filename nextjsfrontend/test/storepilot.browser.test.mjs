@@ -1156,3 +1156,33 @@ test('cashier uses F2 quick-scan, applies promo code and loyalty points, submits
     assert((await barcode.locator('rect').count()) > 20);
   });
 });
+
+
+test('owner reviews Executive P&L, Operational Alerts bell, Expenses, Gift Cards, Webhooks, and Ctrl+K palette', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard');
+    await page.getByText('Executive P&L & Payment Mix', { exact: true }).waitFor();
+
+    // Operational Alerts bell
+    await page.getByRole('button', { name: 'Operational alerts', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Operational alerts' }).waitFor();
+
+    // Global Command Palette via Ctrl+K -> jump to Expenses
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Quick navigation' });
+    await palette.waitFor();
+    await palette.getByRole('searchbox').fill('expenses');
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/dashboard/expenses');
+    await page.getByRole('heading', { name: 'Expenses', exact: true }).waitFor();
+
+    // Gift Cards page
+    await openDashboardPage(page, '/dashboard/gift-cards');
+    await page.getByRole('heading', { name: 'Gift cards & credit', exact: true }).waitFor();
+
+    // Settings Webhooks panel
+    await openDashboardPage(page, '/dashboard/settings');
+    await page.getByText('Outbound Webhooks (HMAC-SHA256)', { exact: true }).waitFor();
+  });
+});

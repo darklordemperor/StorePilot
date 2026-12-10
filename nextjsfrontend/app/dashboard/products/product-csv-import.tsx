@@ -1,12 +1,13 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import { useState } from "react";
 import { Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
 import type { Branch, ImportProductRowInput, ImportProductsResult } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { clearResourceCache } from "@/lib/use-api-resource";
 
 type ProductCsvImportProps = {
@@ -87,7 +88,24 @@ export function ProductCsvImport({
   }
 
   return (
-    <Section title={t("importCsv")}>
+    <Section
+      title={t("importCsv")}
+      aside={
+        <button
+          type="button"
+          onClick={() =>
+            downloadCsv("storepilot-products-template.csv", [
+              ["sku", "name", "price", "cost", "category", "openingStock"],
+              ["COF-SAMPLE-1", "Sample Cold Brew", 4.5, 1.8, "Beverages", 20],
+              ["BAK-SAMPLE-2", "Sample Butter Croissant", 3.75, 1.4, "Bakery", 15],
+            ])
+          }
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-ui-border bg-surface px-3 text-xs font-semibold text-primary hover:bg-surface-muted"
+        >
+          <Download size={14} aria-hidden="true" /> {t("downloadSampleCsv")}
+        </button>
+      }
+    >
       <div className="space-y-3">
         <p className="text-xs text-foreground-secondary">{t("importCsvDescription")}</p>
         <div className="grid gap-3 md:grid-cols-[1fr_240px]">

@@ -191,6 +191,7 @@ Backup or restore PostgreSQL running in Docker Compose (add `-Staging` for `comp
 .\scripts\backup-staging.ps1 -Action backup
 .\scripts\backup-staging.ps1 -Action backup -Staging
 .\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\storepilot-YYYYMMDD-HHMMSS.sql
+.\scripts\verify-backup-restore.ps1
 ```
 
 Run focused backend tests:
@@ -304,16 +305,20 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/products` (including `barcode` support and `POST /api/products/import` for CSV bulk import with dry-run preview)
 - `/api/promo-codes` (`GET`, `POST`, `POST /api/promo-codes/validate`, `PATCH`, `DELETE`) for store-scoped percentage and fixed coupon rules
 - `/api/cash-shifts` (`GET /api/cash-shifts`, `POST /api/cash-shifts/open`, `POST /api/cash-shifts/:id/movements`, `PATCH /api/cash-shifts/:id/close`, `GET /api/cash-shifts/:id/z-report`) for branch cash drawer shifts, safe drops, and End-of-Day Z-Reports
-- `/api/expenses` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`) for store/branch operating expense tracking
+- `/api/expenses` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`) for store/branch operating expense tracking (with `startDate`/`endDate` store-timezone filtering and `ActivityEvent` audit logging)
+- `/api/gift-cards` (`GET`, `POST`, `POST /redeem`, `POST /:id/adjust`) for store gift cards and refund store-credit ledgers
+- `/api/webhooks` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`, `GET /:id/deliveries`, `POST /deliveries/:deliveryId/retry`) for owner-managed HMAC-SHA256 signed outbound webhooks (auto-dispatched on `SALE_COMPLETED`, `CASH_SHIFT_CLOSED`, `LOW_STOCK`, and `DAILY_DIGEST`)
+- `/api/notifications` (`GET /daily-digest`, `POST /daily-digest/send`) for owner daily P&L and operational alert summaries
 - `/api/inventory-stock`
 - `/api/inventory-stock/reorder-rules` for reading reorder rules and saving a rule via `PUT` as an Owner or Manager
 - `/api/stock-counts` lists counts and opens a starting snapshot. Use `GET /api/stock-counts/:id` for details and `PATCH /api/stock-counts/:id/submit` for counted quantities. Owners and managers use `PATCH /api/stock-counts/:id/review` with `RECONCILE` or `RECOUNT` and a reason.
 - `/api/stock-movements`
 - `/api/statistics`
 - `/api/statistics/alerts` returns live operational alerts (low stock, pending transfers/stock counts, and non-zero cash shift variances).
+- `/api/statistics/executive-summary` returns store Net Sales, COGS, Gross Profit, Operating Expenses, Net Profit, and payment-method mix.
 - `/api/statistics/branch-performance` accepts `startDate`, `endDate`, and optional `storeId` (returns COGS, Gross Profit, Operating Expenses, and Net Profit in the store's timezone).
 - Owner-only `GET /api/activity` accepts `category` (`SALES`, `REFUNDS`, `TRANSFERS`, `ADJUSTMENTS`, `PURCHASES`, `COUNTS`, `CATALOG`, `ROLES`, or `SHIFTS`), `search`, optional `startDate` and `endDate` (evaluated in the store timezone), `storeId`, `branchId`, and pagination. It returns newest-first `events` and `hasMore`. `GET /api/activity/errors` lets owners look up rotated `api-errors.jsonl` records by `X-Error-Id`.
-- `/api/customers` (including `GET/POST /api/customers/:id/points` for customer loyalty points ledger)
+- `/api/customers` (including `GET/POST /api/customers/:id/points` for customer loyalty points ledger and `POST /api/customers/import` for dry-run/commit bulk CSV import)
 - `/api/customers/directory` supports `search`, `storeId`, `segmentId`, and pagination. `/api/customers/:id/purchases` lists completed and refunded purchase history.
 - `/api/customers/segments` lists saved segments. Owners and managers can create segments, replace their rules via `PUT /api/customers/segments/:id`, and delete segments.
 - `/api/sales-orders`

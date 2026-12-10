@@ -14,6 +14,7 @@ describe('CustomersService', () => {
   const tx = {
     customer: {
       create: jest.fn(),
+      createMany: jest.fn(),
       findMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
@@ -207,5 +208,27 @@ describe('CustomersService', () => {
         note: 'Promo bonus',
       },
     });
+  });
+
+  it('imports customers in dry-run and commit modes', async () => {
+    const preview = await service.importCustomers({
+      storeId: 'store-1',
+      dryRun: true,
+      rows: [
+        { name: '   ' },
+        { name: 'Alice Cafe', email: 'alice@example.com' },
+      ],
+    });
+    expect(preview.errorCount).toBe(1);
+    expect(preview.validCount).toBe(1);
+    expect(preview.createdCount).toBe(0);
+
+    prisma.customer.createMany.mockResolvedValueOnce({ count: 1 });
+    const committed = await service.importCustomers({
+      storeId: 'store-1',
+      dryRun: false,
+      rows: [{ name: 'Alice Cafe', email: 'alice@example.com' }],
+    });
+    expect(committed.createdCount).toBe(1);
   });
 });

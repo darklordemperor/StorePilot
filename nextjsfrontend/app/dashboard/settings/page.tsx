@@ -3,6 +3,7 @@
 import { ShieldCheck, UserCog } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { WebhooksSettingsPanel } from "@/components/webhooks-settings-panel";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
@@ -500,6 +501,7 @@ export default function SettingsPage() {
               ])}
             />
           </Section>
+          <WebhooksSettingsPanel />
         </div>
       ) : null}
     </DashboardShell>

@@ -458,6 +458,36 @@ export const api = {
   deleteExpense(accessToken: string, id: string) {
     return request<Expense>(`/expenses/${id}`, { method: "DELETE", accessToken });
   },
+  giftCards(accessToken: string, query?: PaginationQuery) {
+    return request<GiftCard[]>(`/gift-cards${toQueryString(query)}`, { accessToken });
+  },
+  createGiftCard(accessToken: string, input: CreateGiftCardInput) {
+    return request<GiftCard>("/gift-cards", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  redeemGiftCard(accessToken: string, input: { storeId: string; code: string; amount: number; salesOrderId?: string; note?: string }) {
+    return request<GiftCard>("/gift-cards/redeem", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  adjustGiftCard(accessToken: string, id: string, input: { amount: number; note?: string }) {
+    return request<GiftCard>(`/gift-cards/${id}/adjust`, { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  webhooks(accessToken: string, query?: PaginationQuery) {
+    return request<WebhookEndpoint[]>(`/webhooks${toQueryString(query)}`, { accessToken });
+  },
+  createWebhook(accessToken: string, input: { storeId: string; url: string; events: string[]; secret?: string }) {
+    return request<WebhookEndpoint & { secret: string }>("/webhooks", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  updateWebhook(accessToken: string, id: string, input: { url?: string; events?: string[]; isActive?: boolean }) {
+    return request<WebhookEndpoint>(`/webhooks/${id}`, { method: "PATCH", accessToken, body: JSON.stringify(input) });
+  },
+  deleteWebhook(accessToken: string, id: string) {
+    return request<{ id: string }>(`/webhooks/${id}`, { method: "DELETE", accessToken });
+  },
+  webhookDeliveries(accessToken: string, id: string) {
+    return request<WebhookDelivery[]>(`/webhooks/${id}/deliveries`, { accessToken, cacheRead: false });
+  },
+  retryWebhookDelivery(accessToken: string, deliveryId: string) {
+    return request<WebhookDelivery>(`/webhooks/deliveries/${deliveryId}/retry`, { method: "POST", accessToken });
+  },
   openCashShift(accessToken: string, input: { branchId: string; openingFloat: number; note?: string }) {
     return request<CashShift>("/cash-shifts/open", {
       method: "POST",
@@ -735,7 +765,7 @@ export type CustomerSegment = Omit<CustomerSegmentInput, "minimumNetSpend" | "st
   store?: Pick<Store, "name">;
 };
 
-export type PaymentMethod = "CASH" | "CARD" | "QR" | "TRANSFER";
+export type PaymentMethod = "CASH" | "CARD" | "QR" | "TRANSFER" | "GIFT_CARD";
 
 export type SalesOrder = {
   id: string;
@@ -845,7 +875,12 @@ export type CreateProductInput = {
   bundleComponents?: Array<{ componentProductId: string; quantity: number }>;
 };
 
-export type UpdateProductInput = Partial<Pick<CreateProductInput, "name" | "sku" | "barcode" | "price" | "cost">>;
+export type UpdateProductInput = Partial<
+  Pick<
+    CreateProductInput,
+    "name" | "sku" | "barcode" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
+  >
+>;
 
 export type CreateBranchInput = {
   name: string;
@@ -1100,6 +1135,46 @@ export type CreateExpenseInput = {
   amount: number;
   description: string;
   incurredAt?: string;
+};
+
+export type GiftCard = {
+  id: string;
+  storeId: string;
+  code: string;
+  initialBalance: string;
+  balance: string;
+  isActive: boolean;
+  expiresAt?: string | null;
+  customer?: { id: string; name: string } | null;
+  createdAt: string;
+};
+
+export type CreateGiftCardInput = {
+  storeId: string;
+  code: string;
+  initialBalance: number;
+  customerId?: string;
+  expiresAt?: string;
+};
+
+export type WebhookEndpoint = {
+  id: string;
+  storeId: string;
+  url: string;
+  events: string[];
+  isActive: boolean;
+  createdAt: string;
+};
+
+export type WebhookDelivery = {
+  id: string;
+  webhookEndpointId: string;
+  event: string;
+  statusCode: number | null;
+  responseBody: string | null;
+  success: boolean;
+  attempts: number;
+  createdAt: string;
 };
 
 export type BranchPerformanceRow = {

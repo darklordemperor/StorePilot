@@ -1110,6 +1110,227 @@
         ]
       }
     },
+    "/api/webhooks": {
+      "get": {
+        "operationId": "WebhooksController_findAll",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "webhooks"
+        ]
+      },
+      "post": {
+        "operationId": "WebhooksController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/webhooks/{id}": {
+      "patch": {
+        "operationId": "WebhooksController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWebhookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "webhooks"
+        ]
+      },
+      "delete": {
+        "operationId": "WebhooksController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "WebhooksController_deliveries",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/webhooks/deliveries/{deliveryId}/retry": {
+      "post": {
+        "operationId": "WebhooksController_retryDelivery",
+        "parameters": [
+          {
+            "name": "deliveryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
     "/api/expenses": {
       "get": {
         "operationId": "ExpensesController_findAll",
@@ -1477,45 +1698,103 @@
         ]
       }
     },
-    "/api/webhooks": {
+    "/api/notifications/daily-digest": {
       "get": {
-        "operationId": "WebhooksController_findAll",
+        "operationId": "NotificationsController_previewDigest",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/daily-digest/send": {
+      "post": {
+        "operationId": "NotificationsController_sendDigest",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/statistics/alerts": {
+      "get": {
+        "operationId": "StatisticsController_alerts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/statistics/executive-summary": {
+      "get": {
+        "operationId": "StatisticsController_executiveSummary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/statistics/branch-performance": {
+      "get": {
+        "operationId": "StatisticsController_branchPerformance",
         "parameters": [
           {
-            "name": "limit",
-            "required": false,
+            "name": "startDate",
+            "required": true,
             "in": "query",
+            "description": "First day in the store timezone (default Asia/Bangkok), inclusive.",
             "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 50,
-              "type": "number"
+              "format": "date",
+              "type": "string"
             }
           },
           {
-            "name": "offset",
-            "required": false,
+            "name": "endDate",
+            "required": true,
             "in": "query",
+            "description": "Last day in the store timezone (default Asia/Bangkok), inclusive.",
             "schema": {
-              "minimum": 0,
-              "default": 0,
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
+              "format": "date",
               "type": "string"
             }
           },
@@ -1524,15 +1803,61 @@
             "required": false,
             "in": "query",
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
-          },
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
           {
-            "name": "branchId",
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/statistics": {
+      "get": {
+        "operationId": "StatisticsController_findAll",
+        "parameters": [
+          {
+            "name": "period",
             "required": false,
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "week",
+                "month",
+                "year"
+              ]
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 12,
+              "type": "number"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 2000,
+              "maximum": 2100,
+              "type": "number"
             }
           }
         ],
@@ -1547,154 +1872,7 @@
           }
         ],
         "tags": [
-          "webhooks"
-        ]
-      },
-      "post": {
-        "operationId": "WebhooksController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateWebhookDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "webhooks"
-        ]
-      }
-    },
-    "/api/webhooks/{id}": {
-      "patch": {
-        "operationId": "WebhooksController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateWebhookDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "webhooks"
-        ]
-      },
-      "delete": {
-        "operationId": "WebhooksController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "webhooks"
-        ]
-      }
-    },
-    "/api/webhooks/{id}/deliveries": {
-      "get": {
-        "operationId": "WebhooksController_deliveries",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "webhooks"
-        ]
-      }
-    },
-    "/api/webhooks/deliveries/{deliveryId}/retry": {
-      "post": {
-        "operationId": "WebhooksController_retryDelivery",
-        "parameters": [
-          {
-            "name": "deliveryId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "webhooks"
+          "statistics"
         ]
       }
     },
@@ -3547,146 +3725,6 @@
         ]
       }
     },
-    "/api/statistics/alerts": {
-      "get": {
-        "operationId": "StatisticsController_alerts",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "statistics"
-        ]
-      }
-    },
-    "/api/statistics/executive-summary": {
-      "get": {
-        "operationId": "StatisticsController_executiveSummary",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "statistics"
-        ]
-      }
-    },
-    "/api/statistics/branch-performance": {
-      "get": {
-        "operationId": "StatisticsController_branchPerformance",
-        "parameters": [
-          {
-            "name": "startDate",
-            "required": true,
-            "in": "query",
-            "description": "First day in the store timezone (default Asia/Bangkok), inclusive.",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": true,
-            "in": "query",
-            "description": "Last day in the store timezone (default Asia/Bangkok), inclusive.",
-            "schema": {
-              "format": "date",
-              "type": "string"
-            }
-          },
-          {
-            "name": "storeId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "statistics"
-        ]
-      }
-    },
-    "/api/statistics": {
-      "get": {
-        "operationId": "StatisticsController_findAll",
-        "parameters": [
-          {
-            "name": "period",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "week",
-                "month",
-                "year"
-              ]
-            }
-          },
-          {
-            "name": "month",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 12,
-              "type": "number"
-            }
-          },
-          {
-            "name": "year",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 2000,
-              "maximum": 2100,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "statistics"
-        ]
-      }
-    },
     "/api/customers": {
       "post": {
         "operationId": "CustomersController_create",
@@ -3775,6 +3813,35 @@
         ],
         "responses": {
           "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "customers"
+        ]
+      }
+    },
+    "/api/customers/import": {
+      "post": {
+        "operationId": "CustomersController_importCustomers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportCustomersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": ""
           }
         },
@@ -5121,6 +5188,55 @@
           "amount"
         ]
       },
+      "CreateWebhookDto": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://example.com/webhooks/storepilot"
+          },
+          "events": {
+            "example": [
+              "SALE_COMPLETED",
+              "LOW_STOCK",
+              "CASH_SHIFT_CLOSED"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "secret": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "storeId",
+          "url",
+          "events"
+        ]
+      },
+      "UpdateWebhookDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
       "CreateExpenseDto": {
         "type": "object",
         "properties": {
@@ -5265,55 +5381,6 @@
         "required": [
           "amount"
         ]
-      },
-      "CreateWebhookDto": {
-        "type": "object",
-        "properties": {
-          "storeId": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string",
-            "example": "https://example.com/webhooks/storepilot"
-          },
-          "events": {
-            "example": [
-              "SALE_COMPLETED",
-              "LOW_STOCK",
-              "CASH_SHIFT_CLOSED"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "secret": {
-            "type": "string",
-            "maxLength": 128
-          }
-        },
-        "required": [
-          "storeId",
-          "url",
-          "events"
-        ]
-      },
-      "UpdateWebhookDto": {
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          },
-          "events": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "isActive": {
-            "type": "boolean"
-          }
-        }
       },
       "CreateCategoryDto": {
         "type": "object",
@@ -6062,6 +6129,52 @@
         "required": [
           "name",
           "storeId"
+        ]
+      },
+      "ImportCustomerRowDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Lina Wholesale"
+          },
+          "email": {
+            "type": "string",
+            "example": "orders@lina.example"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+66 80 222 1400"
+          },
+          "address": {
+            "type": "string",
+            "example": "18 Supply Lane, Bangkok"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ImportCustomersDto": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportCustomerRowDto"
+            }
+          }
+        },
+        "required": [
+          "storeId",
+          "rows"
         ]
       },
       "CreateCustomerSegmentDto": {

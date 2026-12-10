@@ -15,6 +15,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { GiftCardsModule } from './gift-cards/gift-cards.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProductsModule } from './products/products.module';
 import { PromoCodesModule } from './promo-codes/promo-codes.module';
@@ -50,6 +51,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     ExpensesModule,
     GiftCardsModule,
     WebhooksModule,
+    NotificationsModule,
     CategoriesModule,
     ProductsModule,
     PromoCodesModule,

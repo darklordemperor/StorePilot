@@ -239,6 +239,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
                 <option value="CARD">{t("paymentCard")}</option>
                 <option value="QR">{t("paymentQr")}</option>
                 <option value="TRANSFER">{t("paymentTransfer")}</option>
+                <option value="GIFT_CARD">{t("paymentGiftCard")}</option>
               </select>
             </label>
           </div>

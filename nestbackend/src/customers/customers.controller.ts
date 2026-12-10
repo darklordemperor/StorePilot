@@ -26,6 +26,7 @@ import {
 } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateCustomerDto } from './dto/create-customer.dto';
+import { ImportCustomersDto } from './dto/import-customers.dto';
 import {
   CreateCustomerSegmentDto,
   CustomerDirectoryQueryDto,
@@ -48,6 +49,17 @@ export class CustomersController {
   create(@Body() dto: CreateCustomerDto, @CurrentUser() user: CurrentUserType) {
     assertStoreAccess(user, dto.storeId);
     return this.customersService.create(dto);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Post('import')
+  importCustomers(
+    @Body() dto: ImportCustomersDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    assertStoreAccess(user, dto.storeId);
+    return this.customersService.importCustomers(dto);
   }
 
   @Get()

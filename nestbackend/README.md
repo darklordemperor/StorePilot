@@ -15,7 +15,10 @@ NestJS 11 + Prisma `7.7.0` + PostgreSQL 16 REST API for StorePilot. All routes a
 - `promo-codes/` — Store-scoped percentage and fixed coupon rules (`GET/POST/PATCH/DELETE /api/promo-codes`, `POST /api/promo-codes/validate`)
 - `sales-orders/`, `sales-order-items/` — Order lifecycle (`DRAFT` / `COMPLETED` / `CANCELLED` / `REFUNDED`), partial/full refunds, payment methods, discounts, VAT, promo codes, and loyalty point redemption
 - `cash-shifts/` — Branch cash drawer shifts, `CASH_IN`/`CASH_OUT`/`SAFE_DROP` movements, split-payment cash reconciliation, variance, and End-of-Day Z-Reports
-- `expenses/` — Store and branch operating expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`) feeding Net Profit P&L
+- `expenses/` — Store and branch operating expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`) with audit logging, feeding Net Profit P&L
+- `gift-cards/` — Store gift cards & refund store-credit ledger (`GET/POST /api/gift-cards`, `/redeem`, `/:id/adjust`)
+- `webhooks/` — Owner-managed HMAC-SHA256 signed outbound webhooks with delivery logs, manual retry, and live domain event dispatching
+- `notifications/` — Daily P&L and operational alert digest preview & dispatch (`GET /api/notifications/daily-digest`, `POST /api/notifications/daily-digest/send`)
 - `statistics/`, `activity/`, `health/` — Dashboard metrics, operational alerts (`GET /api/statistics/alerts`), branch performance (COGS, Gross Profit, Operating Expenses, Net Profit in store timezone), owner activity timeline, `X-Error-Id` log lookup, structured JSON request logging (`X-Request-Id`), and enriched `/api/health`
 
 ## Commands (Run from Repo Root on Windows)

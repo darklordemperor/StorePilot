@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { findCustomerDirectory } from './customer-directory';
 import { AdjustCustomerPointsDto } from './dto/adjust-customer-points.dto';
 import { CreateCustomerDto } from './dto/create-customer.dto';
+import { ImportCustomersDto } from './dto/import-customers.dto';
 import {
   CreateCustomerSegmentDto,
   CustomerDirectoryQueryDto,
@@ -253,5 +254,54 @@ export class CustomersService {
       });
       return entry;
     });
+  }
+
+  async importCustomers(dto: ImportCustomersDto) {
+    const errors: Array<{ row: number; name: string; message: string }> = [];
+    const validRows: Array<{
+      storeId: string;
+      name: string;
+      email: string | null;
+      phone: string | null;
+      address: string | null;
+    }> = [];
+
+    dto.rows.forEach((row, index) => {
+      const name = row.name.trim();
+      if (!name) {
+        errors.push({
+          row: index + 1,
+          name: row.name,
+          message: 'Customer name is required',
+        });
+        return;
+      }
+      validRows.push({
+        storeId: dto.storeId,
+        name,
+        email: row.email?.trim() || null,
+        phone: row.phone?.trim() || null,
+        address: row.address?.trim() || null,
+      });
+    });
+
+    if (dto.dryRun || !validRows.length) {
+      return {
+        dryRun: Boolean(dto.dryRun),
+        validCount: validRows.length,
+        errorCount: errors.length,
+        createdCount: 0,
+        errors,
+      };
+    }
+
+    const result = await this.prisma.customer.createMany({ data: validRows });
+    return {
+      dryRun: false,
+      validCount: validRows.length,
+      errorCount: errors.length,
+      createdCount: result.count,
+      errors,
+    };
   }
 }

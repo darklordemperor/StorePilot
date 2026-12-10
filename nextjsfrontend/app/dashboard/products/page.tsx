@@ -35,8 +35,7 @@ const emptyForm = {
   variantSize: "",
   variantColor: "",
   isBundle: false,
-  bundleComponentId: "",
-  bundleComponentQty: "1",
+  bundleComponents: [{ componentProductId: "", quantity: "1" }],
 };
 type ProductForm = typeof emptyForm;
 
@@ -87,6 +86,13 @@ export default function ProductsPage() {
     barcode: form.barcode === editing.original.barcode ? undefined : form.barcode || undefined,
     price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
     cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
+    variantAttributes:
+      form.variantSize === editing.original.variantSize && form.variantColor === editing.original.variantColor
+        ? undefined
+        : {
+            ...(form.variantSize.trim() ? { size: form.variantSize.trim() } : {}),
+            ...(form.variantColor.trim() ? { color: form.variantColor.trim() } : {}),
+          },
   } : null;
   const hasChanges = changes !== null && Object.values(changes).some((value) => value !== undefined);
 
@@ -112,8 +118,7 @@ export default function ProductsPage() {
         variantSize: attrs.size ?? "",
         variantColor: attrs.color ?? "",
         isBundle: Boolean(product.isBundle),
-        bundleComponentId: "",
-        bundleComponentQty: "1",
+        bundleComponents: [{ componentProductId: "", quantity: "1" }],
       };
       setSuccess(null);
       setActionError("");
@@ -160,10 +165,14 @@ export default function ProductsPage() {
           parentProductId: form.parentProductId || undefined,
           variantAttributes: Object.keys(variantAttributes).length ? variantAttributes : undefined,
           isBundle: form.isBundle || undefined,
-          bundleComponents:
-            form.isBundle && form.bundleComponentId
-              ? [{ componentProductId: form.bundleComponentId, quantity: Math.max(1, Number(form.bundleComponentQty) || 1) }]
-              : undefined,
+          bundleComponents: form.isBundle
+            ? form.bundleComponents
+                .filter((c) => c.componentProductId)
+                .map((c) => ({
+                  componentProductId: c.componentProductId,
+                  quantity: Math.max(1, Number(c.quantity) || 1),
+                }))
+            : undefined,
         });
         setCreateForm(emptyForm);
         setSuccess("productAdded");
@@ -309,6 +318,16 @@ export default function ProductsPage() {
                   {t("cost")}
                   <input required={editing !== null} type="number" step="0.01" min="0" value={form.cost} onChange={(event) => changeField("cost", event.target.value)} placeholder="8.00" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
                 </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-sm font-semibold text-foreground-secondary">
+                    {t("variantSize")}
+                    <input value={form.variantSize} onChange={(event) => changeField("variantSize", event.target.value)} placeholder="M / L" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                  </label>
+                  <label className="block text-sm font-semibold text-foreground-secondary">
+                    {t("variantColor")}
+                    <input value={form.variantColor} onChange={(event) => changeField("variantColor", event.target.value)} placeholder="Black" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                  </label>
+                </div>
                 {!editing ? (
                   <>
                     <label className="block text-sm font-semibold text-foreground-secondary">
@@ -320,35 +339,80 @@ export default function ProductsPage() {
                         ))}
                       </select>
                     </label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="block text-sm font-semibold text-foreground-secondary">
-                        {t("variantSize")}
-                        <input value={form.variantSize} onChange={(event) => changeField("variantSize", event.target.value)} placeholder="M / L" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
-                      </label>
-                      <label className="block text-sm font-semibold text-foreground-secondary">
-                        {t("variantColor")}
-                        <input value={form.variantColor} onChange={(event) => changeField("variantColor", event.target.value)} placeholder="Black" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
-                      </label>
-                    </div>
                     <label className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
                       <input type="checkbox" checked={form.isBundle} onChange={(event) => changeField("isBundle", event.target.checked)} className="h-4 w-4 rounded border-control-border" />
                       {t("bundleKitToggle")}
                     </label>
                     {form.isBundle ? (
-                      <div className="grid grid-cols-[1fr_80px] gap-2">
-                        <label className="block text-xs font-semibold text-foreground-secondary">
-                          {t("bundleComponent")}
-                          <select value={form.bundleComponentId} onChange={(event) => changeField("bundleComponentId", event.target.value)} className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground">
-                            <option value="">{t("selectProduct")}</option>
-                            {products.filter((p) => !p.isBundle).map((p) => (
-                              <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="block text-xs font-semibold text-foreground-secondary">
-                          {t("quantity")}
-                          <input type="number" min="1" step="1" value={form.bundleComponentQty} onChange={(event) => changeField("bundleComponentQty", event.target.value)} className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground" />
-                        </label>
+                      <div className="space-y-2">
+                        {form.bundleComponents.map((row, idx) => (
+                          <div key={idx} className="grid grid-cols-[1fr_72px_auto] items-end gap-2">
+                            <label className="block text-xs font-semibold text-foreground-secondary">
+                              {t("bundleComponent")} #{idx + 1}
+                              <select
+                                value={row.componentProductId}
+                                onChange={(event) =>
+                                  changeField(
+                                    "bundleComponents",
+                                    form.bundleComponents.map((item, i) =>
+                                      i === idx ? { ...item, componentProductId: event.target.value } : item,
+                                    ),
+                                  )
+                                }
+                                className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
+                              >
+                                <option value="">{t("selectProduct")}</option>
+                                {products.filter((p) => !p.isBundle).map((p) => (
+                                  <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block text-xs font-semibold text-foreground-secondary">
+                              {t("quantity")}
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={row.quantity}
+                                onChange={(event) =>
+                                  changeField(
+                                    "bundleComponents",
+                                    form.bundleComponents.map((item, i) =>
+                                      i === idx ? { ...item, quantity: event.target.value } : item,
+                                    ),
+                                  )
+                                }
+                                className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
+                              />
+                            </label>
+                            {form.bundleComponents.length > 1 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  changeField(
+                                    "bundleComponents",
+                                    form.bundleComponents.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                className="h-10 px-2 text-xs font-semibold text-danger"
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            changeField("bundleComponents", [
+                              ...form.bundleComponents,
+                              { componentProductId: "", quantity: "1" },
+                            ])
+                          }
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          + {t("addOrderItem")}
+                        </button>
                       </div>
                     ) : null}
                   </>

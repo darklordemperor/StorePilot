@@ -1,0 +1,145 @@
+"use client";
+
+import { Gift, Plus } from "lucide-react";
+import { type FormEvent, useCallback, useState } from "react";
+import { usePreferences } from "@/components/app-preferences-provider";
+import { useAuth } from "@/components/auth-provider";
+import { DashboardShell } from "@/components/dashboard-shell";
+import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { RequestErrorNotice } from "@/components/request-error-notice";
+import { ResourceState } from "@/components/resource-state";
+import { useStoreContext } from "@/components/store-context-provider";
+import { api, ApiError } from "@/lib/api";
+import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
+import { canManage } from "@/lib/roles";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+
+export default function GiftCardsPage() {
+  const { auth } = useAuth();
+  const { t } = usePreferences();
+  const { activeStoreId } = useStoreContext();
+  const canEdit = canManage(auth?.user.role);
+
+  const loadCards = useCallback(
+    (token: string) => api.giftCards(token, { storeId: activeStoreId || undefined, limit: 100 }),
+    [activeStoreId],
+  );
+  const cards = useApiResource(loadCards);
+  const rows = cards.data ?? [];
+
+  const [code, setCode] = useState("");
+  const [initialBalance, setInitialBalance] = useState("50");
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<ApiError | string>("");
+
+  async function handleIssue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth?.accessToken || !activeStoreId || saving) return;
+    setSaving(true);
+    setActionError("");
+    try {
+      await api.createGiftCard(auth.accessToken, {
+        storeId: activeStoreId,
+        code: code.trim().toUpperCase(),
+        initialBalance: Number(initialBalance),
+      });
+      setCode("");
+      setInitialBalance("50");
+      clearResourceCache("/gift-cards");
+      cards.reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTopUp(id: string) {
+    if (!auth?.accessToken || saving) return;
+    setSaving(true);
+    setActionError("");
+    try {
+      await api.adjustGiftCard(auth.accessToken, id, { amount: 10, note: "Store credit top-up" });
+      clearResourceCache("/gift-cards");
+      cards.reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <DashboardShell title={t("giftCards")} description={t("giftCardsDescription")}>
+      <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+        <Section title={t("giftCards")}>
+          <RequestErrorNotice error={actionError} />
+          <ResourceState
+            isLoading={cards.isLoading}
+            error={cards.error}
+            isEmpty={!rows.length}
+            emptyTitle={t("empty")}
+            emptyDescription={t("emptyDescription")}
+            forbiddenTitle={t("forbidden")}
+            forbiddenDescription={t("forbiddenDescription")}
+            errorTitle={t("requestFailed")}
+            retryLabel={t("retry")}
+            onRetry={cards.reload}
+          >
+            <DataTable
+              stackOnMobile
+              columns={[t("code"), t("giftCardBalance"), t("status"), t("time"), ...(canEdit ? [t("actions")] : [])]}
+              rows={rows.map((card) => [
+                <span key="code" className="font-mono font-bold">{card.code}</span>,
+                <span key="bal" className="font-semibold tabular-nums">
+                  {formatCurrency(card.balance)} / {formatCurrency(card.initialBalance)}
+                </span>,
+                <Badge key="st" tone={card.isActive ? "emerald" : "slate"}>{card.isActive ? t("active") : t("inactive")}</Badge>,
+                formatDateTime(card.createdAt),
+                ...(canEdit
+                  ? [
+                      <button
+                        key="topup"
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleTopUp(card.id)}
+                        className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-primary hover:bg-selected/40 disabled:opacity-50"
+                      >
+                        <Gift size={14} aria-hidden="true" /> +10
+                      </button>,
+                    ]
+                  : []),
+              ])}
+            />
+          </ResourceState>
+        </Section>
+
+        {canEdit ? (
+          <Section title={t("issueGiftCard")}>
+            <form onSubmit={handleIssue} className="space-y-4">
+              <Field
+                label={t("code")}
+                required
+                placeholder="GC-2026-001"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+              />
+              <Field
+                label={t("giftCardBalance")}
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                value={initialBalance}
+                onChange={(e) => setInitialBalance(e.target.value)}
+              />
+              <PageAction type="submit" disabled={saving || !activeStoreId}>
+                <Plus size={16} aria-hidden="true" /> {t("issueGiftCard")}
+              </PageAction>
+            </form>
+          </Section>
+        ) : null}
+      </div>
+    </DashboardShell>
+  );
+}

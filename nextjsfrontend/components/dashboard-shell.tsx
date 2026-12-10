@@ -4,6 +4,7 @@ import {
   BarChart3,
   Boxes,
   Building2,
+  Gift,
   History,
   LayoutDashboard,
   LogOut,
@@ -20,6 +21,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AlertsBell } from "@/components/alerts-bell";
 import { AppChromeControls } from "@/components/app-chrome-controls";
+import { CommandPalette } from "@/components/command-palette";
 import { ProtectedRoute } from "@/components/protected-route";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -47,6 +49,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard/sales-orders", labelKey: "salesOrders", icon: ReceiptText },
   { href: "/dashboard/cash-shifts", labelKey: "cashShifts", icon: Wallet },
   { href: "/dashboard/expenses", labelKey: "expenses", icon: Receipt },
+  { href: "/dashboard/gift-cards", labelKey: "giftCards", icon: Gift },
   { href: "/dashboard/activity", labelKey: "activityHistory", icon: History, roles: ["OWNER"] },
   { href: "/dashboard/settings", labelKey: "settings", icon: Settings, roles: ["OWNER"] },
 ];
@@ -176,6 +179,7 @@ export function DashboardShell({
                 <p className="mt-1 max-w-3xl text-sm leading-6 text-foreground-secondary">{description}</p>
               </div>
               <div className="flex items-center gap-2">
+                <CommandPalette />
                 <AlertsBell />
                 <AppChromeControls />
               </div>

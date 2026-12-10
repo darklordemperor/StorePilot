@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import {
   PaginationQueryDto,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
@@ -15,6 +16,7 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryDomainService: InventoryDomainService,
+    @Optional() private readonly webhooksService?: WebhooksService,
   ) {}
 
   create(dto: CreateInventoryStockDto, userId: string) {
@@ -111,14 +113,30 @@ export class InventoryService {
     });
   }
 
-  update(id: string, dto: UpdateInventoryStockDto, userId: string) {
+  async update(id: string, dto: UpdateInventoryStockDto, userId: string) {
     const { quantity } = dto;
     if (quantity == null) {
       return this.prisma.inventoryStock.findUniqueOrThrow({ where: { id } });
     }
-    return this.prisma.$transaction((tx) =>
+    const updated = await this.prisma.$transaction((tx) =>
       this.inventoryDomainService.updateBalance(tx, id, quantity, userId),
     );
+    if (updated.quantity <= 10 && this.webhooksService) {
+      const branch = await this.prisma.branch.findUnique({
+        where: { id: updated.branchId },
+        select: { storeId: true },
+      });
+      if (branch) {
+        void this.webhooksService
+          .dispatch(branch.storeId, 'LOW_STOCK', {
+            productId: updated.productId,
+            branchId: updated.branchId,
+            quantity: updated.quantity,
+          })
+          .catch(() => undefined);
+      }
+    }
+    return updated;
   }
 
   remove(id: string, userId: string) {

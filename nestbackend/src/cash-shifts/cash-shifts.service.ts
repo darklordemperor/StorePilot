@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { recordCashShiftActivity } from '../activity/record-activity';
@@ -20,6 +21,7 @@ import {
   SalesOrderStatus,
 } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   AddCashShiftMovementDto,
   CashShiftQueryDto,
@@ -39,7 +41,10 @@ const shiftInclude = {
 
 @Injectable()
 export class CashShiftsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly webhooksService?: WebhooksService,
+  ) {}
 
   async findAll(query: CashShiftQueryDto, user?: CurrentUser) {
     const storeId = resolveTenantStoreId(user, query.storeId);
@@ -104,100 +109,113 @@ export class CashShiftsService {
   }
 
   async close(id: string, dto: CloseCashShiftDto, user: CurrentUser) {
-    return this.prisma.$transaction(async (tx) => {
-      const shift = await tx.cashShift.findUnique({
-        where: { id },
-        include: {
-          branch: { select: { id: true, name: true, storeId: true } },
-          movements: true,
-        },
-      });
-      if (!shift) {
-        throw new NotFoundException(`Cash shift ${id} not found`);
-      }
-      assertStoreAccess(user, shift.branch.storeId);
-
-      if (shift.status !== CashShiftStatus.OPEN) {
-        throw new BadRequestException('Cash shift is already closed');
-      }
-
-      const closedAt = new Date();
-      const cashOrders = await tx.salesOrder.findMany({
-        where: {
-          branchId: shift.branchId,
-          OR: [
-            { paymentMethod: PaymentMethod.CASH },
-            { payments: { some: { method: PaymentMethod.CASH } } },
-          ],
-          status: {
-            in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.REFUNDED],
+    return this.prisma
+      .$transaction(async (tx) => {
+        const shift = await tx.cashShift.findUnique({
+          where: { id },
+          include: {
+            branch: { select: { id: true, name: true, storeId: true } },
+            movements: true,
           },
-          createdAt: { gte: shift.openedAt, lte: closedAt },
-        },
-        select: {
-          totalAmount: true,
-          refundedAmount: true,
-          payments: { select: { method: true, amount: true } },
-        },
+        });
+        if (!shift) {
+          throw new NotFoundException(`Cash shift ${id} not found`);
+        }
+        assertStoreAccess(user, shift.branch.storeId);
+
+        if (shift.status !== CashShiftStatus.OPEN) {
+          throw new BadRequestException('Cash shift is already closed');
+        }
+
+        const closedAt = new Date();
+        const cashOrders = await tx.salesOrder.findMany({
+          where: {
+            branchId: shift.branchId,
+            OR: [
+              { paymentMethod: PaymentMethod.CASH },
+              { payments: { some: { method: PaymentMethod.CASH } } },
+            ],
+            status: {
+              in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.REFUNDED],
+            },
+            createdAt: { gte: shift.openedAt, lte: closedAt },
+          },
+          select: {
+            totalAmount: true,
+            refundedAmount: true,
+            payments: { select: { method: true, amount: true } },
+          },
+        });
+
+        let netCashSales = new Decimal(0);
+        for (const order of cashOrders) {
+          const cashPortion = order.payments?.length
+            ? order.payments
+                .filter((p) => p.method === PaymentMethod.CASH)
+                .reduce(
+                  (sum, p) => sum.add(new Decimal(p.amount)),
+                  new Decimal(0),
+                )
+            : new Decimal(order.totalAmount);
+          const refund = new Decimal(order.refundedAmount);
+          const cashRefund = refund.greaterThan(cashPortion)
+            ? cashPortion
+            : refund;
+          netCashSales = netCashSales.add(cashPortion).sub(cashRefund);
+        }
+
+        let netDrawerMovements = new Decimal(0);
+        for (const mv of shift.movements ?? []) {
+          const amt = new Decimal(mv.amount);
+          netDrawerMovements =
+            mv.type === CashShiftMovementType.CASH_IN
+              ? netDrawerMovements.add(amt)
+              : netDrawerMovements.sub(amt);
+        }
+
+        const expectedCash = new Decimal(shift.openingFloat)
+          .add(netCashSales)
+          .add(netDrawerMovements)
+          .toDecimalPlaces(2);
+        const countedCash = new Decimal(dto.countedCash).toDecimalPlaces(2);
+        const variance = countedCash.sub(expectedCash).toDecimalPlaces(2);
+
+        const updated = await tx.cashShift.update({
+          where: { id: shift.id },
+          data: {
+            status: CashShiftStatus.CLOSED,
+            closedById: user.userId,
+            closedAt,
+            expectedCash,
+            countedCash,
+            variance,
+            note: dto.note?.trim() || shift.note,
+          },
+          include: shiftInclude,
+        });
+
+        await recordCashShiftActivity(tx, 'CASH_SHIFT_CLOSED', user.userId, {
+          id: shift.id,
+          branchId: shift.branchId,
+          branchName: shift.branch.name,
+          amount: variance,
+          note: `Expected ${expectedCash.toFixed(2)}, Counted ${countedCash.toFixed(2)}, Variance ${variance.toFixed(2)}`,
+        });
+
+        return updated;
+      })
+      .then((updated) => {
+        void this.webhooksService
+          ?.dispatch(updated.branch.storeId, 'CASH_SHIFT_CLOSED', {
+            shiftId: updated.id,
+            branchId: updated.branchId,
+            expectedCash: updated.expectedCash,
+            countedCash: updated.countedCash,
+            variance: updated.variance,
+          })
+          .catch(() => undefined);
+        return updated;
       });
-
-      let netCashSales = new Decimal(0);
-      for (const order of cashOrders) {
-        const cashPortion = order.payments?.length
-          ? order.payments
-              .filter((p) => p.method === PaymentMethod.CASH)
-              .reduce(
-                (sum, p) => sum.add(new Decimal(p.amount)),
-                new Decimal(0),
-              )
-          : new Decimal(order.totalAmount);
-        const refund = new Decimal(order.refundedAmount);
-        const cashRefund = refund.greaterThan(cashPortion)
-          ? cashPortion
-          : refund;
-        netCashSales = netCashSales.add(cashPortion).sub(cashRefund);
-      }
-
-      let netDrawerMovements = new Decimal(0);
-      for (const mv of shift.movements ?? []) {
-        const amt = new Decimal(mv.amount);
-        netDrawerMovements =
-          mv.type === CashShiftMovementType.CASH_IN
-            ? netDrawerMovements.add(amt)
-            : netDrawerMovements.sub(amt);
-      }
-
-      const expectedCash = new Decimal(shift.openingFloat)
-        .add(netCashSales)
-        .add(netDrawerMovements)
-        .toDecimalPlaces(2);
-      const countedCash = new Decimal(dto.countedCash).toDecimalPlaces(2);
-      const variance = countedCash.sub(expectedCash).toDecimalPlaces(2);
-
-      const updated = await tx.cashShift.update({
-        where: { id: shift.id },
-        data: {
-          status: CashShiftStatus.CLOSED,
-          closedById: user.userId,
-          closedAt,
-          expectedCash,
-          countedCash,
-          variance,
-          note: dto.note?.trim() || shift.note,
-        },
-        include: shiftInclude,
-      });
-
-      await recordCashShiftActivity(tx, 'CASH_SHIFT_CLOSED', user.userId, {
-        id: shift.id,
-        branchId: shift.branchId,
-        branchName: shift.branch.name,
-        amount: variance,
-        note: `Expected ${expectedCash.toFixed(2)}, Counted ${countedCash.toFixed(2)}, Variance ${variance.toFixed(2)}`,
-      });
-
-      return updated;
-    });
   }
 
   async addMovement(
