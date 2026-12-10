@@ -2,7 +2,21 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { clearResourceCache, readResource } from "../lib/resource-cache.ts";
 import { maxOrderQuantity, priceOrderLines } from "../app/dashboard/sales-orders/order-line-data.ts";
-import { encodeCsv } from "../lib/csv.ts";
+import { downloadCsv, encodeCsv } from "../lib/csv.ts";
+import {
+  activeBranchCount,
+  formatCurrency,
+  formatDateTime,
+  inventoryValue,
+  lowStockCount,
+  movementQuantity,
+  productStock,
+  setActiveStoreFormatting,
+  totalInventoryValue,
+  totalSales,
+} from "../lib/dashboard-data.ts";
+import { salesOrderStatusLabels, translations } from "../lib/i18n.ts";
+import { canAdminUsers, canCreateSales, canDeleteOwnerOnly, canManage } from "../lib/roles.ts";
 import { inventoryReorderRows } from "../app/dashboard/inventory/inventory-reorder-data.ts";
 
 test("reorder suggestions respect branch targets, zero balances and archived records", () => {
@@ -70,4 +84,98 @@ test("prices current and saved items and checks quantities and stock correctly",
     assert.equal(invalid.valid, false);
     assert.equal(invalid.cents, 0);
   }
+});
+
+test("downloadCsv triggers an anchor download and revokes the object URL", () => {
+  let clicked = false;
+  let removed = false;
+  let revoked = "";
+  const link = { href: "", download: "", click: () => { clicked = true; }, remove: () => { removed = true; } };
+  const origDocument = globalThis.document;
+  const origWindow = globalThis.window;
+  const origCreate = URL.createObjectURL;
+  const origRevoke = URL.revokeObjectURL;
+
+  try {
+    URL.createObjectURL = () => "blob:test-csv";
+    URL.revokeObjectURL = (url) => { revoked = url; };
+    globalThis.document = { createElement: () => link, body: { append: () => {} } };
+    globalThis.window = { setTimeout: (fn) => { fn(); return 0; } };
+
+    downloadCsv("export.csv", [["A", 1]]);
+    assert.equal(link.href, "blob:test-csv");
+    assert.equal(link.download, "export.csv");
+    assert.equal(clicked, true);
+    assert.equal(removed, true);
+    assert.equal(revoked, "blob:test-csv");
+  } finally {
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+    globalThis.document = origDocument;
+    globalThis.window = origWindow;
+  }
+});
+
+test("dashboard-data formats active store currency/timezone and aggregates metrics safely", () => {
+  setActiveStoreFormatting({ currency: " thb ", timezone: "Asia/Bangkok" });
+  assert(formatCurrency(125.5).includes("125.50"));
+  assert(formatCurrency("not-a-number").includes("0.00"));
+  assert(formatCurrency(10, "INVALID_CODE").includes("$10.00"));
+  assert(formatDateTime("2026-12-07T01:00:00Z").length > 0);
+  assert(formatDateTime("2026-12-07T01:00:00Z", "Invalid/Zone").length > 0);
+  setActiveStoreFormatting({});
+
+  const prod = { id: "p1", price: "25.00" };
+  const inv = [
+    { productId: "p1", quantity: 4, product: prod },
+    { productId: "p1", quantity: 12, product: prod },
+    { productId: "p2", quantity: 2 },
+  ];
+  assert.equal(productStock(prod, inv), 16);
+  assert.equal(inventoryValue(inv[0]), 100);
+  assert.equal(totalInventoryValue(inv), 400);
+  assert.equal(lowStockCount(inv), 2);
+
+  assert.equal(
+    activeBranchCount([], [{ id: "b1", archivedAt: null }, { id: "b2", archivedAt: "2026-01-01" }]),
+    1,
+  );
+  assert.equal(
+    activeBranchCount([{ id: "s1", branches: [{ id: "b1", archivedAt: null }] }], []),
+    1,
+  );
+  assert.equal(totalSales([{ totalAmount: "100.50" }, { totalAmount: 49.5 }]), 150);
+
+  assert.equal(movementQuantity({ type: "ADJUSTMENT", quantity: 7 }), "=7");
+  assert.equal(movementQuantity({ type: "IN", quantity: 5 }), "+5");
+  assert.equal(movementQuantity({ type: "RETURN", quantity: 2 }), "+2");
+  assert.equal(movementQuantity({ type: "SALE", quantity: 3 }), "-3");
+});
+
+test("RBAC role helpers enforce OWNER, MANAGER, and STAFF permissions", () => {
+  assert.equal(canManage("OWNER"), true);
+  assert.equal(canManage("MANAGER"), true);
+  assert.equal(canManage("STAFF"), false);
+  assert.equal(canManage(undefined), false);
+
+  assert.equal(canDeleteOwnerOnly("OWNER"), true);
+  assert.equal(canDeleteOwnerOnly("MANAGER"), false);
+  assert.equal(canAdminUsers("OWNER"), true);
+  assert.equal(canAdminUsers("STAFF"), false);
+
+  assert.equal(canCreateSales("OWNER"), true);
+  assert.equal(canCreateSales("MANAGER"), true);
+  assert.equal(canCreateSales("STAFF"), true);
+  assert.equal(canCreateSales(undefined), false);
+});
+
+test("i18n maintains full th/en translation key parity and order status labels", () => {
+  const enKeys = Object.keys(translations.en).sort();
+  const thKeys = Object.keys(translations.th).sort();
+  assert.deepEqual(thKeys, enKeys);
+  for (const key of enKeys) {
+    assert.ok(translations.en[key].trim().length > 0, `Empty en key: ${key}`);
+    assert.ok(translations.th[key].trim().length > 0, `Empty th key: ${key}`);
+  }
+  assert.equal(salesOrderStatusLabels.COMPLETED, "completed");
 });

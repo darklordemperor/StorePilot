@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -26,9 +26,25 @@ export default function PurchasingPage() {
   const { t } = usePreferences();
   const { auth } = useAuth();
   const [screen, setScreen] = useState<"orders" | "create" | "suppliers">("orders");
+  const [prefill, setPrefill] = useState<{ branchId?: string; productId?: string; quantity?: string } | null>(null);
   const [selected, setSelected] = useState<{ id: string; created: boolean } | null>(null);
   const [revision, setRevision] = useState(0);
   const manager = canManage(auth?.user.role);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("create") !== "1") return;
+    const nextPrefill = {
+      branchId: params.get("branchId") ?? undefined,
+      productId: params.get("productId") ?? undefined,
+      quantity: params.get("qty") ?? undefined,
+    };
+    queueMicrotask(() => {
+      setPrefill(nextPrefill);
+      setScreen("create");
+    });
+  }, []);
 
   return (
     <DashboardShell
@@ -62,7 +78,11 @@ export default function PurchasingPage() {
         {manager && screen === "suppliers" ? <SupplierManager /> : null}
         {manager && screen === "create" ? (
           <PurchaseOrderEditor
+            initialBranchId={prefill?.branchId}
+            initialProductId={prefill?.productId}
+            initialQuantity={prefill?.quantity}
             onCreated={(order) => {
+              setPrefill(null);
               setSelected({ id: order.id, created: true });
               setRevision((current) => current + 1);
               setScreen("orders");
@@ -124,6 +144,7 @@ function PurchaseOrderQueue({ revision, select }: { revision: number; select: (i
           >
             <option value="awaiting">{t("purchaseAwaitingDelivery")}</option>
             <option value="received">{t("purchaseReceived")}</option>
+            <option value="cancelled">{t("purchaseCancelled")}</option>
             <option value="">{t("purchaseAllOrders")}</option>
           </select>
         </label>

@@ -10,9 +10,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  CurrentUser,
+  type CurrentUser as CurrentUserType,
+} from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -28,13 +36,14 @@ export class CategoriesController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post()
-  create(@Body() dto: CreateCategoryDto) {
+  create(@Body() dto: CreateCategoryDto, @CurrentUser() user: CurrentUserType) {
+    assertStoreAccess(user, dto.storeId);
     return this.categoriesService.create(dto);
   }
 
   @Get()
-  findAll() {
-    return this.categoriesService.findAll();
+  findAll(@CurrentUser() user: CurrentUserType) {
+    return this.categoriesService.findAll(resolveTenantStoreId(user));
   }
 
   @Get(':id')

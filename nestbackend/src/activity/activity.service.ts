@@ -1,7 +1,17 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ApiErrorLog } from '../common/filters/api-error-log';
+import {
+  resolveStoreTimezone,
+  zonedDayStart,
+  zonedNextDayStart,
+} from '../common/timezone';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { ActivityQueryDto, activityCategories } from './activity-query.dto';
+import {
+  ActivityQueryDto,
+  ApiErrorLookupQueryDto,
+  activityCategories,
+} from './activity-query.dto';
 
 @Injectable()
 export class ActivityService {
@@ -12,9 +22,16 @@ export class ActivityService {
       throw new BadRequestException('Choose a valid activity date range');
     }
 
-    const start =
-      query.startDate && new Date(`${query.startDate}T00:00:00+07:00`);
-    const end = query.endDate && new Date(`${query.endDate}T00:00:00+07:00`);
+    const timeZone =
+      query.startDate || query.endDate
+        ? await resolveStoreTimezone(this.prisma, query.storeId)
+        : undefined;
+    const start = query.startDate
+      ? zonedDayStart(query.startDate, timeZone)
+      : undefined;
+    const endExclusive = query.endDate
+      ? zonedNextDayStart(query.endDate, timeZone)
+      : undefined;
     const search = query.search?.trim();
     const contains = search
       ? {
@@ -27,8 +44,8 @@ export class ActivityService {
         ? { in: activityCategories[query.category] }
         : undefined,
       createdAt: {
-        gte: start || undefined,
-        lt: end ? new Date(end.getTime() + 86_400_000) : undefined,
+        gte: start,
+        lt: endExclusive,
       },
       storeId: query.storeId,
       AND: [
@@ -71,5 +88,15 @@ export class ActivityService {
     });
 
     return { events: results.slice(0, limit), hasMore: results.length > limit };
+  }
+
+  async findApiErrors(query: ApiErrorLookupQueryDto) {
+    const log = new ApiErrorLog();
+    const entries = await log.readRecent({
+      errorId: query.errorId,
+      statusCode: query.statusCode,
+      limit: query.limit ?? 50,
+    });
+    return { entries };
   }
 }

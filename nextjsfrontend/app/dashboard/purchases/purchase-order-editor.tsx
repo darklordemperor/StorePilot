@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
@@ -13,11 +14,22 @@ import { purchaseFieldClass, purchaseSecondaryButton, usePurchasingResourceLabel
 type PurchaseLine = { key: number; productId: string; quantity: string; unitCost: string };
 const emptyLine = (key: number): PurchaseLine => ({ key, productId: "", quantity: "1", unitCost: "" });
 
-export function PurchaseOrderEditor({ onCreated }: { onCreated: (order: PurchaseOrderDetail) => void }) {
+export function PurchaseOrderEditor({
+  onCreated,
+  initialBranchId,
+  initialProductId,
+  initialQuantity,
+}: {
+  onCreated: (order: PurchaseOrderDetail) => void;
+  initialBranchId?: string;
+  initialProductId?: string;
+  initialQuantity?: string;
+}) {
   const { t } = usePreferences();
+  const { defaultBranchId } = useStoreContext();
   const labels = usePurchasingResourceLabels();
   const branches = useApiResource(api.branches);
-  const [branchId, setBranchId] = useState("");
+  const [branchId, setBranchId] = useState(initialBranchId ?? defaultBranchId ?? "");
   const activeBranches = branches.data?.filter((branch) => !branch.archivedAt) ?? [];
   const branch = activeBranches.find((item) => item.id === branchId);
 
@@ -47,7 +59,15 @@ export function PurchaseOrderEditor({ onCreated }: { onCreated: (order: Purchase
             ))}
           </select>
         </label>
-        {branch ? <PurchaseOrderForm key={branch.id} branch={branch} onCreated={onCreated} /> : null}
+        {branch ? (
+          <PurchaseOrderForm
+            key={branch.id}
+            branch={branch}
+            initialProductId={initialProductId}
+            initialQuantity={initialQuantity}
+            onCreated={onCreated}
+          />
+        ) : null}
       </ResourceState>
     </Section>
   );
@@ -56,9 +76,13 @@ export function PurchaseOrderEditor({ onCreated }: { onCreated: (order: Purchase
 function PurchaseOrderForm({
   branch,
   onCreated,
+  initialProductId,
+  initialQuantity,
 }: {
   branch: Branch;
   onCreated: (order: PurchaseOrderDetail) => void;
+  initialProductId?: string;
+  initialQuantity?: string;
 }) {
   const { t } = usePreferences();
   const { auth } = useAuth();
@@ -68,8 +92,18 @@ function PurchaseOrderForm({
   const loadProducts = useCallback((token: string) => api.products(token, { storeId }), [storeId]);
   const suppliers = useApiResource(loadSuppliers);
   const products = useApiResource(loadProducts);
+  const activeSuppliers = suppliers.data?.filter((supplier) => !supplier.archivedAt) ?? [];
   const eligibleProducts = products.data?.filter((product) => product.isActive && !product.archivedAt) ?? [];
-  const [lines, setLines] = useState([emptyLine(1)]);
+  const [lines, setLines] = useState<PurchaseLine[]>(() => [
+    initialProductId
+      ? {
+          key: 1,
+          productId: initialProductId,
+          quantity: initialQuantity && Number(initialQuantity) > 0 ? initialQuantity : "1",
+          unitCost: "",
+        }
+      : emptyLine(1),
+  ]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const nextKey = useRef(2);
@@ -117,7 +151,7 @@ function PurchaseOrderForm({
       {...labels}
       isLoading={suppliers.isLoading || products.isLoading}
       error={suppliers.error ?? products.error}
-      isEmpty={!suppliers.data?.length || !eligibleProducts.length}
+      isEmpty={!activeSuppliers.length || !eligibleProducts.length}
       emptyTitle={!suppliers.data?.length ? t("noSuppliers") : t("empty")}
       emptyDescription={!suppliers.data?.length ? t("noSuppliersDescription") : t("emptyDescription")}
       onRetry={suppliers.error ? suppliers.reload : products.reload}
@@ -133,7 +167,7 @@ function PurchaseOrderForm({
               {t("supplier")}
               <select name="supplierId" className={purchaseFieldClass} defaultValue="" required>
                 <option value="">{t("selectSupplier")}</option>
-                {suppliers.data?.map((supplier) => (
+                {activeSuppliers.map((supplier) => (
                   <option key={supplier.id} value={supplier.id}>
                     {supplier.name}
                   </option>

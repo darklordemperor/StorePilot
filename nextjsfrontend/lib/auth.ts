@@ -6,6 +6,8 @@ export type AuthUser = {
   name: string | null;
   role: Role;
   isBanned: boolean;
+  storeId?: string | null;
+  branchId?: string | null;
   createdAt: string;
 };
 
@@ -27,6 +29,6 @@ export type RegisterInput = LoginInput & {
 
 export type AuthState = {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
   user: AuthUser;
 };

@@ -16,7 +16,7 @@ import { clearResourceCache } from "@/lib/resource-cache";
 const STORAGE_KEY = "storepilot.auth";
 let cachedAuthText: string | null = null;
 let cachedAuthState: AuthState | null = null;
-const refreshRequests = new Map<string, Promise<AuthState | null>>();
+let activeRefreshRequest: Promise<AuthState | null> | null = null;
 
 type AuthContextValue = {
   auth: AuthState | null;
@@ -76,7 +76,6 @@ function readStoredAuth(): AuthState | null {
 function persistAuth(authResponse: AuthResponse) {
   const state: AuthState = {
     accessToken: authResponse.accessToken,
-    refreshToken: authResponse.refreshToken,
     user: authResponse.user,
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -218,17 +217,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
-    const inProgress = refreshRequests.get(current.refreshToken);
-    if (inProgress) return inProgress;
+    if (activeRefreshRequest) return activeRefreshRequest;
 
-    const request = api.refresh(current.refreshToken).then((response) => {
-      const latest = readStoredAuth();
-      if (latest?.refreshToken !== current.refreshToken) return latest;
-      const nextAuth = persistAuth(response);
-      setIsSessionReady(true);
-      return nextAuth;
-    }).finally(() => refreshRequests.delete(current.refreshToken));
-    refreshRequests.set(current.refreshToken, request);
+    const request = api
+      .refresh(current.refreshToken)
+      .then((response) => {
+        const nextAuth = persistAuth(response);
+        setIsSessionReady(true);
+        return nextAuth;
+      })
+      .finally(() => {
+        activeRefreshRequest = null;
+      });
+    activeRefreshRequest = request;
     return request;
   }, []);
 

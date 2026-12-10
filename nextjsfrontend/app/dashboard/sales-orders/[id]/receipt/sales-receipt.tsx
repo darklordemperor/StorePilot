@@ -6,6 +6,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { PageAction } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { api, type SalesOrderDetail } from "@/lib/api";
+import { encodeCode39 } from "@/lib/barcode";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { useApiResource } from "@/lib/use-api-resource";
 import styles from "./sales-receipt.module.css";
@@ -57,13 +58,15 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
       if (movement.type !== "SALE") return first;
       return first && first < movement.createdAt ? first : movement.createdAt;
     }, null) ?? order.createdAt;
+  const barcode = encodeCode39(order.orderNumber);
+  const storeTimeZone = order.store?.timezone || "Asia/Bangkok";
   const printedDate = new Intl.DateTimeFormat(language === "th" ? "th-TH" : "en-GB", {
     year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: "Asia/Bangkok",
+    timeZone: storeTimeZone,
     timeZoneName: "short",
   }).format(new Date(soldAt));
 
@@ -112,6 +115,12 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
             <dd className="mt-1 wrap-anywhere font-semibold">{order.customer.name}</dd>
           </div>
         ) : null}
+        {order.paymentMethod ? (
+          <div className="min-w-0">
+            <dt className={`${styles.muted} text-foreground-secondary`}>{t("paymentMethod")}</dt>
+            <dd className="mt-1 font-semibold">{order.paymentMethod}</dd>
+          </div>
+        ) : null}
       </dl>
       <table
         className={`${styles.lines} w-full table-fixed border-collapse text-left text-xs tabular-nums sm:text-sm`}
@@ -157,6 +166,32 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
           ))}
         </tbody>
         <tfoot>
+          {Number(order.discountAmount ?? 0) > 0 || Number(order.taxAmount ?? 0) > 0 ? (
+            <>
+              <tr className="text-sm">
+                <th scope="row" colSpan={3} className="text-right font-normal">
+                  {t("orderSubtotal")}
+                </th>
+                <td className="text-right">{formatCurrency(order.subtotal ?? order.totalAmount)}</td>
+              </tr>
+              {Number(order.discountAmount ?? 0) > 0 ? (
+                <tr className="text-sm">
+                  <th scope="row" colSpan={3} className="text-right font-normal">
+                    {t("orderDiscount")}
+                  </th>
+                  <td className="text-right">-{formatCurrency(order.discountAmount)}</td>
+                </tr>
+              ) : null}
+              {Number(order.taxAmount ?? 0) > 0 ? (
+                <tr className="text-sm">
+                  <th scope="row" colSpan={3} className="text-right font-normal">
+                    {t("orderTaxAmount")}
+                  </th>
+                  <td className="text-right">{formatCurrency(order.taxAmount)}</td>
+                </tr>
+              ) : null}
+            </>
+          ) : null}
           <tr className="text-base font-bold">
             <th scope="row" colSpan={3} className="text-right">
               {t("total")}
@@ -165,6 +200,22 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
           </tr>
         </tfoot>
       </table>
+      {barcode.rects.length > 0 ? (
+        <div className="mt-6 flex flex-col items-center border-t border-ui-border pt-4">
+          <svg
+            role="img"
+            aria-label={`${t("salesReceiptBarcode")}: ${barcode.text}`}
+            viewBox={`0 0 ${barcode.width} 48`}
+            className="h-12 w-full max-w-xs text-foreground"
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {barcode.rects.map((rect, index) => (
+              <rect key={`${rect.x}-${index}`} x={rect.x} y={0} width={rect.width} height={48} fill="currentColor" />
+            ))}
+          </svg>
+          <span className="mt-1 font-mono text-xs tracking-widest text-foreground-secondary">{barcode.text}</span>
+        </div>
+      ) : null}
     </article>
   );
 }

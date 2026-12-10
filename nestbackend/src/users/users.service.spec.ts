@@ -1,3 +1,4 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from './users.service';
@@ -10,12 +11,14 @@ describe('UsersService', () => {
   const tx = {
     $queryRaw: jest.fn(),
     activityEvent: { create: jest.fn() },
+    branch: { findUnique: jest.fn() },
     user: {
       create: jest.fn(),
       findMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
+      count: jest.fn(),
     },
     refreshToken: {
       updateMany: jest.fn(),
@@ -65,13 +68,19 @@ describe('UsersService', () => {
     expect(result).toEqual(createdUser);
   });
 
-  it('revokes active refresh tokens when a user is banned', async () => {
+  it('revokes active refresh tokens and logs activity when a user is banned', async () => {
     const updatedUser = {
       id: 'user-1',
       email: 'user@storepilot.local',
+      name: 'Staff',
       role: Role.STAFF,
       isBanned: true,
+      storeId: null,
+      branchId: null,
     };
+    tx.$queryRaw.mockResolvedValue([
+      { role: Role.STAFF, isBanned: false, storeId: null, branchId: null },
+    ]);
     prisma.user.update.mockResolvedValue(updatedUser);
     prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 });
 
@@ -94,7 +103,13 @@ describe('UsersService', () => {
       }) as unknown,
     });
     expect(result.isBanned).toBe(true);
-    expect(tx.activityEvent.create).not.toHaveBeenCalled();
+    expect(tx.activityEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'USER_BANNED',
+        actorId: 'owner-1',
+        subjectId: 'user-1',
+      }) as unknown,
+    });
   });
 
   it('does not revoke refresh tokens when updating non-ban fields', async () => {
@@ -105,7 +120,9 @@ describe('UsersService', () => {
       isBanned: false,
     };
     prisma.user.update.mockResolvedValue(updatedUser);
-    tx.$queryRaw.mockResolvedValue([{ role: Role.STAFF }]);
+    tx.$queryRaw.mockResolvedValue([
+      { role: Role.STAFF, isBanned: false, storeId: null, branchId: null },
+    ]);
 
     await service.update('user-1', { role: Role.MANAGER }, 'owner-1');
 
@@ -119,5 +136,116 @@ describe('UsersService', () => {
         newRole: Role.MANAGER,
       }) as unknown,
     });
+  });
+
+  it('blocks an owner from banning, demoting, or deleting their own account', async () => {
+    await expect(
+      service.update('owner-1', { isBanned: true }, 'owner-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.update('owner-1', { role: Role.MANAGER }, 'owner-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(() => service.remove('owner-1', 'owner-1')).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('prevents removing or demoting the last active owner', async () => {
+    tx.$queryRaw.mockResolvedValue([
+      { role: Role.OWNER, isBanned: false, storeId: null, branchId: null },
+    ]);
+    tx.user.count.mockResolvedValue(0);
+
+    await expect(
+      service.update('owner-2', { role: Role.MANAGER }, 'owner-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.remove('owner-2', 'owner-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  it('lists, finds, validates branch store on create, and deletes a non-owner user', async () => {
+    const staff = {
+      id: 'staff-1',
+      email: 'staff@storepilot.local',
+      name: 'Staff',
+      role: Role.STAFF,
+      isBanned: false,
+      storeId: 'store-1',
+      branchId: 'branch-1',
+    };
+    prisma.user.findMany.mockResolvedValueOnce([staff]);
+    prisma.user.findUniqueOrThrow.mockResolvedValueOnce(staff);
+    tx.branch.findUnique.mockResolvedValueOnce({
+      id: 'branch-1',
+      storeId: 'store-2',
+    });
+
+    await expect(
+      service.findAll({
+        search: 'Staff',
+        storeId: 'store-1',
+        page: 1,
+        limit: 10,
+      }),
+    ).resolves.toEqual([staff]);
+    await expect(service.findOne('staff-1')).resolves.toBe(staff);
+    await expect(
+      service.create({
+        email: 'x@b.com',
+        password: 'password123',
+        storeId: 'store-1',
+        branchId: 'branch-1',
+      }),
+    ).rejects.toThrow('does not belong to the chosen store');
+
+    tx.$queryRaw.mockResolvedValueOnce([{ role: Role.STAFF, isBanned: false }]);
+    tx.user.delete.mockResolvedValueOnce(staff);
+    await expect(service.remove('staff-1', 'owner-1')).resolves.toBe(staff);
+    expect(tx.activityEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'USER_DELETED',
+        subjectId: 'staff-1',
+      }) as unknown,
+    });
+
+    // create with valid branchId inferring storeId, and update unban + branchId validation
+    tx.branch.findUnique.mockResolvedValueOnce({
+      id: 'branch-1',
+      storeId: 'store-1',
+    });
+    prisma.user.create.mockResolvedValueOnce(staff);
+    await expect(
+      service.create({
+        email: 'ok@b.com',
+        password: 'password123',
+        branchId: 'branch-1',
+      }),
+    ).resolves.toBe(staff);
+
+    tx.branch.findUnique.mockResolvedValueOnce(null);
+    await expect(
+      service.create({
+        email: 'bad@b.com',
+        password: 'password123',
+        branchId: 'missing-branch',
+      }),
+    ).rejects.toThrow('Choose a valid branch');
+
+    tx.$queryRaw.mockResolvedValueOnce([
+      { role: Role.STAFF, isBanned: true, storeId: 'store-1', branchId: null },
+    ]);
+    tx.branch.findUnique.mockResolvedValueOnce({
+      id: 'branch-1',
+      storeId: 'store-1',
+    });
+    tx.user.update.mockResolvedValueOnce({ ...staff, isBanned: false });
+    await expect(
+      service.update(
+        'staff-1',
+        { isBanned: false, branchId: 'branch-1', password: 'newpassword123' },
+        'owner-1',
+      ),
+    ).resolves.toMatchObject({ isBanned: false });
   });
 });

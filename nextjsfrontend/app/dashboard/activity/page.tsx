@@ -1,12 +1,14 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Badge, ErrorState, PageAction, Section } from "@/components/dashboard-ui";
+import { Badge, DataTable, ErrorState, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { api, type ActivityCategory, type ActivityEvent, type ActivityQuery } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import type { TranslationKey } from "@/lib/i18n";
 import { canAdminUsers } from "@/lib/roles";
@@ -21,7 +23,11 @@ const categoryLabels: Record<ActivityCategory, TranslationKey> = {
   REFUNDS: "activityRefunds",
   TRANSFERS: "activityTransfers",
   ADJUSTMENTS: "activityAdjustments",
+  PURCHASES: "activityPurchases",
+  COUNTS: "activityCounts",
+  CATALOG: "activityCatalog",
   ROLES: "activityRoles",
+  SHIFTS: "activityShifts",
 };
 
 const actions = {
@@ -37,6 +43,24 @@ const actions = {
   TRANSFER_CANCELLED: ["activityTransferCancelled", "amber"],
   STOCK_ADJUSTED: ["activityStockAdjusted", "amber"],
   USER_ROLE_CHANGED: ["activityUserRoleChanged", "blue"],
+  USER_BANNED: ["activityUserBanned", "rose"],
+  USER_UNBANNED: ["activityUserUnbanned", "emerald"],
+  USER_DELETED: ["activityUserDeleted", "rose"],
+  PURCHASE_ORDERED: ["activityPurchaseOrdered", "blue"],
+  PURCHASE_RECEIVED: ["activityPurchaseReceived", "emerald"],
+  PURCHASE_CANCELLED: ["activityPurchaseCancelled", "amber"],
+  STOCK_COUNT_RECONCILED: ["activityStockCountReconciled", "emerald"],
+  STOCK_COUNT_RECOUNT_REQUESTED: ["activityStockCountRecountRequested", "amber"],
+  PRODUCT_ARCHIVED: ["activityProductArchived", "slate"],
+  BRANCH_ARCHIVED: ["activityBranchArchived", "slate"],
+  SUPPLIER_ARCHIVED: ["activitySupplierArchived", "slate"],
+  CASH_SHIFT_OPENED: ["activityCashShiftOpened", "blue"],
+  CASH_SHIFT_CLOSED: ["activityCashShiftClosed", "emerald"],
+  CASH_SHIFT_MOVEMENT_RECORDED: ["activityCashShiftMovement", "amber"],
+  PROMO_CODE_CREATED: ["activityPromoCreated", "blue"],
+  PROMO_CODE_UPDATED: ["activityPromoUpdated", "slate"],
+  PROMO_CODE_DELETED: ["activityPromoDeleted", "rose"],
+  LOYALTY_POINTS_ADJUSTED: ["activityLoyaltyPointsAdjusted", "amber"],
 } as const satisfies Record<ActivityEvent["action"], readonly [TranslationKey, string]>;
 
 const roleLabels = { OWNER: "activityRoleOwner", MANAGER: "manager", STAFF: "activityRoleStaff" } as const;
@@ -160,7 +184,34 @@ function Timeline() {
         </form>
       </Section>
 
-      <Section title={t("activityTimeline")}>
+      <Section
+        title={t("activityTimeline")}
+        aside={
+          data?.events.length ? (
+            <button
+              type="button"
+              onClick={() =>
+                downloadCsv("storepilot-activity.csv", [
+                  ["Timestamp", "Action", "Subject", "Actor", "Branch", "Amount", "Quantity", "Note"],
+                  ...data.events.map((ev) => [
+                    ev.createdAt,
+                    ev.action,
+                    ev.subjectLabel,
+                    ev.actorName ?? ev.actorId ?? "",
+                    ev.branchName ?? "",
+                    ev.amount ?? "",
+                    ev.quantity ?? "",
+                    ev.note ?? "",
+                  ]),
+                ])
+              }
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-surface-muted"
+            >
+              <Download size={14} /> {t("exportCsv")}
+            </button>
+          ) : null
+        }
+      >
         <div aria-busy={isLoading}>
           <ResourceState
             isLoading={isLoading}
@@ -189,7 +240,75 @@ function Timeline() {
           </div>
         )}
       </Section>
+
+      <ApiErrorDiagnostics />
     </div>
+  );
+}
+
+function ApiErrorDiagnostics() {
+  const { t, language } = usePreferences();
+  const [errorIdInput, setErrorIdInput] = useState("");
+  const [appliedErrorId, setAppliedErrorId] = useState("");
+  const loadErrors = useCallback(
+    (token: string) => api.apiErrors(token, { errorId: appliedErrorId || undefined, limit: 20 }),
+    [appliedErrorId],
+  );
+  const { data, error, isLoading, reload } = useApiResource(loadErrors);
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAppliedErrorId(errorIdInput.trim());
+  }
+
+  return (
+    <Section title={t("errorDiagnostics")}>
+      <form onSubmit={search} className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="min-w-[16rem] flex-1 text-sm font-semibold">
+          {t("errorIdLookup")}
+          <input
+            type="search"
+            className={fieldClass}
+            placeholder={t("errorIdPlaceholder")}
+            value={errorIdInput}
+            onChange={(event) => setErrorIdInput(event.target.value)}
+          />
+        </label>
+        <PageAction type="submit" disabled={isLoading}>
+          {t("searchErrors")}
+        </PageAction>
+      </form>
+      <ResourceState
+        isLoading={isLoading}
+        error={error}
+        isEmpty={!data?.entries.length}
+        emptyTitle={t("noErrorEntries")}
+        emptyDescription={t("noErrorEntriesHint")}
+        forbiddenTitle={t("forbidden")}
+        forbiddenDescription={t("activityOwnerOnly")}
+        errorTitle={t("requestFailed")}
+        retryLabel={t("retry")}
+        onRetry={reload}
+      >
+        <DataTable
+          stackOnMobile
+          columns={["X-Error-Id", t("status"), "Code", "Route", "Time"]}
+          rows={(data?.entries ?? []).map((entry) => [
+            <code key="id" className="text-xs break-all">{entry.id}</code>,
+            <Badge key="status" tone={entry.statusCode >= 500 ? "rose" : "amber"}>{entry.statusCode}</Badge>,
+            entry.code,
+            <span key="route" className="text-xs">{entry.method} {entry.route ?? "—"}</span>,
+            <time key="time" dateTime={entry.timestamp} className="text-xs tabular-nums">
+              {new Intl.DateTimeFormat(language === "th" ? "th-TH" : "en-GB", {
+                dateStyle: "short",
+                timeStyle: "medium",
+                timeZone: "Asia/Bangkok",
+              }).format(new Date(entry.timestamp))}
+            </time>,
+          ])}
+        />
+      </ResourceState>
+    </Section>
   );
 }
 

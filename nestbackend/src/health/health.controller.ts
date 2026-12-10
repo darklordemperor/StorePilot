@@ -17,6 +17,8 @@ export class HealthController {
       database: 'ok',
       uptime: process.uptime(),
       responseTimeMs: Date.now() - startedAt,
+      memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+      nodeVersion: process.version,
       timestamp: new Date().toISOString(),
     };
   }

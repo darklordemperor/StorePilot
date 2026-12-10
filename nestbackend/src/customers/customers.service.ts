@@ -1,10 +1,15 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { recordLoyaltyPointsActivity } from '../activity/record-activity';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
 import type { Prisma } from '../generated/prisma/client';
-import { SalesOrderStatus } from '../generated/prisma/enums';
+import { PointEntryType, SalesOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { findCustomerDirectory } from './customer-directory';
+import { AdjustCustomerPointsDto } from './dto/adjust-customer-points.dto';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import {
   CreateCustomerSegmentDto,
@@ -37,17 +42,10 @@ export class CustomersService {
       ];
     }
 
-    const skip =
-      query?.offset !== undefined
-        ? query.offset
-        : query?.page && query?.limit
-          ? (query.page - 1) * query.limit
-          : undefined;
-
     return this.prisma.customer.findMany({
       where,
       take: query?.limit,
-      skip,
+      skip: resolvePaginationSkip(query),
       orderBy: { createdAt: 'desc' },
       include: { store: true },
     });
@@ -185,5 +183,75 @@ export class CustomersService {
 
   remove(id: string) {
     return this.prisma.customer.delete({ where: { id } });
+  }
+
+  async points(customerId: string) {
+    const [customer, agg, entries] = await Promise.all([
+      this.prisma.customer.findUniqueOrThrow({
+        where: { id: customerId },
+        select: { id: true, name: true, storeId: true },
+      }),
+      this.prisma.customerPointEntry.aggregate({
+        where: { customerId },
+        _sum: { points: true },
+      }),
+      this.prisma.customerPointEntry.findMany({
+        where: { customerId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+    ]);
+
+    return {
+      customerId: customer.id,
+      customerName: customer.name,
+      balance: agg._sum.points ?? 0,
+      entries,
+    };
+  }
+
+  async adjustPoints(
+    customerId: string,
+    dto: AdjustCustomerPointsDto,
+    actorId?: string,
+  ) {
+    if (dto.points === 0) {
+      throw new BadRequestException('Point adjustment must be non-zero');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.findUniqueOrThrow({
+        where: { id: customerId },
+        select: { id: true, name: true, storeId: true },
+      });
+      if (dto.points < 0) {
+        const agg = await tx.customerPointEntry.aggregate({
+          where: { customerId },
+          _sum: { points: true },
+        });
+        const balance = agg._sum.points ?? 0;
+        if (balance + dto.points < 0) {
+          throw new BadRequestException(
+            `Cannot reduce points below zero (current balance: ${balance})`,
+          );
+        }
+      }
+      const note = dto.note?.trim() || 'Manual adjustment';
+      const entry = await tx.customerPointEntry.create({
+        data: {
+          customerId,
+          type: PointEntryType.ADJUSTMENT,
+          points: dto.points,
+          note,
+        },
+      });
+      await recordLoyaltyPointsActivity(tx, actorId ?? null, {
+        customerId: customer.id,
+        customerName: customer.name,
+        storeId: customer.storeId,
+        points: dto.points,
+        note,
+      });
+      return entry;
+    });
   }
 }

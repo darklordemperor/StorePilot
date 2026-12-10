@@ -25,6 +25,7 @@ export function inventoryReorderRows(stock: InventoryStock[], rules: InventoryRe
 
     return {
       productId: balance?.productId ?? rule?.productId ?? "",
+      branchId: balance?.branchId ?? rule?.branchId ?? "",
       balance,
       product: product?.name ?? (balance?.productId ?? rule?.productId ?? ""),
       branch: branch?.name ?? (balance?.branchId ?? rule?.branchId ?? ""),

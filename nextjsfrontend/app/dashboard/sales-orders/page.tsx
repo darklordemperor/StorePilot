@@ -1,9 +1,10 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
@@ -17,16 +18,10 @@ import { OrderActionDialog, type OrderConfirmation } from "./order-action-dialog
 import { OrderDetailsPanel } from "./order-details-panel";
 import { OrderQueue, type OrderAction } from "./order-queue";
 
-async function loadCatalog(token: string) {
-  const [stores, branches, products, customers, inventory] = await Promise.all([
-    api.stores(token), api.branches(token), api.products(token), api.customers(token), api.inventory(token),
-  ]);
-  return { stores, branches, products, customers, inventory };
-}
-
 export default function SalesOrdersPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
+  const { activeStoreId } = useStoreContext();
   const canCreate = canCreateSales(auth?.user.role);
   const canEdit = canManage(auth?.user.role);
   const canDelete = canDeleteOwnerOnly(auth?.user.role);
@@ -39,7 +34,24 @@ export default function SalesOrdersPage() {
   const [creating, setCreating] = useState(false);
   const [approving, setApproving] = useState(false);
   const [queueError, setQueueError] = useState<ApiError | string>("");
-  const catalog = useApiResource(loadCatalog, inventoryRevision);
+  const loadScopedCatalog = useCallback(
+    async (token: string) => {
+      const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
+      const [stores, branches, products, customers, inventory] = await Promise.all([
+        api.stores(token),
+        api.branches(token),
+        api.products(token, scope),
+        api.customers(token, scope),
+        api.inventory(token, scope),
+      ]);
+      const filteredBranches = activeStoreId
+        ? branches.filter((branch) => branch.storeId === activeStoreId)
+        : branches;
+      return { stores, branches: filteredBranches, products, customers, inventory };
+    },
+    [activeStoreId],
+  );
+  const catalog = useApiResource(loadScopedCatalog, `${inventoryRevision}:${activeStoreId || "all"}`);
   const summary = useApiResource(api.salesOrderSummary, revision);
   const products = catalog.data?.products.filter((product) => product.isActive && !product.archivedAt) ?? [];
   const count = summary.data?.completedCount ?? 0;

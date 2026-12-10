@@ -2,13 +2,19 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsEnum,
   IsIn,
+  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
+  MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
-import { SalesOrderStatus } from '../../generated/prisma/enums';
+import { PaymentMethod, SalesOrderStatus } from '../../generated/prisma/enums';
 import { CreateSalesOrderItemDto } from './create-sales-order-item.dto';
 
 const initialStatuses = [
@@ -41,6 +47,44 @@ export class CreateSalesOrderDto {
   @IsOptional()
   @IsUUID()
   customerId?: string;
+
+  @ApiPropertyOptional({ minimum: 0, example: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  discountAmount?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 100,
+    example: 7,
+    description: 'Tax / VAT percentage applied after discount (0-100).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  taxRate?: number;
+
+  @ApiPropertyOptional({ enum: PaymentMethod, default: PaymentMethod.CASH })
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
+
+  @ApiPropertyOptional({ maxLength: 40, example: 'WELCOME10' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  promoCode?: string;
+
+  @ApiPropertyOptional({ minimum: 0, example: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  pointsToRedeem?: number;
 
   @ApiProperty({ type: [CreateSalesOrderItemDto] })
   @IsArray()

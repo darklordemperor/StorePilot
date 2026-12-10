@@ -1,4 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { recordCatalogArchiveActivity } from '../activity/record-activity';
+import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
@@ -11,8 +13,9 @@ export class BranchesService {
     return this.prisma.branch.create({ data: dto });
   }
 
-  findAll() {
+  findAll(storeId?: string) {
     return this.prisma.branch.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: { createdAt: 'desc' },
       include: { store: true },
     });
@@ -46,7 +49,7 @@ export class BranchesService {
     });
   }
 
-  remove(id: string) {
+  remove(id: string, actorId?: string) {
     return this.prisma.$transaction(async (tx) => {
       const archived = await tx.branch.updateMany({
         where: { id, archivedAt: null },
@@ -54,7 +57,15 @@ export class BranchesService {
       });
       if (archived.count) {
         const outstanding = await tx.purchaseOrder.findFirst({
-          where: { branchId: id, status: { not: 'RECEIVED' } },
+          where: {
+            branchId: id,
+            status: {
+              in: [
+                PurchaseOrderStatus.ORDERED,
+                PurchaseOrderStatus.PARTIALLY_RECEIVED,
+              ],
+            },
+          },
           select: { id: true },
         });
         if (outstanding) {
@@ -63,7 +74,21 @@ export class BranchesService {
           );
         }
       }
-      return tx.branch.findUniqueOrThrow({ where: { id } });
+      const branch = await tx.branch.findUniqueOrThrow({ where: { id } });
+      if (archived.count) {
+        await recordCatalogArchiveActivity(
+          tx,
+          'BRANCH_ARCHIVED',
+          actorId ?? null,
+          {
+            id: branch.id,
+            label: branch.name,
+            storeId: branch.storeId,
+            branchId: branch.id,
+          },
+        );
+      }
+      return branch;
     });
   }
 }

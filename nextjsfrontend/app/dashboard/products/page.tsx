@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Pencil, Plus } from "lucide-react";
+import { Archive, Pencil, Plus, Printer } from "lucide-react";
 import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -9,7 +9,9 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
-import type { InventoryStock, Product, Store, UpdateProductInput } from "@/lib/api";
+import type { Branch, InventoryStock, Product, Store, UpdateProductInput } from "@/lib/api";
+import { useStoreContext } from "@/components/store-context-provider";
+import { ProductCsvImport } from "./product-csv-import";
 import { formatCurrency, productStock } from "@/lib/dashboard-data";
 import { focusFormField } from "@/lib/focus-form-field";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
@@ -19,32 +21,40 @@ type ProductsPayload = {
   products: Product[];
   inventory: InventoryStock[];
   stores: Store[];
+  branches: Branch[];
 };
 
-const emptyForm = { name: "", sku: "", price: "", cost: "" };
+const emptyForm = { name: "", sku: "", barcode: "", price: "", cost: "" };
 type ProductForm = typeof emptyForm;
 
 export default function ProductsPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
-  const loadProducts = useCallback(async (token: string): Promise<ProductsPayload> => {
-    const [products, inventory, stores] = await Promise.all([
-      api.products(token),
-      api.inventory(token),
-      api.stores(token),
-    ]);
-    return { products, inventory, stores };
-  }, []);
-  const { data, error, isLoading, reload } = useApiResource(loadProducts, "dashboard:products");
+  const { activeStoreId, defaultBranchId } = useStoreContext();
+  const loadProducts = useCallback(
+    async (token: string): Promise<ProductsPayload> => {
+      const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
+      const [products, inventory, stores, branches] = await Promise.all([
+        api.products(token, scope),
+        api.inventory(token, scope),
+        api.stores(token),
+        api.branches(token),
+      ]);
+      return { products, inventory, stores, branches };
+    },
+    [activeStoreId],
+  );
+  const { data, error, isLoading, reload } = useApiResource(loadProducts, `dashboard:products:${activeStoreId || "all"}`);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
-  const matchingProducts = data?.products.filter(({ name, sku, description }) =>
-    !query || [name, sku, description].some((value) => value?.toLowerCase().includes(query)),
+  const matchingProducts = data?.products.filter(({ name, sku, barcode, description }) =>
+    !query || [name, sku, barcode, description].some((value) => value?.toLowerCase().includes(query)),
   ) ?? [];
   const products = matchingProducts.filter((product) => !product.archivedAt);
   const archivedProducts = matchingProducts.filter((product) => product.archivedAt);
   const inventory = data?.inventory ?? [];
   const stores = data?.stores ?? [];
+  const branches = data?.branches ?? [];
   const canEdit = canManage(auth?.user.role);
   const canArchive = canDeleteOwnerOnly(auth?.user.role);
   const [createForm, setCreateForm] = useState(emptyForm);
@@ -52,14 +62,16 @@ export default function ProductsPage() {
   const [actionError, setActionError] = useState<ApiError | string>("");
   const [isSaving, setIsSaving] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
   const [success, setSuccess] = useState<"productAdded" | "productUpdated" | null>(null);
   const productName = useRef<HTMLInputElement>(null);
   const form = editing?.form ?? createForm;
-  const storeId = stores[0]?.id;
+  const storeId = activeStoreId || stores[0]?.id;
   const isBusy = isSaving || isArchiving;
   const changes: UpdateProductInput | null = editing ? {
     name: form.name === editing.original.name ? undefined : form.name,
     sku: form.sku === editing.original.sku ? undefined : form.sku,
+    barcode: form.barcode === editing.original.barcode ? undefined : form.barcode || undefined,
     price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
     cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
   } : null;
@@ -79,6 +91,7 @@ export default function ProductsPage() {
       const values = {
         name: product.name,
         sku: product.sku,
+        barcode: product.barcode ?? "",
         price: Number(product.price).toFixed(2),
         cost: Number(product.cost).toFixed(2),
       };
@@ -116,6 +129,7 @@ export default function ProductsPage() {
         await api.createProduct(auth.accessToken, {
           name: form.name,
           sku: form.sku,
+          barcode: form.barcode.trim() || undefined,
           price: Number(form.price),
           cost: form.cost ? Number(form.cost) : undefined,
           storeId,
@@ -153,7 +167,19 @@ export default function ProductsPage() {
     <DashboardShell
       title={t("products")}
       description={t("productDescription")}
-      action={canEdit ? <PageAction disabled={isBusy || editing !== null} onClick={() => focusFormField(productName.current)}><Plus size={16} /> {t("addProduct")}</PageAction> : null}
+      action={
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!products.length}
+            onClick={() => setShowLabels((current) => !current)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
+          >
+            <Printer size={16} /> {t("printLabels")}
+          </button>
+          {canEdit ? <PageAction disabled={isBusy || editing !== null} onClick={() => focusFormField(productName.current)}><Plus size={16} /> {t("addProduct")}</PageAction> : null}
+        </div>
+      }
     >
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("productCatalog")}>
@@ -210,6 +236,10 @@ export default function ProductsPage() {
                   <input value={form.sku} onChange={(event) => changeField("sku", event.target.value)} placeholder="COF-DR-01" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
                 </label>
                 <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("barcode")}
+                  <input value={form.barcode} onChange={(event) => changeField("barcode", event.target.value)} placeholder="8851234567890" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-sm font-semibold text-foreground-secondary">
                   {t("price")}
                   <input required type="number" step="0.01" min="0" value={form.price} onChange={(event) => changeField("price", event.target.value)} placeholder="14.50" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
                 </label>
@@ -236,6 +266,47 @@ export default function ProductsPage() {
           </Section>
         )}
       </div>
+
+      {showLabels && products.length ? (
+        <div className="mt-6">
+          <Section
+            title={t("printLabels")}
+            aside={
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-primary"
+              >
+                <Printer size={14} /> {t("printReport")}
+              </button>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              {products.map((product) => (
+                <div key={product.id} className="rounded-md border border-dashed border-ui-border bg-surface p-3 text-center">
+                  <div className="truncate text-xs font-bold text-foreground">{product.name}</div>
+                  <div className="mt-1 text-base font-extrabold text-primary tabular-nums">{formatCurrency(product.price)}</div>
+                  <div className="mt-1 font-mono text-[11px] tracking-widest text-foreground-secondary">
+                    {product.barcode || product.sku}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Section>
+        </div>
+      ) : null}
+
+      {canEdit && auth?.accessToken && storeId ? (
+        <div className="mt-6">
+          <ProductCsvImport
+            accessToken={auth.accessToken}
+            storeId={storeId}
+            branches={branches}
+            defaultBranchId={defaultBranchId}
+            onImported={reload}
+          />
+        </div>
+      ) : null}
 
       {data && (!query || archivedProducts.length) ? <div className="mt-6">
         <Section title={t("archivedProducts")}>

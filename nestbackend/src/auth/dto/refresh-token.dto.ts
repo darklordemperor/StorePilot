@@ -1,9 +1,12 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MinLength } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsString } from 'class-validator';
 
 export class RefreshTokenDto {
-  @ApiProperty()
+  @ApiPropertyOptional({
+    description:
+      'Optional when the HttpOnly storepilot_rt cookie is sent with the request.',
+  })
+  @IsOptional()
   @IsString()
-  @MinLength(20)
-  refreshToken: string;
+  refreshToken?: string;
 }

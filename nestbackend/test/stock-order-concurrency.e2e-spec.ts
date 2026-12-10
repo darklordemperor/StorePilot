@@ -42,6 +42,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
     process.env.DATABASE_URL = databaseUrl;
     process.env.JWT_SECRET = randomUUID();
 
+    process.env.THROTTLE_DISABLED = 'true';
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -104,6 +105,9 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
           where: { branch: { storeId } },
         });
         await prisma.salesOrder.deleteMany({ where: { storeId } });
+        await prisma.cashShift.deleteMany({
+          where: { branch: { storeId } },
+        });
         await prisma.inventoryStock.deleteMany({
           where: { branch: { storeId } },
         });
@@ -120,13 +124,18 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
     }
   });
 
-  async function registerAndLogin(role: Role) {
+  async function registerAndLogin(role: Role, assignedStoreId = storeId) {
     const email = `concurrency-${randomUUID()}@example.com`;
     const password = randomUUID();
     await http.post('/api/auth/register').send({ email, password }).expect(201);
     const { id } = await prisma.user.update({
       where: { email },
-      data: { role },
+      data: {
+        role,
+        ...(role !== Role.OWNER && assignedStoreId
+          ? { storeId: assignedStoreId }
+          : {}),
+      },
     });
     createdUserIds.push(id);
     const login = await http
@@ -875,6 +884,11 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       .get('/api/customers/directory')
       .query({ segmentId: segment.id, storeId: randomUUID() })
       .auth(staff.accessToken, { type: 'bearer' })
+      .expect(403);
+    await http
+      .get('/api/customers/directory')
+      .query({ segmentId: segment.id, storeId: randomUUID() })
+      .auth(token, { type: 'bearer' })
       .expect(400);
     await http
       .get('/api/customers/directory')
@@ -2571,5 +2585,302 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
         { type: 'RETURN', quantity: 2 },
       ]),
     );
+  });
+
+  it('verifies Wave 1-4 features end-to-end (store settings, PO cancel/archival, self-lockout, token family, error lookup, COGS)', async () => {
+    // 1. Store currency & timezone persistence
+    const updatedStore = await http
+      .patch(`/api/stores/${storeId}`)
+      .auth(token, { type: 'bearer' })
+      .send({ currency: 'thb', timezone: 'Asia/Bangkok' })
+      .expect(200);
+    expect(updatedStore.body).toMatchObject({
+      currency: 'THB',
+      timezone: 'Asia/Bangkok',
+    });
+
+    // 2. Owner self-lockout guard
+    await http
+      .patch(`/api/users/${userId}`)
+      .auth(token, { type: 'bearer' })
+      .send({ isBanned: true })
+      .expect(400);
+    await http
+      .delete(`/api/users/${userId}`)
+      .auth(token, { type: 'bearer' })
+      .expect(400);
+
+    // 3. PO cancellation unblocks product & supplier archival
+    const supplierRes = await http
+      .post('/api/suppliers')
+      .auth(token, { type: 'bearer' })
+      .send({ storeId, name: `Cancel Supplier ${randomUUID()}` })
+      .expect(201);
+    const supplierId = (supplierRes.body as { id: string }).id;
+    const prodId = await createProduct(5);
+    const poRes = await http
+      .post('/api/purchase-orders')
+      .auth(token, { type: 'bearer' })
+      .send({
+        orderNumber: `PO-CANCEL-${randomUUID().slice(0, 8)}`,
+        branchId,
+        supplierId,
+        items: [{ productId: prodId, quantity: 4, unitCost: 3.5 }],
+      })
+      .expect(201);
+    const poId = (poRes.body as { id: string }).id;
+
+    // Supplier & product blocked while PO is open
+    await http
+      .delete(`/api/suppliers/${supplierId}`)
+      .auth(token, { type: 'bearer' })
+      .expect(409);
+    await http
+      .delete(`/api/products/${prodId}`)
+      .auth(token, { type: 'bearer' })
+      .expect(409);
+
+    // Cancel PO -> archival now succeeds
+    await http
+      .patch(`/api/purchase-orders/${poId}/cancel`)
+      .auth(token, { type: 'bearer' })
+      .send({ reason: 'Vendor discontinued item' })
+      .expect(200);
+    await http
+      .delete(`/api/suppliers/${supplierId}`)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    await http
+      .delete(`/api/products/${prodId}`)
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+
+    // 4. Refresh token family reuse detection + password change
+    const email = `hardening-${randomUUID()}@example.com`;
+    const initialPassword = 'password123';
+    const reg = await http
+      .post('/api/auth/register')
+      .send({ email, password: initialPassword })
+      .expect(201);
+    const rt1 = (reg.body as { refreshToken: string }).refreshToken;
+    const acc1 = (reg.body as { accessToken: string }).accessToken;
+    const rotated = await http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: rt1 })
+      .expect(201);
+    const rt2 = (rotated.body as { refreshToken: string }).refreshToken;
+    // Replaying rt1 revokes the entire family (including rt2)
+    await http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: rt1 })
+      .expect(401);
+    await http
+      .post('/api/auth/refresh')
+      .send({ refreshToken: rt2 })
+      .expect(401);
+
+    const changed = await http
+      .patch('/api/auth/password')
+      .auth(acc1, { type: 'bearer' })
+      .send({ currentPassword: initialPassword, newPassword: 'newpassword456' })
+      .expect(200);
+    expect((changed.body as { accessToken: string }).accessToken).toBeTruthy();
+
+    // 5. COGS / Gross Margin in branch-performance
+    const today = new Date().toISOString().slice(0, 10);
+    const perf = await http
+      .get('/api/statistics/branch-performance')
+      .query({ startDate: today, endDate: today, storeId })
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    const branches = (
+      perf.body as {
+        branches: Array<{
+          id: string;
+          cogs: string;
+          grossProfit: string;
+          grossMarginPct: string;
+        }>;
+      }
+    ).branches;
+    expect(branches.length).toBeGreaterThan(0);
+    expect(branches[0]).toEqual(
+      expect.objectContaining({
+        cogs: expect.any(String) as unknown,
+        grossProfit: expect.any(String) as unknown,
+        grossMarginPct: expect.any(String) as unknown,
+      }),
+    );
+
+    // 6. Owner API error log lookup endpoint
+    const errRes = await http
+      .get('/api/activity/errors')
+      .query({ limit: 5 })
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    expect(Array.isArray((errRes.body as { entries: unknown[] }).entries)).toBe(
+      true,
+    );
+  });
+
+  it('verifies Phase 2 features end-to-end (CSV bulk import, WAC on PO receipt, tax/discount/payment checkout, cash shift reconciliation, X-Request-Id & health)', async () => {
+    // 1. Enriched /api/health & X-Request-Id header
+    const healthRes = await http
+      .get('/api/health')
+      .set('X-Request-Id', 'e2e-phase2-req')
+      .expect(200);
+    expect(healthRes.headers['x-request-id']).toBe('e2e-phase2-req');
+    expect(healthRes.body).toMatchObject({
+      status: 'ok',
+      database: 'ok',
+      nodeVersion: expect.any(String) as unknown,
+      memoryRssMb: expect.any(Number) as unknown,
+    });
+
+    // 2. CSV bulk product import (dry-run + transactional import with opening stock)
+    const sku = `IMP-${randomUUID().slice(0, 8)}`;
+    const dryRun = await http
+      .post('/api/products/import')
+      .auth(token, { type: 'bearer' })
+      .send({
+        storeId,
+        branchId,
+        dryRun: true,
+        rows: [
+          {
+            sku,
+            name: 'Imported Espresso',
+            price: 100,
+            cost: 40,
+            categoryName: 'Import Coffee',
+            openingStock: 10,
+          },
+          { sku, name: 'Duplicate Row', price: 90, cost: 30 },
+        ],
+      })
+      .expect(201);
+    expect(dryRun.body).toMatchObject({
+      dryRun: true,
+      validCount: 1,
+      errorCount: 1,
+      createdCount: 0,
+    });
+
+    const committed = await http
+      .post('/api/products/import')
+      .auth(token, { type: 'bearer' })
+      .send({
+        storeId,
+        branchId,
+        dryRun: false,
+        rows: [
+          {
+            sku,
+            name: 'Imported Espresso',
+            price: 100,
+            cost: 40,
+            categoryName: 'Import Coffee',
+            openingStock: 10,
+          },
+        ],
+      })
+      .expect(201);
+    expect(committed.body).toMatchObject({
+      dryRun: false,
+      createdCount: 1,
+      errorCount: 0,
+    });
+
+    const importedProduct = await prisma.product.findFirstOrThrow({
+      where: { storeId, sku },
+    });
+
+    // 3. Weighted Average Cost (WAC) on Purchase Order receipt
+    // Existing: 10 units @ 40.00 -> Receive: 10 units @ 60.00 -> New WAC = 50.00
+    const wacSupplier = (
+      await http
+        .post('/api/suppliers')
+        .auth(token, { type: 'bearer' })
+        .send({ storeId, name: `WAC Supplier ${randomUUID().slice(0, 6)}` })
+        .expect(201)
+    ).body as { id: string };
+    const wacPo = (
+      await http
+        .post('/api/purchase-orders')
+        .auth(token, { type: 'bearer' })
+        .send({
+          orderNumber: `PO-WAC-${randomUUID().slice(0, 8)}`,
+          branchId,
+          supplierId: wacSupplier.id,
+          items: [
+            { productId: importedProduct.id, quantity: 10, unitCost: 60 },
+          ],
+        })
+        .expect(201)
+    ).body as { id: string };
+    await http
+      .post(`/api/purchase-orders/${wacPo.id}/receipts`)
+      .auth(token, { type: 'bearer' })
+      .send({
+        receiptId: randomUUID(),
+        items: [{ productId: importedProduct.id, quantity: 10 }],
+      })
+      .expect(201);
+
+    const updatedProd = await prisma.product.findUniqueOrThrow({
+      where: { id: importedProduct.id },
+    });
+    expect(Number(updatedProd.cost)).toBe(50);
+
+    // 4. Open Cash Shift -> Complete CASH Sale with discount & VAT -> Close Shift & Reconcile
+    const shiftRes = await http
+      .post('/api/cash-shifts/open')
+      .auth(token, { type: 'bearer' })
+      .send({ branchId, openingFloat: 1000, note: 'E2E shift' })
+      .expect(201);
+    const shiftId = (shiftRes.body as { id: string }).id;
+
+    // Duplicate open shift on same branch rejected with 409
+    await http
+      .post('/api/cash-shifts/open')
+      .auth(token, { type: 'bearer' })
+      .send({ branchId, openingFloat: 500 })
+      .expect(409);
+
+    // Sale: 2 x 100 = 200 subtotal, -20 discount = 180 taxable, 7% VAT = 12.60 -> 192.60 total
+    const saleRes = await http
+      .post('/api/sales-orders')
+      .auth(token, { type: 'bearer' })
+      .send({
+        orderNumber: `POS-TAX-${randomUUID().slice(0, 8)}`,
+        status: 'COMPLETED',
+        storeId,
+        branchId,
+        paymentMethod: 'CASH',
+        discountAmount: 20,
+        taxRate: 7,
+        items: [{ productId: importedProduct.id, quantity: 2 }],
+      })
+      .expect(201);
+    expect(saleRes.body).toMatchObject({
+      paymentMethod: 'CASH',
+      subtotal: '200',
+      discountAmount: '20',
+      taxAmount: '12.6',
+      totalAmount: '192.6',
+    });
+
+    // Close shift: expected = 1000 + 192.60 = 1192.60; counted = 1190 -> variance = -2.60
+    const closedShift = await http
+      .patch(`/api/cash-shifts/${shiftId}/close`)
+      .auth(token, { type: 'bearer' })
+      .send({ countedCash: 1190, note: 'E2E close' })
+      .expect(200);
+    expect(closedShift.body).toMatchObject({
+      status: 'CLOSED',
+      expectedCash: '1192.6',
+      countedCash: '1190',
+      variance: '-2.6',
+    });
   });
 });

@@ -17,6 +17,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import {
   OpenStockCountDto,
@@ -34,8 +35,14 @@ export class StockCountsController {
   constructor(private readonly counts: StockCountsService) {}
 
   @Get()
-  findAll(@Query() query: StockCountQueryDto) {
-    return this.counts.findAll(query);
+  findAll(
+    @Query() query: StockCountQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.counts.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get(':id')

@@ -7,20 +7,52 @@ import type {
   Store,
 } from "./api";
 
-export function formatCurrency(value: string | number | null | undefined) {
-  const numberValue = Number(value ?? 0);
+let activeCurrency = "USD";
+let activeTimeZone: string | undefined = undefined;
 
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(Number.isFinite(numberValue) ? numberValue : 0);
+export function setActiveStoreFormatting(config: {
+  currency?: string | null;
+  timezone?: string | null;
+}) {
+  activeCurrency = config.currency?.trim().toUpperCase() || "USD";
+  activeTimeZone = config.timezone?.trim() || undefined;
 }
 
-export function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+export function formatCurrency(
+  value: string | number | null | undefined,
+  currency?: string,
+) {
+  const numberValue = Number(value ?? 0);
+  const safeValue = Number.isFinite(numberValue) ? numberValue : 0;
+  const resolvedCurrency = currency || activeCurrency || "USD";
+
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: resolvedCurrency,
+    }).format(safeValue);
+  } catch {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    }).format(safeValue);
+  }
+}
+
+export function formatDateTime(value: string, timeZone?: string) {
+  const resolvedTimeZone = timeZone ?? activeTimeZone;
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      ...(resolvedTimeZone ? { timeZone: resolvedTimeZone } : {}),
+    }).format(new Date(value));
+  } catch {
+    return new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(value));
+  }
 }
 
 export function productStock(product: Product, inventory: InventoryStock[]) {

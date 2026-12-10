@@ -4,6 +4,7 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as classTransformer from 'class-transformer';
 import * as classValidator from 'class-validator';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import {
   API_ERROR_ID_HEADER,
@@ -13,6 +14,7 @@ import {
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, new ExpressAdapter());
 
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({
@@ -25,17 +27,25 @@ async function bootstrap() {
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({
     origin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000',
+    credentials: true,
     exposedHeaders: [API_ERROR_ID_HEADER],
   });
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('StorePilot API')
-    .setDescription('StorePilot backend API documentation')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+  const swaggerEnabled =
+    process.env.ENABLE_SWAGGER === 'true' ||
+    (process.env.ENABLE_SWAGGER !== 'false' &&
+      process.env.NODE_ENV !== 'production');
+
+  if (swaggerEnabled) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('StorePilot API')
+      .setDescription('StorePilot backend API documentation')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   await app.listen(process.env.PORT ?? 3001);
 }

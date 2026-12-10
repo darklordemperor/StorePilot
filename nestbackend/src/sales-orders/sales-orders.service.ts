@@ -4,14 +4,26 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { recordSaleActivity } from '../activity/record-activity';
+import {
+  resolveStoreTimezone,
+  zonedDayStart,
+  zonedNextDayStart,
+} from '../common/timezone';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
-import { Role, SalesOrderStatus } from '../generated/prisma/enums';
+import {
+  PaymentMethod,
+  PointEntryType,
+  Role,
+  SalesOrderStatus,
+} from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { computePromoDiscount } from '../promo-codes/promo-codes.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { CreateSalesRefundDto } from './dto/create-sales-refund.dto';
@@ -26,7 +38,7 @@ const orderDetailInclude = {
   items: { include: { product: true } },
   customer: true,
   branch: true,
-  store: { select: { name: true } },
+  store: { select: { name: true, timezone: true, currency: true } },
   user: { select: PUBLIC_USER_SELECT },
   stockMovements: true,
   refunds: {
@@ -123,20 +135,80 @@ export class SalesOrdersService {
       const items = dto.items.map((item) => {
         const product = productById.get(item.productId)!;
         const unitPrice = item.unitPrice ?? Number(product.price);
+        const unitCost = Number(product.cost ?? 0);
         const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
 
         return {
           productId: item.productId,
           quantity: item.quantity,
           unitPrice,
+          unitCost,
           lineTotal,
         };
       });
 
-      const totalAmount =
+      const subtotal =
         Math.round(
           items.reduce((total, item) => total + item.lineTotal, 0) * 100,
         ) / 100;
+      let promoCodeId: string | undefined;
+      let promoDiscount = 0;
+      if (dto.promoCode?.trim()) {
+        const normalizedCode = dto.promoCode.trim().toUpperCase();
+        const promo = await tx.promoCode.findUnique({
+          where: {
+            storeId_code: { storeId: dto.storeId, code: normalizedCode },
+          },
+        });
+        if (!promo) {
+          throw new NotFoundException(`Promo code ${normalizedCode} not found`);
+        }
+        promoDiscount = Number(
+          computePromoDiscount(promo, new Decimal(subtotal)).toFixed(2),
+        );
+        promoCodeId = promo.id;
+        await tx.promoCode.update({
+          where: { id: promo.id },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+
+      const pointsToRedeem = dto.pointsToRedeem ?? 0;
+      if (pointsToRedeem > 0) {
+        if (!dto.customerId) {
+          throw new BadRequestException(
+            'Select a customer to redeem loyalty points',
+          );
+        }
+        const agg = await tx.customerPointEntry.aggregate({
+          where: { customerId: dto.customerId },
+          _sum: { points: true },
+        });
+        const availablePoints = agg._sum.points ?? 0;
+        if (pointsToRedeem > availablePoints) {
+          throw new BadRequestException(
+            `Insufficient loyalty points (available: ${availablePoints})`,
+          );
+        }
+      }
+
+      const manualDiscount = Math.round((dto.discountAmount ?? 0) * 100) / 100;
+      if (manualDiscount > subtotal) {
+        throw new BadRequestException('Discount cannot exceed order subtotal');
+      }
+      const discountAmount = Math.min(
+        subtotal,
+        Math.round((manualDiscount + promoDiscount + pointsToRedeem) * 100) /
+          100,
+      );
+      const taxable = Math.max(
+        0,
+        Math.round((subtotal - discountAmount) * 100) / 100,
+      );
+      const taxAmount =
+        Math.round(taxable * ((dto.taxRate ?? 0) / 100) * 100) / 100;
+      const totalAmount = Math.round((taxable + taxAmount) * 100) / 100;
+      const paymentMethod = dto.paymentMethod ?? PaymentMethod.CASH;
 
       const status = dto.status ?? SalesOrderStatus.COMPLETED;
 
@@ -145,7 +217,13 @@ export class SalesOrdersService {
         data: {
           orderNumber: dto.orderNumber,
           status,
+          subtotal,
+          discountAmount,
+          taxAmount,
           totalAmount,
+          paymentMethod,
+          promoCodeId,
+          pointsRedeemed: pointsToRedeem,
           storeId: dto.storeId,
           branchId: dto.branchId,
           customerId: dto.customerId,
@@ -159,6 +237,18 @@ export class SalesOrdersService {
           user: { select: PUBLIC_USER_SELECT },
         },
       });
+
+      if (dto.customerId && pointsToRedeem > 0) {
+        await tx.customerPointEntry.create({
+          data: {
+            customerId: dto.customerId,
+            salesOrderId: salesOrder.id,
+            type: PointEntryType.REDEEM,
+            points: -pointsToRedeem,
+            note: `Redeemed on ${dto.orderNumber}`,
+          },
+        });
+      }
 
       // 6. If COMPLETED, deduct stock via inventory domain service & sync metrics
       if (status === SalesOrderStatus.COMPLETED) {
@@ -179,6 +269,19 @@ export class SalesOrdersService {
           productBuyCount: totalUnits,
           customerCount: dto.customerId ? 1 : 0,
         });
+
+        const earnedPoints = Math.floor(totalAmount / 10);
+        if (dto.customerId && earnedPoints > 0 && tx.customerPointEntry) {
+          await tx.customerPointEntry.create({
+            data: {
+              customerId: dto.customerId,
+              salesOrderId: salesOrder.id,
+              type: PointEntryType.EARN,
+              points: earnedPoints,
+              note: `Earned from ${dto.orderNumber}`,
+            },
+          });
+        }
       }
 
       await recordSaleActivity(
@@ -245,8 +348,9 @@ export class SalesOrdersService {
   }
 
   async report(query: SalesOrderReportQueryDto) {
-    const start = new Date(`${query.startDate}T00:00:00+07:00`);
-    const end = new Date(`${query.endDate}T00:00:00+07:00`);
+    const timeZone = await resolveStoreTimezone(this.prisma, query.storeId);
+    const start = zonedDayStart(query.startDate, timeZone);
+    const end = zonedDayStart(query.endDate, timeZone);
     if (
       !Number.isFinite(start.getTime()) ||
       !Number.isFinite(end.getTime()) ||
@@ -254,10 +358,11 @@ export class SalesOrdersService {
     ) {
       throw new BadRequestException('Choose a valid order date range');
     }
+    const endExclusive = zonedNextDayStart(query.endDate, timeZone);
     const orders = await this.prisma.salesOrder.findMany({
       where: {
         ...this.orderFilters(query),
-        createdAt: { gte: start, lt: new Date(end.getTime() + 86_400_000) },
+        createdAt: { gte: start, lt: endExclusive },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
@@ -520,11 +625,14 @@ export class SalesOrdersService {
               isActive: true,
               archivedAt: null,
             },
-            select: { id: true, price: true },
+            select: { id: true, price: true, cost: true },
           })
         : [];
       const prices = new Map(
         products.map((product) => [product.id, product.price]),
+      );
+      const costs = new Map(
+        products.map((product) => [product.id, product.cost]),
       );
       if (prices.size !== newProductIds.length) {
         throw new BadRequestException(
@@ -554,6 +662,7 @@ export class SalesOrdersService {
           create.push({
             productId: item.productId,
             unitPrice,
+            unitCost: costs.get(item.productId) ?? new Decimal(0),
             quantity: item.quantity,
             lineTotal,
           });

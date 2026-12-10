@@ -31,7 +31,8 @@ export class SalesOrderReportQueryDto {
   status?: SalesOrderStatus;
   @ApiProperty({
     format: 'date',
-    description: 'First order creation date in Asia/Bangkok.',
+    description:
+      'First order creation date in the store timezone (default Asia/Bangkok).',
   })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
@@ -39,7 +40,8 @@ export class SalesOrderReportQueryDto {
 
   @ApiProperty({
     format: 'date',
-    description: 'Last order creation date in Asia/Bangkok, inclusive.',
+    description:
+      'Last order creation date in the store timezone (default Asia/Bangkok), inclusive.',
   })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })

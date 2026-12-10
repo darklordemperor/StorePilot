@@ -9,6 +9,7 @@ import { ResourceState } from "@/components/resource-state";
 import { api, ApiError, type PurchaseOrderDetail, type PurchaseQuantity } from "@/lib/api";
 import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
+import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import {
   purchaseFieldClass,
@@ -97,9 +98,16 @@ function DeliveryForm({
   const [error, setError] = useState<Error | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [pending, setPending] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [saved, setSaved] = useState(false);
+  const [cancelledMessage, setCancelledMessage] = useState(false);
   const attempt = useRef<{ id: string; items: PurchaseQuantity[] } | null>(null);
-  const canReceive = order.remainingQuantity > 0;
+  const canReceive = order.remainingQuantity > 0 && order.status !== "CANCELLED";
+  const canCancel =
+    canManage(auth?.user.role) &&
+    (order.status === "ORDERED" || order.status === "PARTIALLY_RECEIVED");
+  const isPartiallyReceived = order.status === "PARTIALLY_RECEIVED";
   const productNames = new Map(order.items.map((item) => [item.productId, item.product.name]));
   const hasEnteredQuantity = Object.values(entered).some((quantity) => Number(quantity) > 0);
 
@@ -130,6 +138,29 @@ function DeliveryForm({
       setError(failure instanceof Error ? failure : new Error(t("requestFailed")));
     } finally {
       setPending(false);
+    }
+  }
+
+  async function cancelOrder() {
+    if (!auth || cancelling || pending) return;
+    setError(null);
+    setCancelling(true);
+    setSaved(false);
+    setCancelledMessage(false);
+    try {
+      const updated = await api.cancelPurchaseOrder(
+        auth.accessToken,
+        order.id,
+        cancelReason.trim() || undefined,
+      );
+      clearResourceCache("/purchase-orders", "/activity");
+      setCancelReason("");
+      setCancelledMessage(true);
+      onReceived(updated);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure : new Error(t("requestFailed")));
+    } finally {
+      setCancelling(false);
     }
   }
 
@@ -202,12 +233,45 @@ function DeliveryForm({
             {t("purchaseReceiptSaved")}
           </p>
         ) : null}
+        {cancelledMessage ? (
+          <p role="status" className="text-sm font-semibold text-success">
+            {t("purchaseOrderCancelled")}
+          </p>
+        ) : null}
+        {order.cancelReason ? (
+          <p className="rounded-md border border-ui-border bg-surface-muted p-3 text-sm text-foreground-secondary">
+            {order.cancelReason}
+          </p>
+        ) : null}
         {canReceive ? (
-          <PageAction type="submit" disabled={pending || !hasEnteredQuantity}>
+          <PageAction type="submit" disabled={pending || cancelling || !hasEnteredQuantity}>
             {t(pending ? "purchaseSaving" : "recordPurchaseReceipt")}
           </PageAction>
         ) : null}
       </form>
+      {canCancel ? (
+        <div className="space-y-3 border-t border-ui-border pt-4">
+          <label className="block max-w-md text-sm font-semibold">
+            {t("cancelPurchaseReason")}
+            <input
+              type="text"
+              className={purchaseFieldClass}
+              maxLength={500}
+              value={cancelReason}
+              disabled={cancelling || pending}
+              onChange={(event) => setCancelReason(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center justify-center rounded-md border border-rose-200 bg-surface px-3 text-sm font-semibold text-danger shadow-ui-control hover:bg-danger-surface disabled:opacity-50 dark:border-rose-900"
+            disabled={cancelling || pending}
+            onClick={() => void cancelOrder()}
+          >
+            {t(isPartiallyReceived ? "shortClosePurchaseOrder" : "cancelPurchaseOrder")}
+          </button>
+        </div>
+      ) : null}
       {order.receipts.length ? (
         <div className="space-y-3 border-t border-ui-border pt-4">
           <h3 className="text-sm font-bold">{t("purchaseReceiptHistory")}</h3>

@@ -9,6 +9,8 @@ describe('ProductsService', () => {
   it('deactivates and archives a product through its existing removal endpoint', async () => {
     const archived = {
       id: 'product-1',
+      name: 'Coffee',
+      storeId: 'store-1',
       archivedAt: new Date(),
       isActive: false,
     };
@@ -20,6 +22,9 @@ describe('ProductsService', () => {
       purchaseOrderLine: {
         fields: { quantity: 'quantity-field-reference' },
         findFirst: jest.fn().mockResolvedValue(null),
+      },
+      activityEvent: {
+        create: jest.fn().mockResolvedValue({ id: 'event-1' }),
       },
     };
     const prisma = {
@@ -33,5 +38,87 @@ describe('ProductsService', () => {
       where: { id: archived.id, archivedAt: null },
       data: { archivedAt: expect.any(Date) as unknown, isActive: false },
     });
+  });
+
+  it('creates, lists, finds, and updates products', async () => {
+    const product = { id: 'p-1', name: 'Latte', sku: 'LAT-1', storeId: 's-1' };
+    const prisma = {
+      product: {
+        create: jest.fn().mockResolvedValue(product),
+        findMany: jest.fn().mockResolvedValue([product]),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(product),
+        update: jest.fn().mockResolvedValue(product),
+      },
+    };
+    const service = new ProductsService(prisma as unknown as PrismaService);
+
+    await expect(
+      service.create({ name: 'Latte', sku: 'LAT-1', price: 5, storeId: 's-1' }),
+    ).resolves.toBe(product);
+    await expect(
+      service.findAll({ storeId: 's-1', search: 'Latte', page: 1, limit: 10 }),
+    ).resolves.toEqual([product]);
+    await expect(service.findOne('p-1')).resolves.toBe(product);
+    await expect(service.update('p-1', { price: 6 })).resolves.toBe(product);
+  });
+
+  it('validates dry-run CSV import duplicates and imports valid rows transactionally', async () => {
+    const tx = {
+      branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b-1' }) },
+      product: {
+        findMany: jest.fn().mockResolvedValueOnce([{ sku: 'EXIST-1' }]),
+        create: jest.fn().mockResolvedValue({ id: 'new-p' }),
+      },
+      category: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn().mockResolvedValue({ id: 'cat-1', name: 'Coffee' }),
+      },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: (op: (client: typeof tx) => unknown) => op(tx),
+    };
+    const inventoryDomain = { createBalance: jest.fn() };
+    const service = new ProductsService(
+      prisma as unknown as PrismaService,
+      inventoryDomain as never,
+    );
+
+    const preview = await service.importCatalog(
+      {
+        storeId: 's-1',
+        dryRun: true,
+        rows: [
+          { sku: 'EXIST-1', name: 'Old', price: 10 },
+          { sku: 'DUP-1', name: 'A', price: 5 },
+          { sku: 'DUP-1', name: 'B', price: 6 },
+        ],
+      },
+      'u-1',
+    );
+    expect(preview.errorCount).toBe(2);
+    expect(preview.createdCount).toBe(0);
+
+    tx.product.findMany.mockResolvedValueOnce([]);
+    const imported = await service.importCatalog(
+      {
+        storeId: 's-1',
+        branchId: 'b-1',
+        dryRun: false,
+        rows: [
+          {
+            sku: 'NEW-1',
+            name: 'Mocha',
+            price: 6.5,
+            cost: 2.5,
+            categoryName: 'Coffee',
+            openingStock: 12,
+          },
+        ],
+      },
+      'u-1',
+    );
+    expect(imported.createdCount).toBe(1);
+    expect(inventoryDomain.createBalance).toHaveBeenCalled();
   });
 });

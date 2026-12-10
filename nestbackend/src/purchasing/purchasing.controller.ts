@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -18,8 +19,13 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import {
+  CancelPurchaseOrderDto,
   CreatePurchaseOrderDto,
   PurchaseOrderQueryDto,
   ReceivePurchaseOrderDto,
@@ -36,14 +42,21 @@ export class SuppliersController {
   constructor(private readonly suppliers: SuppliersService) {}
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.suppliers.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.suppliers.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post()
-  create(@Body() dto: CreateSupplierDto) {
+  create(@Body() dto: CreateSupplierDto, @CurrentUser() user: CurrentUserType) {
+    assertStoreAccess(user, dto.storeId);
     return this.suppliers.create(dto);
   }
 
@@ -56,6 +69,19 @@ export class SuppliersController {
   ) {
     return this.suppliers.update(id, dto);
   }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER)
+  @Delete(':id')
+  @ApiOperation({
+    summary: 'Archive a supplier and preserve its purchase history',
+  })
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.suppliers.remove(id, user.userId);
+  }
 }
 
 @ApiTags('purchase-orders')
@@ -66,8 +92,14 @@ export class PurchaseOrdersController {
   constructor(private readonly orders: PurchaseOrdersService) {}
 
   @Get()
-  findAll(@Query() query: PurchaseOrderQueryDto) {
-    return this.orders.findAll(query);
+  findAll(
+    @Query() query: PurchaseOrderQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.orders.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get(':id')
@@ -96,5 +128,20 @@ export class PurchaseOrdersController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.orders.receive(id, dto, user.userId);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Patch(':id/cancel')
+  @ApiOperation({
+    summary:
+      'Cancel an unreceived purchase order or short-close remaining quantities',
+  })
+  cancel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelPurchaseOrderDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.orders.cancel(id, dto, user.userId);
   }
 }

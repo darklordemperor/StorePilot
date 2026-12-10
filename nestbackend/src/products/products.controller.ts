@@ -11,12 +11,22 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import {
+  CurrentUser,
+  type CurrentUser as CurrentUserType,
+} from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ImportProductsDto } from './dto/import-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
 
@@ -30,13 +40,35 @@ export class ProductsController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post()
-  create(@Body() dto: CreateProductDto) {
+  create(@Body() dto: CreateProductDto, @CurrentUser() user: CurrentUserType) {
+    assertStoreAccess(user, dto.storeId);
     return this.productsService.create(dto);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Post('import')
+  @ApiOperation({
+    summary: 'Validate (dry-run) or bulk import products and opening stock',
+  })
+  importCatalog(
+    @Body() dto: ImportProductsDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    assertStoreAccess(user, dto.storeId);
+    return this.productsService.importCatalog(dto, user.userId);
+  }
+
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.productsService.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.productsService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get(':id')
@@ -60,7 +92,10 @@ export class ProductsController {
   @ApiOperation({
     summary: 'Archive a product and preserve its inventory history',
   })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.productsService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.productsService.remove(id, user.userId);
   }
 }

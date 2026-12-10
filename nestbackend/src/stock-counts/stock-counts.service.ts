@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { recordStockCountActivity } from '../activity/record-activity';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
 import { StockCountStatus } from '../generated/prisma/enums';
@@ -200,6 +201,18 @@ export class StockCountsService {
         },
         include: detailIncludes,
       });
+      await recordStockCountActivity(
+        tx,
+        status === StockCountStatus.RECONCILED
+          ? 'STOCK_COUNT_RECONCILED'
+          : 'STOCK_COUNT_RECOUNT_REQUESTED',
+        actorId,
+        {
+          id: reviewed.id,
+          branchId: reviewed.branchId,
+          note: reason,
+        },
+      );
       return presentStockCount(reviewed);
     });
   }

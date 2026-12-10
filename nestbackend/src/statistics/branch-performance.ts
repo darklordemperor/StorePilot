@@ -1,4 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  DEFAULT_TIMEZONE,
+  resolveStoreTimezone,
+  zonedDayStart,
+  zonedNextDayStart,
+} from '../common/timezone';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 
@@ -11,14 +17,21 @@ type BranchPerformanceRow = {
   refunds: string;
   cancellations: string;
   netSales: string;
+  cogs: string;
+  grossProfit: string;
+  grossMarginPct: string;
   completedOrders: number;
   knownStockUnits: number;
   unknownStockProducts: number;
 };
 
-export function branchPerformanceRange(startDate: string, endDate: string) {
-  const start = new Date(`${startDate}T00:00:00+07:00`);
-  const last = new Date(`${endDate}T00:00:00+07:00`);
+export function branchPerformanceRange(
+  startDate: string,
+  endDate: string,
+  timeZone = DEFAULT_TIMEZONE,
+) {
+  const start = zonedDayStart(startDate, timeZone);
+  const last = zonedDayStart(endDate, timeZone);
   if (
     !Number.isFinite(start.getTime()) ||
     !Number.isFinite(last.getTime()) ||
@@ -28,14 +41,19 @@ export function branchPerformanceRange(startDate: string, endDate: string) {
       'Choose a valid branch performance date range',
     );
   }
-  return { start, end: new Date(last.getTime() + 86_400_000) };
+  return { start, end: zonedNextDayStart(endDate, timeZone) };
 }
 
 export async function getBranchPerformance(
   db: PrismaService,
   query: BranchPerformanceQueryDto,
 ) {
-  const { start, end } = branchPerformanceRange(query.startDate, query.endDate);
+  const timeZone = await resolveStoreTimezone(db, query.storeId);
+  const { start, end } = branchPerformanceRange(
+    query.startDate,
+    query.endDate,
+    timeZone,
+  );
   const storeId = query.storeId ?? null;
   const branches = await db.$queryRaw<BranchPerformanceRow[]>`
     WITH bounds AS (
@@ -111,13 +129,31 @@ export async function getBranchPerformance(
       SELECT "branchId", COALESCE(SUM(quantity) FILTER (WHERE quantity >= 0), 0)::double precision AS units,
         COUNT(*) FILTER (WHERE quantity IS NULL OR quantity < 0)::integer AS unknown
       FROM historical_balances GROUP BY "branchId"
+    ), cogs AS (
+      SELECT o."branchId",
+        COALESCE(SUM(GREATEST(i."quantity" - i."refundedQuantity", 0) * COALESCE(i."unitCost", 0)), 0) AS amount
+      FROM orders o
+      JOIN "SalesOrderItem" i ON i."salesOrderId" = o."id"
+      CROSS JOIN bounds
+      WHERE o."status" <> 'CANCELLED'
+        AND o."soldAt" >= bounds."startUtc"
+        AND o."soldAt" < bounds."endUtc"
+      GROUP BY o."branchId"
     )
     SELECT b.*, COALESCE(sales.gross, 0)::text AS "grossSales", COALESCE(refunds.amount, 0)::text AS refunds,
       COALESCE(cancellations.amount, 0)::text AS cancellations,
       (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0))::text AS "netSales",
+      ROUND(COALESCE(cogs.amount, 0), 2)::text AS cogs,
+      ROUND((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0), 2)::text AS "grossProfit",
+      CASE
+        WHEN (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) > 0
+        THEN ROUND((((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0)) / (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0))) * 100, 1)::text
+        ELSE '0.0'
+      END AS "grossMarginPct",
       COALESCE(sales."completedOrders", 0) AS "completedOrders", COALESCE(stock.units, 0) AS "knownStockUnits", COALESCE(stock.unknown, 0) AS "unknownStockProducts"
     FROM branches b LEFT JOIN sales ON sales."branchId" = b."id" LEFT JOIN refunds ON refunds."branchId" = b."id"
     LEFT JOIN cancellations ON cancellations."branchId" = b."id" LEFT JOIN stock ON stock."branchId" = b."id"
+    LEFT JOIN cogs ON cogs."branchId" = b."id"
     ORDER BY (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) DESC, b."name", b."id"
   `;
   return { startDate: query.startDate, endDate: query.endDate, branches };

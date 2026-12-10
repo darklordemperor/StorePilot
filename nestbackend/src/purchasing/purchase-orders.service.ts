@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
+import { recordPurchaseActivity } from '../activity/record-activity';
 import type { Prisma } from '../generated/prisma/client';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  CancelPurchaseOrderDto,
   CreatePurchaseOrderDto,
   PurchaseOrderQueryDto,
   ReceivePurchaseOrderDto,
@@ -44,12 +46,16 @@ function purchaseTotals(
     receivedQuantity: number;
     unitCost: Decimal;
   }>,
+  status?: PurchaseOrderStatus,
 ) {
   return {
-    remainingQuantity: items.reduce(
-      (total, item) => total + item.quantity - item.receivedQuantity,
-      0,
-    ),
+    remainingQuantity:
+      status === PurchaseOrderStatus.CANCELLED
+        ? 0
+        : items.reduce(
+            (total, item) => total + item.quantity - item.receivedQuantity,
+            0,
+          ),
     totalAmount: items
       .reduce(
         (total, item) =>
@@ -79,7 +85,9 @@ export class PurchaseOrdersService {
           }
         : query.view === 'received'
           ? PurchaseOrderStatus.RECEIVED
-          : undefined;
+          : query.view === 'cancelled'
+            ? PurchaseOrderStatus.CANCELLED
+            : undefined;
     const orders = await this.prisma.purchaseOrder.findMany({
       where: {
         branchId: query.branchId,
@@ -103,7 +111,7 @@ export class PurchaseOrdersService {
     });
     return orders.map(({ items, ...order }) => ({
       ...order,
-      ...purchaseTotals(items),
+      ...purchaseTotals(items, order.status),
     }));
   }
 
@@ -112,7 +120,7 @@ export class PurchaseOrdersService {
       where: { id },
       include: detailIncludes,
     });
-    return { ...order, ...purchaseTotals(order.items) };
+    return { ...order, ...purchaseTotals(order.items, order.status) };
   }
 
   create(dto: CreatePurchaseOrderDto, actorId: string) {
@@ -125,12 +133,12 @@ export class PurchaseOrdersService {
         throw new BadRequestException('Choose a non-archived branch');
 
       const supplier = await tx.supplier.findFirst({
-        where: { id: supplierId, storeId: branch.storeId },
+        where: { id: supplierId, storeId: branch.storeId, archivedAt: null },
         select: { id: true },
       });
       if (!supplier)
         throw new BadRequestException(
-          'Choose a supplier from the branch store',
+          'Choose an active supplier from the branch store',
         );
 
       const productIds = items.map((item) => item.productId);
@@ -154,7 +162,14 @@ export class PurchaseOrdersService {
         },
         include: detailIncludes,
       });
-      return { ...order, ...purchaseTotals(order.items) };
+      const totals = purchaseTotals(order.items, order.status);
+      await recordPurchaseActivity(tx, 'PURCHASE_ORDERED', actorId, {
+        id: order.id,
+        orderNumber: order.orderNumber,
+        branchId: order.branchId,
+        amount: totals.totalAmount,
+      });
+      return { ...order, ...totals };
     });
   }
 
@@ -198,6 +213,8 @@ export class PurchaseOrdersService {
         throw new ConflictException(
           'This purchase order has already been received',
         );
+      if (order.status === PurchaseOrderStatus.CANCELLED)
+        throw new ConflictException('This purchase order has been cancelled');
       const remainingByProduct = new Map(
         order.items.map((item) => [
           item.productId,
@@ -225,6 +242,7 @@ export class PurchaseOrdersService {
       await tx.purchaseReceiptLine.createMany({
         data: items.map((item) => ({ ...item, purchaseReceiptId: receiptId })),
       });
+      await this.updateWeightedAverageCosts(tx, order.items, items);
       await this.inventory.receivePurchaseStock(
         tx,
         { receiptId, branchId: order.branchId, items },
@@ -251,7 +269,132 @@ export class PurchaseOrdersService {
         },
         include: detailIncludes,
       });
-      return { ...updated, ...purchaseTotals(updated.items) };
+      const totals = purchaseTotals(updated.items, updated.status);
+      await recordPurchaseActivity(tx, 'PURCHASE_RECEIVED', actorId, {
+        id: updated.id,
+        orderNumber: updated.orderNumber,
+        branchId: updated.branchId,
+        relatedId: receiptId,
+      });
+      return { ...updated, ...totals };
     });
+  }
+
+  cancel(id: string, dto: CancelPurchaseOrderDto, actorId: string) {
+    const reason = dto.reason?.trim() || null;
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "PurchaseOrder" WHERE "id" = ${id} FOR UPDATE
+      `;
+      if (!locked.length)
+        throw new NotFoundException('Purchase order not found');
+
+      const order = await tx.purchaseOrder.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
+
+      if (order.status === PurchaseOrderStatus.CANCELLED) {
+        return this.findOne(id, tx);
+      }
+      if (order.status === PurchaseOrderStatus.RECEIVED) {
+        throw new ConflictException(
+          'This purchase order has already been received',
+        );
+      }
+
+      const now = new Date();
+      const hasReceivedUnits = order.items.some(
+        (item) => item.receivedQuantity > 0,
+      );
+
+      const updated = await tx.purchaseOrder.update({
+        where: { id },
+        data: {
+          status: hasReceivedUnits
+            ? PurchaseOrderStatus.RECEIVED
+            : PurchaseOrderStatus.CANCELLED,
+          cancelledAt: now,
+          cancelledById: actorId,
+          cancelReason: reason,
+          ...(hasReceivedUnits
+            ? {
+                items: {
+                  update: order.items
+                    .filter((item) => item.quantity > item.receivedQuantity)
+                    .map((item) => ({
+                      where: {
+                        purchaseOrderId_productId: {
+                          purchaseOrderId: id,
+                          productId: item.productId,
+                        },
+                      },
+                      data: { quantity: item.receivedQuantity },
+                    })),
+                },
+              }
+            : {}),
+        },
+        include: detailIncludes,
+      });
+
+      const totals = purchaseTotals(updated.items, updated.status);
+      await recordPurchaseActivity(tx, 'PURCHASE_CANCELLED', actorId, {
+        id: updated.id,
+        orderNumber: updated.orderNumber,
+        branchId: updated.branchId,
+        amount: totals.totalAmount,
+        note: reason,
+      });
+      return { ...updated, ...totals };
+    });
+  }
+
+  private async updateWeightedAverageCosts(
+    tx: TransactionClient,
+    orderLines: Array<{ productId: string; unitCost: Decimal }>,
+    receivedItems: Array<{ productId: string; quantity: number }>,
+  ) {
+    if (
+      !tx.inventoryStock?.aggregate ||
+      !tx.product?.findUnique ||
+      !tx.product?.update
+    ) {
+      return;
+    }
+    const costByProduct = new Map(
+      orderLines.map((line) => [
+        line.productId,
+        new PurchaseTotal(line.unitCost),
+      ]),
+    );
+    for (const { productId, quantity } of receivedItems) {
+      const unitCost = costByProduct.get(productId);
+      if (!unitCost || quantity <= 0) continue;
+      const [stockSum, product] = await Promise.all([
+        tx.inventoryStock.aggregate({
+          where: { productId },
+          _sum: { quantity: true },
+        }),
+        tx.product.findUnique({
+          where: { id: productId },
+          select: { cost: true },
+        }),
+      ]);
+      const currentOnHand = Math.max(stockSum._sum.quantity ?? 0, 0);
+      const currentCost = new PurchaseTotal(product?.cost ?? 0);
+      const nextCost =
+        currentOnHand <= 0
+          ? unitCost.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+          : currentCost
+              .times(currentOnHand)
+              .plus(unitCost.times(quantity))
+              .dividedBy(currentOnHand + quantity)
+              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+      await tx.product.update({
+        where: { id: productId },
+        data: { cost: nextCost.toFixed(2) },
+      });
+    }
   }
 }

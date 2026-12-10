@@ -1082,3 +1082,31 @@ test('owners search activity on desktop and Thai mobile while staff cannot open 
     assert.equal((await call('/activity', { token })).status, 403);
   });
 });
+
+test('manager runs CSV bulk product import, opens and closes a cash shift with Z-Report, and views active sessions', { timeout: 90_000 }, async () => {
+  const suffix = randomUUID().slice(0, 8);
+  const sku = `CSV-${suffix}`;
+
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/products');
+    const csvBox = page.locator('textarea').first();
+    await csvBox.fill(`sku,name,price,cost,category,openingStock\n${sku},Browser Espresso ${suffix},95,40,Coffee,5`);
+    await page.getByRole('button', { name: 'Preview (Dry-Run)', exact: true }).click();
+    await page.getByText('Valid rows: 1', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
+    await page.getByText('Products imported successfully', { exact: false }).waitFor();
+
+    await openDashboardPage(page, '/dashboard/cash-shifts');
+    await page.getByRole('button', { name: 'Open cash shift', exact: true }).click();
+    await page.getByText('Cash shift opened', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close shift', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Close shift', exact: true }).last().click();
+    await page.getByText('Cash shift closed and reconciled', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Z-Report', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Print report', exact: true }).waitFor();
+
+    await openDashboardPage(page, '/dashboard/settings');
+    await page.getByRole('heading', { name: 'Active sessions', exact: true }).waitFor();
+  });
+});

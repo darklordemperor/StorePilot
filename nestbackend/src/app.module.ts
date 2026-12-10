@@ -1,16 +1,21 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ActivityModule } from './activity/activity.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BranchesModule } from './branches/branches.module';
+import { CashShiftsModule } from './cash-shifts/cash-shifts.module';
 import { CategoriesModule } from './categories/categories.module';
+import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 import { CustomersModule } from './customers/customers.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProductsModule } from './products/products.module';
+import { PromoCodesModule } from './promo-codes/promo-codes.module';
 import { PurchasingModule } from './purchasing/purchasing.module';
 import { SalesOrderItemsModule } from './sales-order-items/sales-order-items.module';
 import { SalesOrdersModule } from './sales-orders/sales-orders.module';
@@ -24,6 +29,13 @@ import { UsersModule } from './users/users.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60_000,
+        limit: Number(process.env.API_THROTTLE_LIMIT) || 120,
+        skipIf: () => process.env.THROTTLE_DISABLED === 'true',
+      },
+    ]),
     PrismaModule,
     AuthModule,
     HealthModule,
@@ -31,8 +43,10 @@ import { UsersModule } from './users/users.module';
     ActivityModule,
     StoresModule,
     BranchesModule,
+    CashShiftsModule,
     CategoriesModule,
     ProductsModule,
+    PromoCodesModule,
     InventoryModule,
     StockMovementsModule,
     StockCountsModule,
@@ -44,6 +58,10 @@ import { UsersModule } from './users/users.module';
     SalesOrderItemsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestLoggerMiddleware).forRoutes('*');
+  }
+}

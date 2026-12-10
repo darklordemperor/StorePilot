@@ -28,5 +28,7 @@ export function PurchaseStatusBadge({ status }: { status: PurchaseOrder["status"
       return <Badge tone="amber">{t("purchasePartiallyReceived")}</Badge>;
     case "RECEIVED":
       return <Badge tone="emerald">{t("purchaseReceived")}</Badge>;
+    case "CANCELLED":
+      return <Badge tone="rose">{t("purchaseCancelled")}</Badge>;
   }
 }

@@ -175,4 +175,40 @@ describe('ApiExceptionFilter', () => {
       logger.mockRestore();
     }
   });
+
+  it('maps Prisma P2002, P2025, generic Prisma errors, and unexpected non-HTTP errors', async () => {
+    const log = { write: jest.fn().mockResolvedValue(undefined) };
+    const filter = new ApiExceptionFilter(log as never);
+    const makeHost = () => {
+      const json = jest.fn();
+      const status = jest.fn().mockReturnValue({ json });
+      const setHeader = jest.fn();
+      return {
+        status,
+        json,
+        host: {
+          switchToHttp: () => ({
+            getResponse: () => ({ status, setHeader }),
+            getRequest: () => ({ method: 'POST', url: '/api/test' }),
+          }),
+        } as never,
+      };
+    };
+
+    const h1 = makeHost();
+    await filter.catch({ code: 'P2002', clientVersion: '7.7.0' }, h1.host);
+    expect(h1.status).toHaveBeenCalledWith(409);
+
+    const h2 = makeHost();
+    await filter.catch({ code: 'P2025', clientVersion: '7.7.0' }, h2.host);
+    expect(h2.status).toHaveBeenCalledWith(404);
+
+    const h3 = makeHost();
+    await filter.catch({ code: 'P2003', clientVersion: '7.7.0' }, h3.host);
+    expect(h3.status).toHaveBeenCalledWith(409);
+
+    const h4 = makeHost();
+    await filter.catch(new Error('boom'), h4.host);
+    expect(h4.status).toHaveBeenCalledWith(500);
+  });
 });

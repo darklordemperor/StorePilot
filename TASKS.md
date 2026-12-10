@@ -260,3 +260,31 @@ This document is an actionable engineering specification for AI coding agents an
      ```
 - **Acceptance Criteria**:
   - All unit tests, ESLint checks, Next.js production build, NestJS build, and `docker compose config` pass cleanly.
+
+---
+
+## Completed Feature Phases (Post-Refactor Roadmap)
+
+### [x] Phase 1 — Multi-Tenant Hardening, Purchasing Lifecycle & Costing
+- Store ISO-4217 `currency` and IANA `timezone` settings, owner self-lockout guard, and tenant store isolation.
+- Purchase Order cancellation/short-close (`PATCH /api/purchase-orders/:id/cancel`) and supplier archival (`DELETE /api/suppliers/:id`).
+- Refresh token family rotation & reuse revocation, `HttpOnly` refresh cookies, `PATCH /api/auth/password`, and `POST /api/auth/logout-all`.
+- `SalesOrderItem.unitCost` snapshot and COGS / Gross Profit / Gross Margin % in `GET /api/statistics/branch-performance`.
+- Owner API error log lookup (`GET /api/activity/errors`).
+
+### [x] Phase 2 — POS Checkout, WAC Costing, CSV Import, Cash Shifts & CI Gates
+- Dynamic store `currency` & `timezone` formatting via `StoreContextProvider` and global store switcher + default branch pre-selection.
+- Weighted Average Cost (WAC) recalculation on Purchase Order receipts.
+- POS SKU/barcode quick-scan, discounts, VAT/tax, payment methods (`CASH`/`CARD`/`QR`/`TRANSFER`), and updated printable receipts.
+- CSV bulk product & opening-stock import with dry-run preview (`POST /api/products/import`).
+- Branch cash drawer shifts (`CashShift`: open/close/reconcile variance) and `/dashboard/cash-shifts` UI.
+- CI quality gates (`sonar-project.properties`, Jest `coverageThreshold`, `npm run lint:cpd`), structured JSON request logging (`X-Request-Id`), enriched `/api/health`, and `scripts/backup-staging.ps1`.
+
+### [x] Phase 3 — Promo Codes, Loyalty Ledger, Z-Report, Labels, Sessions & Frontend LCOV
+- PostgreSQL HTTP E2E tests for Phase 2 features (`25/25` passing).
+- Global `activeStoreId` filtering across dashboard pages.
+- Store-scoped `PromoCode` rules engine (`PERCENTAGE` / `FIXED`) wired into POS checkout.
+- Append-only `CustomerPointEntry` loyalty points ledger (`GET/POST /api/customers/:id/points`, earn on sale, redeem at checkout).
+- Mid-shift `CashShiftMovement` (`CASH_IN`/`CASH_OUT`/`SAFE_DROP`) and printable End-of-Day Z-Report (`GET /api/cash-shifts/:id/z-report`).
+- One-click low-stock PO generation, store-unique `Product.barcode`, printable shelf labels, and formula-safe CSV exports across Branch Performance, Cash Shifts, and Activity logs.
+- Active session management (`GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`), route-level `@Throttle` hardening, expanded Playwright browser E2E, and frontend LCOV coverage (`test:frontend:cov`) wired into SonarQube and CI.

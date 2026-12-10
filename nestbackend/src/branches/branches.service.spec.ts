@@ -44,4 +44,35 @@ describe('BranchesService', () => {
       'Receive outstanding purchase orders',
     );
   });
+
+  it('creates, lists, finds, and guards store changes on branches with purchase history', async () => {
+    const branch = { id: 'branch-1', name: 'Central', storeId: 'store-1' };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ storeId: 'store-1' }]),
+      purchaseOrder: { findFirst: jest.fn().mockResolvedValue({ id: 'po-1' }) },
+      branch: {
+        create: jest.fn().mockResolvedValue(branch),
+        findMany: jest.fn().mockResolvedValue([branch]),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(branch),
+        update: jest.fn().mockResolvedValue(branch),
+      },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: (op: (client: typeof tx) => unknown) => op(tx),
+    };
+    const service = new BranchesService(prisma as unknown as PrismaService);
+
+    await expect(
+      service.create({ name: 'Central', storeId: 'store-1' }),
+    ).resolves.toBe(branch);
+    await expect(service.findAll('store-1')).resolves.toEqual([branch]);
+    await expect(service.findOne('branch-1')).resolves.toBe(branch);
+    await expect(
+      service.update('branch-1', { storeId: 'store-2' }),
+    ).rejects.toThrow('cannot change stores');
+    await expect(service.update('branch-1', { name: 'Renamed' })).resolves.toBe(
+      branch,
+    );
+  });
 });

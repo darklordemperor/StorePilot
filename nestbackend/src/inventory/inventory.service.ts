@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
@@ -42,17 +45,10 @@ export class InventoryService {
       };
     }
 
-    const skip =
-      query?.offset !== undefined
-        ? query.offset
-        : query?.page && query?.limit
-          ? (query.page - 1) * query.limit
-          : undefined;
-
     return this.prisma.inventoryStock.findMany({
       where,
       take: query?.limit,
-      skip,
+      skip: resolvePaginationSkip(query),
       orderBy: { updatedAt: 'desc' },
       include: { product: true, branch: true },
     });

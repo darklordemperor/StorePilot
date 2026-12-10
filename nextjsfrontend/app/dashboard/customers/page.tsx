@@ -7,6 +7,7 @@ import { DataTable, EmptyState, PageAction, Section, StatCard } from "@/componen
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/dashboard-data";
@@ -22,6 +23,7 @@ const pageSize = 20;
 export default function CustomersPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
+  const { activeStoreId } = useStoreContext();
   const labels = useCustomerResourceLabels();
   const canEdit = canManage(auth?.user.role);
   const canDelete = auth?.user.role === "OWNER";
@@ -36,10 +38,11 @@ export default function CustomersPage() {
   const [isSaving, setIsSaving] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);
   const directoryHeading = useRef<HTMLDivElement>(null);
+  const effectiveStoreId = storeId || activeStoreId;
   const loadDirectory = useCallback(
     (token: string) =>
-      api.customerDirectory(token, { search, storeId, segmentId, limit: pageSize, offset: page * pageSize }),
-    [search, storeId, segmentId, page],
+      api.customerDirectory(token, { search, storeId: effectiveStoreId, segmentId, limit: pageSize, offset: page * pageSize }),
+    [search, effectiveStoreId, segmentId, page],
   );
   const directory = useApiResource(loadDirectory);
   const customerStores = stores.data ?? [];

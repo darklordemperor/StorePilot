@@ -1,13 +1,15 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -20,12 +22,21 @@ type AuthUserRecord = {
   name: string | null;
   role: Role;
   isBanned: boolean;
+  storeId?: string | null;
+  branchId?: string | null;
   createdAt: Date;
 };
 
 type PublicUser = Pick<
   AuthUserRecord,
-  'id' | 'email' | 'name' | 'role' | 'isBanned' | 'createdAt'
+  | 'id'
+  | 'email'
+  | 'name'
+  | 'role'
+  | 'isBanned'
+  | 'storeId'
+  | 'branchId'
+  | 'createdAt'
 >;
 
 @Injectable()
@@ -82,21 +93,36 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    await this.pruneExpiredRefreshTokens(user.id);
     return this.createAuthResponse(user);
   }
 
   async refresh(refreshTokenDto: RefreshTokenDto) {
+    if (!refreshTokenDto.refreshToken) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
     const tokenHash = this.hashRefreshToken(refreshTokenDto.refreshToken);
     const storedToken = await this.prisma.refreshToken.findFirst({
-      where: {
-        tokenHash,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
+      where: { tokenHash },
       include: { user: true },
     });
 
     if (!storedToken) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    if (storedToken.revokedAt) {
+      if (storedToken.familyId) {
+        await this.prisma.refreshToken.updateMany({
+          where: { familyId: storedToken.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    if (storedToken.expiresAt <= new Date()) {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
@@ -109,10 +135,15 @@ export class AuthService {
       throw new UnauthorizedException('Your account is banned');
     }
 
-    return this.createAuthResponse(storedToken.user);
+    await this.pruneExpiredRefreshTokens(storedToken.user.id);
+    return this.createAuthResponse(storedToken.user, storedToken.familyId);
   }
 
   async logout(refreshTokenDto: RefreshTokenDto) {
+    if (!refreshTokenDto.refreshToken) {
+      return { success: true };
+    }
+
     const tokenHash = this.hashRefreshToken(refreshTokenDto.refreshToken);
 
     await this.prisma.refreshToken.updateMany({
@@ -121,6 +152,48 @@ export class AuthService {
     });
 
     return { success: true };
+  }
+
+  async logoutAll(userId: string) {
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    return { success: true };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException(
+        'New password must be different from your current password',
+      );
+    }
+
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+
+    const isPasswordValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    return this.createAuthResponse(updated);
   }
 
   async getProfile(userId: string) {
@@ -132,6 +205,8 @@ export class AuthService {
         name: true,
         role: true,
         isBanned: true,
+        storeId: true,
+        branchId: true,
         createdAt: true,
       },
     });
@@ -139,7 +214,56 @@ export class AuthService {
     return user;
   }
 
-  private async createAuthResponse(user: AuthUserRecord) {
+  async listSessions(userId: string) {
+    return this.prisma.refreshToken.findMany({
+      where: {
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: {
+        id: true,
+        familyId: true,
+        createdAt: true,
+        expiresAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async revokeSession(userId: string, sessionId: string) {
+    const existing = await this.prisma.refreshToken.findFirst({
+      where: { id: sessionId, userId, revokedAt: null },
+      select: { id: true, familyId: true },
+    });
+    if (!existing) {
+      throw new UnauthorizedException('Active session not found');
+    }
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, familyId: existing.familyId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    return { message: 'Session revoked' };
+  }
+
+  private async pruneExpiredRefreshTokens(userId: string) {
+    const deleteMany = (
+      this.prisma.refreshToken as {
+        deleteMany?: (args: unknown) => Promise<unknown>;
+      }
+    ).deleteMany;
+    if (typeof deleteMany !== 'function') return;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - this.refreshTokenDays);
+    await deleteMany({
+      where: {
+        userId,
+        OR: [{ expiresAt: { lt: new Date() } }, { revokedAt: { lt: cutoff } }],
+      },
+    });
+  }
+
+  private async createAuthResponse(user: AuthUserRecord, familyId?: string) {
     const accessToken = await this.signAccessToken(user);
     const refreshToken = this.createRefreshToken();
     const refreshTokenHash = this.hashRefreshToken(refreshToken);
@@ -148,6 +272,7 @@ export class AuthService {
 
     await this.prisma.refreshToken.create({
       data: {
+        familyId: familyId ?? randomUUID(),
         tokenHash: refreshTokenHash,
         expiresAt,
         userId: user.id,
@@ -188,6 +313,8 @@ export class AuthService {
       name: user.name,
       role: user.role,
       isBanned: user.isBanned,
+      storeId: user.storeId ?? null,
+      branchId: user.branchId ?? null,
       createdAt: user.createdAt,
     };
   }

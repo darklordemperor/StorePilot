@@ -1,12 +1,15 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { api, type BranchPerformanceQuery, type BranchPerformanceRow } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { useApiResource } from "@/lib/use-api-resource";
 
@@ -21,6 +24,7 @@ function currentMonth(): BranchPerformanceQuery {
 
 export default function BranchPerformancePage() {
   const { t } = usePreferences();
+  const { activeStoreId } = useStoreContext();
   const stores = useApiResource(api.stores);
   const [fields, setFields] = useState(currentMonth);
   const [range, setRange] = useState(fields);
@@ -29,7 +33,10 @@ export default function BranchPerformancePage() {
     fields.startDate !== range.startDate ||
     fields.endDate !== range.endDate ||
     fields.storeId !== range.storeId;
-  const load = useCallback((token: string) => api.branchPerformance(token, range), [range]);
+  const load = useCallback(
+    (token: string) => api.branchPerformance(token, { ...range, storeId: range.storeId || activeStoreId || undefined }),
+    [range, activeStoreId],
+  );
   const report = useApiResource(load);
   const branches = report.data?.branches ?? [];
 
@@ -38,8 +45,33 @@ export default function BranchPerformancePage() {
     if (!invalid && modified) setRange(fields);
   }
 
+  function exportCsv() {
+    downloadCsv(`storepilot-branch-performance-${range.startDate}-${range.endDate}.csv`, [
+      [t("branch"), t("stores"), "Gross Sales", "Refunds", "Net Sales", "COGS", "Gross Profit", "Margin %", "Completed Orders"],
+      ...branches.map((row) => [
+        row.name,
+        row.storeName,
+        row.grossSales,
+        row.refunds,
+        row.netSales,
+        row.cogs ?? "0.00",
+        row.grossProfit ?? "0.00",
+        row.grossMarginPct ?? "0.00",
+        row.completedOrders,
+      ]),
+    ]);
+  }
+
   return (
-    <DashboardShell title={t("branchPerformance")} description={t("branchPerformanceDescription")}>
+    <DashboardShell
+      title={t("branchPerformance")}
+      description={t("branchPerformanceDescription")}
+      action={
+        <PageAction onClick={exportCsv} disabled={!branches.length}>
+          <Download size={16} aria-hidden="true" /> {t("exportCsv")}
+        </PageAction>
+      }
+    >
       <div className="space-y-6">
         <Section title={t("branchReportPeriod")}>
           <form onSubmit={apply} aria-label={t("branchReportPeriod")} className="space-y-3">
@@ -128,6 +160,9 @@ export default function BranchPerformancePage() {
                   columns={[
                     t("branch"),
                     t("branchNetSales"),
+                    t("branchCogs"),
+                    t("branchGrossProfit"),
+                    t("branchGrossMargin"),
                     t("branchCompletedOrders"),
                     t("branchGrossSales"),
                     t("branchRefunds"),
@@ -149,6 +184,16 @@ export default function BranchPerformancePage() {
                       className={`whitespace-nowrap font-bold ${Number(branch.netSales) < 0 ? "text-danger" : "text-foreground"}`}
                     >
                       {formatCurrency(branch.netSales)}
+                    </span>,
+                    formatCurrency(branch.cogs ?? 0),
+                    <span
+                      key="gp"
+                      className={`whitespace-nowrap font-semibold ${Number(branch.grossProfit ?? 0) < 0 ? "text-danger" : "text-success"}`}
+                    >
+                      {formatCurrency(branch.grossProfit ?? 0)}
+                    </span>,
+                    <span key="margin" className="whitespace-nowrap tabular-nums">
+                      {branch.grossMarginPct ?? "0.0"}%
                     </span>,
                     branch.completedOrders.toLocaleString(),
                     formatCurrency(branch.grossSales),

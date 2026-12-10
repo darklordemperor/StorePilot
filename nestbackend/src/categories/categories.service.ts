@@ -11,8 +11,9 @@ export class CategoriesService {
     return this.prisma.category.create({ data: dto });
   }
 
-  findAll() {
+  findAll(storeId?: string) {
     return this.prisma.category.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: { createdAt: 'desc' },
       include: { store: true },
     });

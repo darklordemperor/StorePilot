@@ -13,6 +13,7 @@ import {
   ShoppingCart,
   Shuffle,
   Users,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -20,6 +21,7 @@ import { AppChromeControls } from "@/components/app-chrome-controls";
 import { ProtectedRoute } from "@/components/protected-route";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { canAdminUsers } from "@/lib/roles";
 import type { Role } from "@/lib/auth";
 import type { TranslationKey } from "@/lib/i18n";
@@ -41,6 +43,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard/stock-movements", labelKey: "stockMovements", icon: Shuffle },
   { href: "/dashboard/customers", labelKey: "customers", icon: Users },
   { href: "/dashboard/sales-orders", labelKey: "salesOrders", icon: ReceiptText },
+  { href: "/dashboard/cash-shifts", labelKey: "cashShifts", icon: Wallet },
   { href: "/dashboard/activity", labelKey: "activityHistory", icon: History, roles: ["OWNER"] },
   { href: "/dashboard/settings", labelKey: "settings", icon: Settings, roles: ["OWNER"] },
 ];
@@ -59,6 +62,7 @@ export function DashboardShell({
   const pathname = usePathname();
   const { auth, logout } = useAuth();
   const { t } = usePreferences();
+  const { stores, activeStoreId, setActiveStoreId } = useStoreContext();
   const visibleNavItems = navItems.filter(
     (item) => !item.roles || (auth?.user.role && item.roles.includes(auth.user.role)),
   );
@@ -77,6 +81,26 @@ export function DashboardShell({
               <div className="mt-0.5 text-xs font-medium text-foreground-secondary">{t("operationsConsole")}</div>
             </div>
           </div>
+
+          {stores.length > 1 ? (
+            <div className="border-b border-ui-border/80 px-4 py-3">
+              <label className="block text-xs font-semibold text-foreground-secondary">
+                {t("activeStore")}
+                <select
+                  aria-label={t("activeStore")}
+                  value={activeStoreId}
+                  onChange={(event) => setActiveStoreId(event.target.value)}
+                  className="mt-1.5 h-9 w-full rounded-md border border-control-border bg-surface px-2.5 text-xs font-semibold text-foreground shadow-ui-field"
+                >
+                  {stores.map((store) => (
+                    <option key={store.id} value={store.id}>
+                      {store.name} ({store.currency ?? "THB"})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
 
           <nav aria-label={t("dashboardNavigation")} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
             {visibleNavItems.map((item) => {
@@ -182,7 +206,15 @@ export function DashboardShell({
             </nav>
           </header>
 
-          <main id="dashboard-content" tabIndex={-1} className="min-w-0 scroll-mt-44 px-4 py-6 sm:px-5 lg:scroll-mt-24 lg:px-8">{children}</main>
+          <main id="dashboard-content" tabIndex={-1} className="min-w-0 scroll-mt-44 px-4 py-6 sm:px-5 lg:scroll-mt-24 lg:px-8">
+            {auth?.user && auth.user.role !== "OWNER" && auth.user.storeId === null ? (
+              <div role="status" className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                <p className="font-bold">{t("unassignedStoreTitle")}</p>
+                <p className="mt-1">{t("unassignedStoreDescription")}</p>
+              </div>
+            ) : null}
+            {children}
+          </main>
         </div>
       </div>
     </ProtectedRoute>

@@ -20,7 +20,7 @@ import {
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 
-const purchaseOrderViews = ['awaiting', 'received'] as const;
+const purchaseOrderViews = ['awaiting', 'received', 'cancelled'] as const;
 
 export class PurchaseOrderQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: purchaseOrderViews })
@@ -98,4 +98,15 @@ export class ReceivePurchaseOrderDto {
   @ValidateNested({ each: true })
   @Type(() => PurchaseQuantityDto)
   items: PurchaseQuantityDto[];
+}
+
+export class CancelPurchaseOrderDto {
+  @ApiPropertyOptional({ maxLength: 500 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }

@@ -179,6 +179,10 @@ export function Field({
   value,
   onChange,
   disabled,
+  required,
+  minLength,
+  min,
+  step,
   type = "text",
 }: {
   label: string;
@@ -186,6 +190,10 @@ export function Field({
   value?: string;
   onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
   disabled?: boolean;
+  required?: boolean;
+  minLength?: number;
+  min?: string;
+  step?: string;
   type?: string;
 }) {
   return (
@@ -196,6 +204,10 @@ export function Field({
         value={value}
         onChange={onChange}
         disabled={disabled}
+        required={required}
+        minLength={minLength}
+        min={min}
+        step={step}
         placeholder={placeholder}
         className="mt-2 h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field outline-none transition placeholder:text-foreground-muted focus:border-primary focus:ring-4 focus:ring-primary/20 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:shadow-none"
       />

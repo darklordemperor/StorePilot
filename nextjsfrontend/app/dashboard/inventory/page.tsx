@@ -8,6 +8,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
 import type { InventoryStock } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
@@ -21,8 +22,15 @@ import { StockTransferQueue } from "./stock-transfer-queue";
 export default function InventoryPage() {
   const { t } = usePreferences();
   const { auth } = useAuth();
-  const loadInventory = useCallback((token: string) => api.inventory(token), []);
-  const { data, error, isLoading, reload } = useApiResource<InventoryStock[]>(loadInventory, "dashboard:inventory");
+  const { activeStoreId } = useStoreContext();
+  const loadInventory = useCallback(
+    (token: string) => api.inventory(token, activeStoreId ? { storeId: activeStoreId } : undefined),
+    [activeStoreId],
+  );
+  const { data, error, isLoading, reload } = useApiResource<InventoryStock[]>(
+    loadInventory,
+    `dashboard:inventory:${activeStoreId || "all"}`,
+  );
   const rules = useApiResource(api.inventoryReorderRules);
   const inventory = data ?? [];
   const columns = [t("product"), t("branch"), t("onHand"), t("minimumStock"), t("targetStock"), t("neededStock"), t("value"), t("status")];
@@ -57,11 +65,46 @@ export default function InventoryPage() {
       </div>
 
       <div className={`mt-6 grid items-start gap-6 ${canManage(auth?.user.role) ? "xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]" : ""}`}>
-        <Section title={t("lowStock")}>
+        <Section
+          title={t("lowStock")}
+          aside={
+            canManage(auth?.user.role) && low.length > 0 ? (
+              <Link
+                href={`/dashboard/purchases?create=1&branchId=${encodeURIComponent(low[0].branchId)}&productId=${encodeURIComponent(low[0].productId)}&qty=${low[0].needed}`}
+                className="inline-flex h-8 items-center rounded-md border border-control-border bg-surface px-2.5 text-xs font-semibold text-primary shadow-ui-control hover:bg-surface-muted"
+              >
+                {t("generatePo")} ({low.length})
+              </Link>
+            ) : null
+          }
+        >
           <ResourceState {...descriptions} isLoading={loading} error={loadError} isEmpty={!low.length} emptyTitle={t("noLowStock")} emptyDescription={t("noLowStockDescription")} onRetry={retry}>
-            <DataTable stackOnMobile columns={columns.slice(0, 6)} rows={low.map(({ product, branch, quantity, minimum, target, needed }) => [
-              product, branch, quantity, minimum, target, <span key="needed" className="font-bold text-warning">{needed}</span>,
-            ])} />
+            <DataTable
+              stackOnMobile
+              columns={[
+                ...columns.slice(0, 6),
+                ...(canManage(auth?.user.role) ? [t("actions")] : []),
+              ]}
+              rows={low.map(({ product, branch, productId, branchId, quantity, minimum, target, needed }) => [
+                product,
+                branch,
+                quantity,
+                minimum,
+                target,
+                <span key="needed" className="font-bold text-warning">{needed}</span>,
+                ...(canManage(auth?.user.role)
+                  ? [
+                      <Link
+                        key="restock"
+                        href={`/dashboard/purchases?create=1&branchId=${encodeURIComponent(branchId)}&productId=${encodeURIComponent(productId)}&qty=${needed}`}
+                        className="inline-flex min-h-9 items-center justify-center rounded-md border border-control-border bg-surface px-2.5 text-xs font-semibold text-primary shadow-ui-control hover:bg-surface-muted"
+                      >
+                        {t("restockPo")}
+                      </Link>,
+                    ]
+                  : []),
+              ])}
+            />
           </ResourceState>
         </Section>
         {canManage(auth?.user.role) ? <ReorderRuleEditor rules={rules.data ?? []} rulesReady={!rules.isLoading && !rules.error} onSaved={() => { clearResourceCache("/inventory-stock/reorder-rules"); rules.reload(); }} /> : null}

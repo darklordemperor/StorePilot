@@ -1,5 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { recordCatalogArchiveActivity } from '../activity/record-activity';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
+import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSupplierDto, UpdateSupplierDto } from './dto/supplier.dto';
 
@@ -18,11 +23,7 @@ export class SuppliersService {
         name: search ? { contains: search, mode: 'insensitive' } : undefined,
       },
       take: query.limit,
-      skip:
-        query.offset ??
-        (query.page && query.limit
-          ? (query.page - 1) * query.limit
-          : undefined),
+      skip: resolvePaginationSkip(query),
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
   }
@@ -36,6 +37,51 @@ export class SuppliersService {
   }
 
   update(id: string, dto: UpdateSupplierDto) {
-    return this.prisma.supplier.update({ where: { id }, data: dto });
+    return this.prisma.supplier.update({
+      where: { id, archivedAt: null },
+      data: dto,
+    });
+  }
+
+  remove(id: string, actorId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const archived = await tx.supplier.updateMany({
+        where: { id, archivedAt: null },
+        data: { archivedAt: new Date() },
+      });
+      if (archived.count) {
+        const outstanding = await tx.purchaseOrder.findFirst({
+          where: {
+            supplierId: id,
+            status: {
+              in: [
+                PurchaseOrderStatus.ORDERED,
+                PurchaseOrderStatus.PARTIALLY_RECEIVED,
+              ],
+            },
+          },
+          select: { id: true },
+        });
+        if (outstanding) {
+          throw new ConflictException(
+            'Receive or cancel outstanding purchase orders before archiving this supplier',
+          );
+        }
+      }
+      const supplier = await tx.supplier.findUniqueOrThrow({ where: { id } });
+      if (archived.count) {
+        await recordCatalogArchiveActivity(
+          tx,
+          'SUPPLIER_ARCHIVED',
+          actorId ?? null,
+          {
+            id: supplier.id,
+            label: supplier.name,
+            storeId: supplier.storeId,
+          },
+        );
+      }
+      return supplier;
+    });
   }
 }

@@ -23,6 +23,10 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { CreateSalesRefundDto } from './dto/create-sales-refund.dto';
@@ -44,12 +48,19 @@ export class SalesOrdersController {
     @Body() dto: CreateSalesOrderDto,
     @CurrentUser() user: CurrentUserType,
   ) {
+    assertStoreAccess(user, dto.storeId);
     return this.salesOrdersService.create(dto, user.userId);
   }
 
   @Get()
-  findAll(@Query() query: SalesOrderQueryDto) {
-    return this.salesOrdersService.findAll(query);
+  findAll(
+    @Query() query: SalesOrderQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get('summary')
@@ -72,8 +83,14 @@ export class SalesOrdersController {
   @ApiOperation({
     summary: 'Retrieve the filtered sales report across all pages',
   })
-  report(@Query() query: SalesOrderReportQueryDto) {
-    return this.salesOrdersService.report(query);
+  report(
+    @Query() query: SalesOrderReportQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.report({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get(':id')

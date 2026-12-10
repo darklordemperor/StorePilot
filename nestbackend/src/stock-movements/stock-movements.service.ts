@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
@@ -49,17 +52,10 @@ export class StockMovementsService {
       ];
     }
 
-    const skip =
-      query?.offset !== undefined
-        ? query.offset
-        : query?.page && query?.limit
-          ? (query.page - 1) * query.limit
-          : undefined;
-
     return this.prisma.stockMovement.findMany({
       where,
       take: query?.limit,
-      skip,
+      skip: resolvePaginationSkip(query),
       orderBy: { createdAt: 'desc' },
       include: {
         product: true,

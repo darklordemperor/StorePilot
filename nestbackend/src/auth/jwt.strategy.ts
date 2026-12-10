@@ -37,6 +37,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         email: true,
         role: true,
         isBanned: true,
+        storeId: true,
+        branchId: true,
       },
     });
 
@@ -46,6 +48,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       );
     }
 
-    return { userId: user.id, email: user.email, role: user.role };
+    return {
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+      storeId: user.storeId,
+      branchId: user.branchId,
+    };
   }
 }

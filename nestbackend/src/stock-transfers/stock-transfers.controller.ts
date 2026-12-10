@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateStockTransferDto } from './dto/create-stock-transfer.dto';
 import { StockTransfersService } from './stock-transfers.service';
@@ -30,8 +31,14 @@ export class StockTransfersController {
   constructor(private readonly transfers: StockTransfersService) {}
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.transfers.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.transfers.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Post()

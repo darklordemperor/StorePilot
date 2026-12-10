@@ -27,6 +27,24 @@ enum ActivityAction {
   TRANSFER_CANCELLED
   STOCK_ADJUSTED
   USER_ROLE_CHANGED
+  USER_BANNED
+  USER_UNBANNED
+  USER_DELETED
+  PURCHASE_ORDERED
+  PURCHASE_RECEIVED
+  PURCHASE_CANCELLED
+  STOCK_COUNT_RECONCILED
+  STOCK_COUNT_RECOUNT_REQUESTED
+  PRODUCT_ARCHIVED
+  BRANCH_ARCHIVED
+  SUPPLIER_ARCHIVED
+  CASH_SHIFT_OPENED
+  CASH_SHIFT_CLOSED
+  CASH_SHIFT_MOVEMENT_RECORDED
+  PROMO_CODE_CREATED
+  PROMO_CODE_UPDATED
+  PROMO_CODE_DELETED
+  LOYALTY_POINTS_ADJUSTED
 }
 
 model ActivityEvent {
@@ -79,6 +97,7 @@ enum PurchaseOrderStatus {
   ORDERED
   PARTIALLY_RECEIVED
   RECEIVED
+  CANCELLED
 }
 
 enum StockCountStatus {
@@ -86,6 +105,36 @@ enum StockCountStatus {
   PENDING_REVIEW
   RECONCILED
   RECOUNT_REQUIRED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  QR
+  TRANSFER
+}
+
+enum CashShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum PromoDiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum CashShiftMovementType {
+  CASH_IN
+  CASH_OUT
+  SAFE_DROP
+}
+
+enum PointEntryType {
+  EARN
+  REDEEM
+  REVERSAL
+  ADJUSTMENT
 }
 
 model User {
@@ -107,11 +156,15 @@ model User {
   approvedTransfers    StockTransfer[]   @relation("TransferApprover")
   receivedTransfers    StockTransfer[]   @relation("TransferReceiver")
   cancelledTransfers   StockTransfer[]   @relation("TransferCanceller")
-  purchaseOrders       PurchaseOrder[]
+  purchaseOrders          PurchaseOrder[]   @relation("PurchaseOrderCreator")
+  cancelledPurchaseOrders PurchaseOrder[]   @relation("PurchaseOrderCanceller")
   purchaseReceipts     PurchaseReceipt[]
-  openedStockCounts    StockCount[]      @relation("StockCountOpener")
-  submittedStockCounts StockCount[]      @relation("StockCountSubmitter")
-  reviewedStockCounts  StockCount[]      @relation("StockCountReviewer")
+  openedStockCounts       StockCount[]      @relation("StockCountOpener")
+  submittedStockCounts    StockCount[]      @relation("StockCountSubmitter")
+  reviewedStockCounts     StockCount[]      @relation("StockCountReviewer")
+  openedCashShifts        CashShift[]         @relation("CashShiftOpener")
+  closedCashShifts        CashShift[]         @relation("CashShiftCloser")
+  cashShiftMovements      CashShiftMovement[]
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -121,6 +174,7 @@ model User {
 
 model RefreshToken {
   id        String    @id @default(uuid())
+  familyId  String    @default(uuid())
   tokenHash String
   expiresAt DateTime
   revokedAt DateTime?
@@ -130,6 +184,8 @@ model RefreshToken {
   updatedAt DateTime  @updatedAt
 
   @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
 }
 
 model Store {
@@ -137,6 +193,8 @@ model Store {
   name             String
   code             String?           @unique
   description      String?
+  currency         String            @default("USD")
+  timezone         String            @default("Asia/Bangkok")
   branches         Branch[]
   users            User[]
   categories       Category[]
@@ -145,6 +203,7 @@ model Store {
   customerSegments CustomerSegment[]
   salesOrders      SalesOrder[]
   suppliers        Supplier[]
+  promoCodes       PromoCode[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 }
@@ -167,6 +226,7 @@ model Branch {
   purchaseOrders    PurchaseOrder[]
   salesRefunds      SalesRefund[]
   stockCounts       StockCount[]
+  cashShifts        CashShift[]
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
 
@@ -192,6 +252,7 @@ model Product {
   id                   String                 @id @default(uuid())
   name                 String
   sku                  String
+  barcode              String?
   description          String?
   price                Decimal                @default(0)
   cost                 Decimal                @default(0)
@@ -214,6 +275,7 @@ model Product {
   updatedAt            DateTime               @updatedAt
 
   @@unique([storeId, sku])
+  @@unique([storeId, barcode])
   @@index([storeId])
   @@index([categoryId])
 }
@@ -361,39 +423,45 @@ model StockTransferLine {
 }
 
 model Supplier {
-  id        String          @id @default(uuid())
-  storeId   String
-  name      String
-  email     String?
-  phone     String?
-  createdAt DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime        @updatedAt @db.Timestamptz(3)
-  store     Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orders    PurchaseOrder[]
+  id         String          @id @default(uuid())
+  storeId    String
+  name       String
+  email      String?
+  phone      String?
+  archivedAt DateTime?       @db.Timestamptz(3)
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime        @updatedAt @db.Timestamptz(3)
+  store      Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders     PurchaseOrder[]
 
   @@unique([storeId, name])
 }
 
 model PurchaseOrder {
-  id          String              @id @default(uuid())
-  orderNumber String
-  status      PurchaseOrderStatus @default(ORDERED)
-  branchId    String
-  supplierId  String
-  orderedById String?
-  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime            @updatedAt @db.Timestamptz(3)
-  branch      Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  supplier    Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  orderedBy   User?               @relation(fields: [orderedById], references: [id], onDelete: SetNull)
-  items       PurchaseOrderLine[]
-  receipts    PurchaseReceipt[]
+  id            String              @id @default(uuid())
+  orderNumber   String
+  status        PurchaseOrderStatus @default(ORDERED)
+  branchId      String
+  supplierId    String
+  orderedById   String?
+  cancelledById String?
+  cancelReason  String?
+  cancelledAt   DateTime?           @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
+  branch        Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  supplier      Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  orderedBy     User?               @relation("PurchaseOrderCreator", fields: [orderedById], references: [id], onDelete: SetNull)
+  cancelledBy   User?               @relation("PurchaseOrderCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  items         PurchaseOrderLine[]
+  receipts      PurchaseReceipt[]
 
   @@unique([branchId, orderNumber])
   @@index([status, createdAt, id])
   @@index([createdAt, id])
   @@index([supplierId])
   @@index([orderedById])
+  @@index([cancelledById])
 }
 
 model PurchaseOrderLine {
@@ -441,9 +509,10 @@ model Customer {
   phone       String?
   address     String?
   storeId     String
-  store       Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  salesOrders SalesOrder[]
-  createdAt   DateTime     @default(now())
+  store        Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  salesOrders  SalesOrder[]
+  pointEntries CustomerPointEntry[]
+  createdAt    DateTime             @default(now())
   updatedAt   DateTime     @updatedAt
 
   @@index([storeId])
@@ -466,21 +535,29 @@ model SalesOrder {
   id             String           @id @default(uuid())
   orderNumber    String
   status         SalesOrderStatus @default(COMPLETED)
+  subtotal       Decimal          @default(0) @db.Decimal(18, 2)
+  discountAmount Decimal          @default(0) @db.Decimal(18, 2)
+  taxAmount      Decimal          @default(0) @db.Decimal(18, 2)
   totalAmount    Decimal          @default(0)
   refundedAmount Decimal          @default(0)
+  paymentMethod  PaymentMethod        @default(CASH)
+  promoCodeId    String?
+  pointsRedeemed Int                  @default(0)
   storeId        String
   branchId       String
   customerId     String?
   userId         String?
-  store          Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  branch         Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  customer       Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  user           User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  store          Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  branch         Branch               @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer       Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  promoCode      PromoCode?           @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   items          SalesOrderItem[]
   refunds        SalesRefund[]
   stockMovements StockMovement[]
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  pointEntries   CustomerPointEntry[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
 
   @@unique([storeId, orderNumber])
   @@index([storeId])
@@ -488,6 +565,7 @@ model SalesOrder {
   @@index([customerId])
   @@index([customerId, status, createdAt, id])
   @@index([userId])
+  @@index([promoCodeId])
 }
 
 model SalesOrderItem {
@@ -495,6 +573,7 @@ model SalesOrderItem {
   quantity         Int
   refundedQuantity Int               @default(0)
   unitPrice        Decimal
+  unitCost         Decimal           @default(0) @db.Decimal(18, 2)
   lineTotal        Decimal
   salesOrderId     String
   productId        String
@@ -554,4 +633,77 @@ model BusinessStatistic {
   createdAt          DateTime @default(now())
 
   @@index([date])
+}
+
+model CashShift {
+  id           String          @id @default(uuid())
+  branchId     String
+  status       CashShiftStatus @default(OPEN)
+  openingFloat Decimal         @db.Decimal(18, 2)
+  expectedCash Decimal?        @db.Decimal(18, 2)
+  countedCash  Decimal?        @db.Decimal(18, 2)
+  variance     Decimal?        @db.Decimal(18, 2)
+  note         String?
+  openedById   String?
+  closedById   String?
+  openedAt     DateTime        @default(now()) @db.Timestamptz(3)
+  closedAt     DateTime?       @db.Timestamptz(3)
+  branch       Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  openedBy     User?               @relation("CashShiftOpener", fields: [openedById], references: [id], onDelete: SetNull)
+  closedBy     User?               @relation("CashShiftCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  movements    CashShiftMovement[]
+
+  @@index([branchId, status, openedAt])
+  @@index([openedAt, id])
+}
+
+model CashShiftMovement {
+  id          String                @id @default(uuid())
+  cashShiftId String
+  type        CashShiftMovementType
+  amount      Decimal               @db.Decimal(18, 2)
+  reason      String?
+  userId      String?
+  createdAt   DateTime              @default(now()) @db.Timestamptz(3)
+  cashShift   CashShift             @relation(fields: [cashShiftId], references: [id], onDelete: Cascade)
+  user        User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([cashShiftId, createdAt])
+}
+
+model PromoCode {
+  id             String            @id @default(uuid())
+  storeId        String
+  code           String
+  description    String?
+  type           PromoDiscountType
+  value          Decimal           @db.Decimal(18, 2)
+  minOrderAmount Decimal           @default(0) @db.Decimal(18, 2)
+  maxUses        Int?
+  usedCount      Int               @default(0)
+  isActive       Boolean           @default(true)
+  startsAt       DateTime?         @db.Timestamptz(3)
+  expiresAt      DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+  store          Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  salesOrders    SalesOrder[]
+
+  @@unique([storeId, code])
+  @@index([storeId, isActive])
+}
+
+model CustomerPointEntry {
+  id           String         @id @default(uuid())
+  customerId   String
+  salesOrderId String?
+  type         PointEntryType
+  points       Int
+  note         String?
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  customer     Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder?    @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, createdAt])
+  @@index([salesOrderId])
 }

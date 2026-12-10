@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
@@ -18,11 +19,12 @@ export function StockCountStarter({
   close: () => void;
 }) {
   const { t } = usePreferences();
+  const { defaultBranchId } = useStoreContext();
   const labels = useStockCountResourceLabels();
   const { auth } = useAuth();
   const branches = useApiResource(api.branches);
   const activeBranches = branches.data?.filter((branch) => !branch.archivedAt) ?? [];
-  const [branchId, setBranchId] = useState("");
+  const [branchId, setBranchId] = useState(defaultBranchId ?? "");
   const [selection, setSelection] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);

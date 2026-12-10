@@ -1,3 +1,4 @@
+import * as bcrypt from 'bcryptjs';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '../generated/prisma/enums';
@@ -18,6 +19,7 @@ describe('AuthService', () => {
     refreshToken: {
       create: jest.Mock;
       findFirst: jest.Mock;
+      findMany: jest.Mock;
       update: jest.Mock;
       updateMany: jest.Mock;
     };
@@ -50,6 +52,7 @@ describe('AuthService', () => {
     refreshToken: {
       create: jest.fn(),
       findFirst: jest.fn(),
+      findMany: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },
@@ -96,6 +99,8 @@ describe('AuthService', () => {
       name: user.name,
       role: Role.STAFF,
       isBanned: false,
+      storeId: null,
+      branchId: null,
       createdAt: user.createdAt,
     });
     expect(prisma.refreshToken.create.mock.calls.length).toBeGreaterThan(0);
@@ -177,5 +182,119 @@ describe('AuthService', () => {
     await expect(
       service.refresh({ refreshToken: 'non-existent-token' }),
     ).rejects.toThrow('Invalid refresh token');
+    await expect(service.refresh({})).rejects.toThrow('Invalid refresh token');
+  });
+
+  it('revokes entire token family on refresh token reuse and rejects expired tokens', async () => {
+    prisma.refreshToken.findFirst.mockResolvedValueOnce({
+      id: 'token-1',
+      familyId: 'fam-1',
+      revokedAt: new Date(),
+      expiresAt: new Date(Date.now() + 60_000),
+      user,
+    });
+
+    await expect(
+      service.refresh({ refreshToken: 'reused-token' }),
+    ).rejects.toThrow('Invalid refresh token');
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { familyId: 'fam-1', revokedAt: null },
+      data: expect.objectContaining({
+        revokedAt: expect.any(Date) as unknown,
+      }) as unknown,
+    });
+
+    prisma.refreshToken.findFirst.mockResolvedValueOnce({
+      id: 'token-2',
+      familyId: 'fam-2',
+      revokedAt: null,
+      expiresAt: new Date(Date.now() - 10_000),
+      user,
+    });
+    await expect(
+      service.refresh({ refreshToken: 'expired-token' }),
+    ).rejects.toThrow('Invalid refresh token');
+  });
+
+  it('handles logout, logoutAll, getProfile, and changePassword', async () => {
+    await expect(service.logout({})).resolves.toEqual({ success: true });
+    await expect(service.logout({ refreshToken: 'rt-1' })).resolves.toEqual({
+      success: true,
+    });
+    await expect(service.logoutAll(user.id)).resolves.toEqual({
+      success: true,
+    });
+
+    prisma.user.findUniqueOrThrow.mockResolvedValueOnce({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      isBanned: false,
+      storeId: null,
+      branchId: null,
+      createdAt: user.createdAt,
+    });
+    await expect(service.getProfile(user.id)).resolves.toMatchObject({
+      email: user.email,
+    });
+
+    await expect(
+      service.changePassword(user.id, {
+        currentPassword: 'samepassword',
+        newPassword: 'samepassword',
+      }),
+    ).rejects.toThrow('different');
+
+    const hashed = await bcrypt.hash('password123', 4);
+    prisma.user.findUniqueOrThrow.mockResolvedValueOnce({
+      ...user,
+      passwordHash: hashed,
+    });
+    await expect(
+      service.changePassword(user.id, {
+        currentPassword: 'wrongpassword',
+        newPassword: 'newpassword123',
+      }),
+    ).rejects.toThrow('Current password is incorrect');
+
+    prisma.user.findUniqueOrThrow.mockResolvedValueOnce({
+      ...user,
+      passwordHash: hashed,
+    });
+    prisma.user.update = jest.fn().mockResolvedValueOnce(user);
+    const changed = await service.changePassword(user.id, {
+      currentPassword: 'password123',
+      newPassword: 'newpassword123',
+    });
+    expect(changed.accessToken).toBe('access-token');
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalled();
+  });
+
+  it('lists and revokes active refresh sessions', async () => {
+    prisma.refreshToken.findMany.mockResolvedValueOnce([
+      { id: 'sess-1', familyId: 'fam-1' },
+    ]);
+    await expect(service.listSessions(user.id)).resolves.toEqual([
+      { id: 'sess-1', familyId: 'fam-1' },
+    ]);
+
+    prisma.refreshToken.findFirst.mockResolvedValueOnce(null);
+    await expect(service.revokeSession(user.id, 'missing')).rejects.toThrow(
+      'Active session not found',
+    );
+
+    prisma.refreshToken.findFirst.mockResolvedValueOnce({
+      id: 'sess-1',
+      familyId: 'fam-1',
+    });
+    await expect(service.revokeSession(user.id, 'sess-1')).resolves.toEqual({
+      message: 'Session revoked',
+    });
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: user.id, familyId: 'fam-1', revokedAt: null },
+      }),
+    );
   });
 });

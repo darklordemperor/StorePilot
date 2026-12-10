@@ -20,6 +20,11 @@ export class UpdateProductDto {
   @IsString()
   sku?: string;
 
+  @ApiPropertyOptional({ example: '8851234567890' })
+  @IsOptional()
+  @IsString()
+  barcode?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
