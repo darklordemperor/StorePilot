@@ -17,6 +17,16 @@ import { StatisticsService } from './statistics.service';
 export class StatisticsController {
   constructor(private readonly statisticsService: StatisticsService) {}
 
+  @Get('alerts')
+  alerts(
+    @Query('storeId') storeId: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.operationalAlerts(
+      resolveTenantStoreId(user, storeId),
+    );
+  }
+
   @Get('branch-performance')
   branchPerformance(
     @Query() query: BranchPerformanceQueryDto,

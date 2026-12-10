@@ -125,20 +125,37 @@ export class CashShiftsService {
       const cashOrders = await tx.salesOrder.findMany({
         where: {
           branchId: shift.branchId,
-          paymentMethod: PaymentMethod.CASH,
+          OR: [
+            { paymentMethod: PaymentMethod.CASH },
+            { payments: { some: { method: PaymentMethod.CASH } } },
+          ],
           status: {
             in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.REFUNDED],
           },
           createdAt: { gte: shift.openedAt, lte: closedAt },
         },
-        select: { totalAmount: true, refundedAmount: true },
+        select: {
+          totalAmount: true,
+          refundedAmount: true,
+          payments: { select: { method: true, amount: true } },
+        },
       });
 
       let netCashSales = new Decimal(0);
       for (const order of cashOrders) {
-        netCashSales = netCashSales
-          .add(new Decimal(order.totalAmount))
-          .sub(new Decimal(order.refundedAmount));
+        const cashPortion = order.payments?.length
+          ? order.payments
+              .filter((p) => p.method === PaymentMethod.CASH)
+              .reduce(
+                (sum, p) => sum.add(new Decimal(p.amount)),
+                new Decimal(0),
+              )
+          : new Decimal(order.totalAmount);
+        const refund = new Decimal(order.refundedAmount);
+        const cashRefund = refund.greaterThan(cashPortion)
+          ? cashPortion
+          : refund;
+        netCashSales = netCashSales.add(cashPortion).sub(cashRefund);
       }
 
       let netDrawerMovements = new Decimal(0);
@@ -260,6 +277,7 @@ export class CashShiftsService {
         taxAmount: true,
         totalAmount: true,
         refundedAmount: true,
+        payments: { select: { method: true, amount: true } },
       },
     });
 
@@ -281,9 +299,21 @@ export class CashShiftsService {
       totalDiscounts = totalDiscounts.add(new Decimal(order.discountAmount));
       totalTax = totalTax.add(new Decimal(order.taxAmount));
       totalRefunds = totalRefunds.add(refund);
-      byPaymentMethod[order.paymentMethod] = byPaymentMethod[
-        order.paymentMethod
-      ].add(total.sub(refund));
+      if (order.payments?.length) {
+        for (const p of order.payments) {
+          byPaymentMethod[p.method] = byPaymentMethod[p.method].add(
+            new Decimal(p.amount),
+          );
+        }
+        if (refund.greaterThan(0)) {
+          byPaymentMethod[order.paymentMethod] =
+            byPaymentMethod[order.paymentMethod].sub(refund);
+        }
+      } else {
+        byPaymentMethod[order.paymentMethod] = byPaymentMethod[
+          order.paymentMethod
+        ].add(total.sub(refund));
+      }
     }
 
     return {

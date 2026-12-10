@@ -39,6 +39,51 @@ export function formatCurrency(
   }
 }
 
+export function formatYmdInTimeZone(
+  value: Date | number | string = Date.now(),
+  timeZone?: string,
+) {
+  const date = value instanceof Date ? value : new Date(value);
+  const resolved = timeZone ?? activeTimeZone ?? "Asia/Bangkok";
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: resolved,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+export function formatIsoDateTimeInTimeZone(
+  value: Date | number | string,
+  timeZone?: string,
+) {
+  const date = value instanceof Date ? value : new Date(value);
+  const resolved = timeZone ?? activeTimeZone ?? "Asia/Bangkok";
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: resolved,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      })
+        .formatToParts(date)
+        .map((p) => [p.type, p.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+  } catch {
+    return date.toISOString().slice(0, 19).replace("T", " ");
+  }
+}
+
 export function formatDateTime(value: string, timeZone?: string) {
   const resolvedTimeZone = timeZone ?? activeTimeZone;
   try {

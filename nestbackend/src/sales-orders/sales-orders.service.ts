@@ -208,7 +208,26 @@ export class SalesOrdersService {
       const taxAmount =
         Math.round(taxable * ((dto.taxRate ?? 0) / 100) * 100) / 100;
       const totalAmount = Math.round((taxable + taxAmount) * 100) / 100;
-      const paymentMethod = dto.paymentMethod ?? PaymentMethod.CASH;
+      const splitPayments = dto.payments?.length
+        ? dto.payments.map((payment) => ({
+            method: payment.method,
+            amount: Math.round(payment.amount * 100) / 100,
+            reference: payment.reference?.trim() || null,
+          }))
+        : null;
+      if (splitPayments) {
+        const splitSum =
+          Math.round(
+            splitPayments.reduce((sum, item) => sum + item.amount, 0) * 100,
+          ) / 100;
+        if (Math.abs(splitSum - totalAmount) > 0.01) {
+          throw new BadRequestException(
+            `Split payment total (${splitSum.toFixed(2)}) must match order total (${totalAmount.toFixed(2)})`,
+          );
+        }
+      }
+      const paymentMethod =
+        dto.paymentMethod ?? splitPayments?.[0]?.method ?? PaymentMethod.CASH;
 
       const status = dto.status ?? SalesOrderStatus.COMPLETED;
 
@@ -228,6 +247,7 @@ export class SalesOrdersService {
           branchId: dto.branchId,
           customerId: dto.customerId,
           userId,
+          ...(splitPayments ? { payments: { create: splitPayments } } : {}),
           items: { create: items },
         },
         include: {
@@ -252,9 +272,10 @@ export class SalesOrdersService {
 
       // 6. If COMPLETED, deduct stock via inventory domain service & sync metrics
       if (status === SalesOrderStatus.COMPLETED) {
+        const stockItems = await this.expandBundleStockItems(tx, items);
         await this.inventoryDomainService.deductStockBatch(
           tx,
-          items,
+          stockItems,
           dto.branchId,
           salesOrder.id,
           userId,
@@ -838,5 +859,54 @@ export class SalesOrdersService {
       );
       return deleted;
     });
+  }
+
+  private async expandBundleStockItems(
+    tx: Prisma.TransactionClient,
+    items: Array<{ productId: string; quantity: number }>,
+  ): Promise<Array<{ productId: string; quantity: number }>> {
+    if (!items.length || !tx.productBundleItem?.findMany) {
+      return items;
+    }
+    const productIds = Array.from(new Set(items.map((i) => i.productId)));
+    const bundleLinks = await tx.productBundleItem.findMany({
+      where: { bundleProductId: { in: productIds } },
+      select: {
+        bundleProductId: true,
+        componentProductId: true,
+        quantity: true,
+      },
+    });
+    if (!bundleLinks.length) {
+      return items;
+    }
+    const byBundle = new Map<
+      string,
+      Array<{ componentProductId: string; quantity: number }>
+    >();
+    for (const link of bundleLinks) {
+      const list = byBundle.get(link.bundleProductId) ?? [];
+      list.push({
+        componentProductId: link.componentProductId,
+        quantity: link.quantity,
+      });
+      byBundle.set(link.bundleProductId, list);
+    }
+
+    const expanded: Array<{ productId: string; quantity: number }> = [];
+    for (const item of items) {
+      const components = byBundle.get(item.productId);
+      if (!components?.length) {
+        expanded.push(item);
+      } else {
+        for (const comp of components) {
+          expanded.push({
+            productId: comp.componentProductId,
+            quantity: item.quantity * comp.quantity,
+          });
+        }
+      }
+    }
+    return expanded;
   }
 }

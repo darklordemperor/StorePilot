@@ -22,6 +22,24 @@ const initialStatuses = [
   SalesOrderStatus.COMPLETED,
 ] as const;
 
+export class SalesOrderPaymentInputDto {
+  @ApiProperty({ enum: PaymentMethod, example: PaymentMethod.CASH })
+  @IsEnum(PaymentMethod)
+  method: PaymentMethod;
+
+  @ApiProperty({ minimum: 0.01, example: 50 })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount: number;
+
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  reference?: string;
+}
+
 export class CreateSalesOrderDto {
   @ApiProperty({ example: 'SO-1001' })
   @IsString()
@@ -72,6 +90,17 @@ export class CreateSalesOrderDto {
   @IsOptional()
   @IsEnum(PaymentMethod)
   paymentMethod?: PaymentMethod;
+
+  @ApiPropertyOptional({
+    type: [SalesOrderPaymentInputDto],
+    description:
+      'Optional split-tender payment breakdown whose amounts must sum to the order total.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalesOrderPaymentInputDto)
+  payments?: SalesOrderPaymentInputDto[];
 
   @ApiPropertyOptional({ maxLength: 40, example: 'WELCOME10' })
   @IsOptional()

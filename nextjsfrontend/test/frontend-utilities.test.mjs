@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { encodeCode39 } from "../lib/barcode.ts";
 import { createClientReference } from "../lib/client-reference.ts";
 import { encodeCsv } from "../lib/csv.ts";
+import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
 import { clearResourceCache, readResource } from "../lib/resource-cache.ts";
 
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -66,4 +67,18 @@ test("encodeCode39 builds scannable Code 39 bars and strips unsupported characte
   assert.equal(result.rects.length, 45);
   assert.ok(result.width > 100);
   assert.deepEqual(encodeCode39("   "), { rects: [], width: 0, text: "" });
+});
+
+test("formatYmdInTimeZone and formatIsoDateTimeInTimeZone format dates in store timezone with fallback", () => {
+  assert.equal(formatYmdInTimeZone("2026-06-14T18:30:00.000Z", "Asia/Bangkok"), "2026-06-15");
+  assert.equal(formatYmdInTimeZone("2026-06-14T18:30:00.000Z", "America/New_York"), "2026-06-14");
+  assert.equal(formatYmdInTimeZone("2026-06-14T18:30:00.000Z", "Bad/Zone"), "2026-06-14");
+  assert.equal(
+    formatIsoDateTimeInTimeZone("2026-06-14T18:30:05.000Z", "Asia/Bangkok"),
+    "2026-06-15 01:30:05",
+  );
+  assert.equal(
+    formatIsoDateTimeInTimeZone("2026-06-14T18:30:05.000Z", "Bad/Zone"),
+    "2026-06-14 18:30:05",
+  );
 });

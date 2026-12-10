@@ -24,7 +24,26 @@ export class ProductsService {
   ) {}
 
   create(dto: CreateProductDto) {
-    return this.prisma.product.create({ data: dto });
+    const { bundleComponents, ...data } = dto;
+    if (bundleComponents?.length) {
+      const seen = new Set(bundleComponents.map((c) => c.componentProductId));
+      if (seen.size !== bundleComponents.length) {
+        throw new BadRequestException(
+          'Bundle components must not contain duplicate products',
+        );
+      }
+    }
+    return this.prisma.product.create({
+      data: {
+        ...data,
+        ...(bundleComponents?.length
+          ? {
+              isBundle: true,
+              bundleItems: { create: bundleComponents },
+            }
+          : {}),
+      },
+    });
   }
 
   findAll(query?: PaginationQueryDto) {
@@ -64,9 +83,23 @@ export class ProductsService {
   }
 
   update(id: string, dto: UpdateProductDto) {
+    const { bundleComponents, ...data } = dto;
+    if (bundleComponents?.some((c) => c.componentProductId === id)) {
+      throw new BadRequestException('A bundle cannot include itself');
+    }
     return this.prisma.product.update({
       where: { id, archivedAt: null },
-      data: dto,
+      data: {
+        ...data,
+        ...(bundleComponents !== undefined
+          ? {
+              bundleItems: {
+                deleteMany: {},
+                create: bundleComponents,
+              },
+            }
+          : {}),
+      },
     });
   }
 

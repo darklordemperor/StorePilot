@@ -1110,3 +1110,49 @@ test('manager runs CSV bulk product import, opens and closes a cash shift with Z
     await page.getByRole('heading', { name: 'Active sessions', exact: true }).waitFor();
   });
 });
+
+
+test('cashier uses F2 quick-scan, applies promo code and loyalty points, submits with Ctrl+Enter, and views receipt barcode', { timeout: 90_000 }, async () => {
+  const orderNumber = `POS-${randomUUID().slice(0, 8)}`;
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch, coffee } = await catalog(token);
+    const customers = await call('/customers', { token });
+    assert.equal(customers.status, 200);
+    const lina = customers.body.find((c) => c.name === 'Lina Wholesale') ?? customers.body[0];
+
+    await openDashboardPage(page, ordersRoute);
+    const form = page.getByRole('form', { name: 'Create order' });
+    await form.getByLabel('Order').fill(orderNumber);
+    await form.getByLabel('Branch').selectOption(branch.id);
+    await form.getByLabel('Customer').selectOption(lina.id);
+
+    // Use F2 shortcut to focus Quick-Scan and scan coffee SKU twice (+quantity)
+    await page.keyboard.press('F2');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+
+    await form.getByLabel('Promo code').fill('WELCOME10');
+    await form.getByLabel('Redeem points').fill('5');
+
+    // Submit with Ctrl+Enter
+    await page.keyboard.press('Control+Enter');
+    await form.getByText('Order created', { exact: false }).waitFor();
+
+    // Open details -> receipt and assert Code 39 SVG barcode renders
+    await orderButton(page, orderNumber).click();
+    await page.getByRole('dialog', { name: 'Order details' }).getByRole('link', { name: 'Open sales receipt' }).click();
+    const barcode = page.locator(`svg[role="img"][aria-label*="Order barcode: ${orderNumber.toUpperCase()}"]`);
+    await barcode.waitFor();
+    assert((await barcode.locator('rect').count()) > 20);
+  });
+});

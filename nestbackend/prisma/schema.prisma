@@ -137,6 +137,15 @@ enum PointEntryType {
   ADJUSTMENT
 }
 
+enum ExpenseCategory {
+  RENT
+  UTILITIES
+  PAYROLL
+  SUPPLIES
+  MARKETING
+  OTHER
+}
+
 model User {
   id                   String            @id @default(uuid())
   email                String            @unique
@@ -165,6 +174,7 @@ model User {
   openedCashShifts        CashShift[]         @relation("CashShiftOpener")
   closedCashShifts        CashShift[]         @relation("CashShiftCloser")
   cashShiftMovements      CashShiftMovement[]
+  expenses                Expense[]
   createdAt            DateTime          @default(now())
   updatedAt            DateTime          @updatedAt
 
@@ -204,6 +214,7 @@ model Store {
   salesOrders      SalesOrder[]
   suppliers        Supplier[]
   promoCodes       PromoCode[]
+  expenses         Expense[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 }
@@ -227,6 +238,7 @@ model Branch {
   salesRefunds      SalesRefund[]
   stockCounts       StockCount[]
   cashShifts        CashShift[]
+  expenses          Expense[]
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
 
@@ -258,10 +270,17 @@ model Product {
   cost                 Decimal                @default(0)
   isActive             Boolean                @default(true)
   archivedAt           DateTime?              @db.Timestamptz(3)
+  parentProductId      String?
+  variantAttributes    Json?
+  isBundle             Boolean                @default(false)
   storeId              String
   categoryId           String?
   store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
   category             Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  parentProduct        Product?               @relation("ProductVariants", fields: [parentProductId], references: [id], onDelete: SetNull)
+  variants             Product[]              @relation("ProductVariants")
+  bundleItems          ProductBundleItem[]    @relation("BundleParent")
+  includedInBundles    ProductBundleItem[]    @relation("BundleComponent")
   inventoryStock       InventoryStock[]
   reorderRules         InventoryReorderRule[]
   stockMovements       StockMovement[]
@@ -278,6 +297,19 @@ model Product {
   @@unique([storeId, barcode])
   @@index([storeId])
   @@index([categoryId])
+  @@index([parentProductId])
+}
+
+model ProductBundleItem {
+  id                 String  @id @default(uuid())
+  bundleProductId    String
+  componentProductId String
+  quantity           Int
+  bundleProduct      Product @relation("BundleParent", fields: [bundleProductId], references: [id], onDelete: Cascade)
+  componentProduct   Product @relation("BundleComponent", fields: [componentProductId], references: [id], onDelete: Restrict)
+
+  @@unique([bundleProductId, componentProductId])
+  @@index([componentProductId])
 }
 
 model InventoryStock {
@@ -553,6 +585,7 @@ model SalesOrder {
   user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   promoCode      PromoCode?           @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   items          SalesOrderItem[]
+  payments       SalesOrderPayment[]
   refunds        SalesRefund[]
   stockMovements StockMovement[]
   pointEntries   CustomerPointEntry[]
@@ -706,4 +739,35 @@ model CustomerPointEntry {
 
   @@index([customerId, createdAt])
   @@index([salesOrderId])
+}
+
+model SalesOrderPayment {
+  id           String        @id @default(uuid())
+  salesOrderId String
+  method       PaymentMethod
+  amount       Decimal       @db.Decimal(18, 2)
+  reference    String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  salesOrder   SalesOrder    @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+
+  @@index([salesOrderId])
+}
+
+model Expense {
+  id           String          @id @default(uuid())
+  storeId      String
+  branchId     String?
+  category     ExpenseCategory
+  amount       Decimal         @db.Decimal(18, 2)
+  description  String
+  incurredAt   DateTime        @default(now()) @db.Timestamptz(3)
+  recordedById String?
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
+  store        Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  branch       Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  recordedBy   User?           @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([storeId, incurredAt])
+  @@index([branchId, incurredAt])
 }

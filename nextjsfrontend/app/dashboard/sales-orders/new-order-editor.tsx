@@ -25,6 +25,9 @@ type NewOrderForm = {
   branchId: string;
   customerId: string;
   paymentMethod: PaymentMethod;
+  splitPayment: boolean;
+  secondaryPaymentMethod: PaymentMethod;
+  secondaryPaymentAmount: string;
   discountAmount: string;
   taxRate: string;
   promoCode: string;
@@ -38,6 +41,9 @@ const initialForm: NewOrderForm = {
   branchId: "",
   customerId: "",
   paymentMethod: "CASH",
+  splitPayment: false,
+  secondaryPaymentMethod: "QR",
+  secondaryPaymentAmount: "0",
   discountAmount: "0",
   taxRate: "0",
   promoCode: "",
@@ -81,10 +87,14 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   const taxable = Math.max(0, subtotal - discountValue);
   const taxAmount = Math.round(taxable * (taxRateValue / 100) * 100) / 100;
   const grandTotal = Math.round((taxable + taxAmount) * 100) / 100;
+  const secondaryAmount = form.splitPayment ? Math.max(0, Math.round((Number(form.secondaryPaymentAmount) || 0) * 100) / 100) : 0;
+  const primaryAmount = Math.round((grandTotal - secondaryAmount) * 100) / 100;
+  const validSplit = !form.splitPayment || (secondaryAmount > 0 && primaryAmount > 0);
   const canSubmit =
     branch &&
     form.orderNumber.trim() &&
     discountValue <= subtotal &&
+    validSplit &&
     uniqueProducts.size === pricedLines.length &&
     pricedLines.every((line) => line.valid && !line.insufficient);
 
@@ -142,6 +152,13 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
         branchId: branch.id,
         customerId: customerId || undefined,
         paymentMethod: form.paymentMethod,
+        payments:
+          form.splitPayment && secondaryAmount > 0 && primaryAmount > 0
+            ? [
+                { method: form.paymentMethod, amount: primaryAmount },
+                { method: form.secondaryPaymentMethod, amount: secondaryAmount },
+              ]
+            : undefined,
         discountAmount: discountValue > 0 ? discountValue : undefined,
         taxRate: taxRateValue > 0 ? taxRateValue : undefined,
         promoCode: form.promoCode.trim() || undefined,
@@ -225,6 +242,43 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
               </select>
             </label>
           </div>
+          <label className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
+            <input
+              type="checkbox"
+              checked={form.splitPayment}
+              onChange={(event) => setForm((current) => ({ ...current, splitPayment: event.target.checked }))}
+              className="h-4 w-4 rounded border-control-border"
+            />
+            {t("splitPayment")}
+          </label>
+          {form.splitPayment ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-semibold text-foreground-secondary">
+                {t("secondaryPaymentMethod")}
+                <select
+                  value={form.secondaryPaymentMethod}
+                  onChange={(event) => setForm((current) => ({ ...current, secondaryPaymentMethod: event.target.value as PaymentMethod }))}
+                  className={orderFieldClass}
+                >
+                  <option value="CASH">{t("paymentCash")}</option>
+                  <option value="CARD">{t("paymentCard")}</option>
+                  <option value="QR">{t("paymentQr")}</option>
+                  <option value="TRANSFER">{t("paymentTransfer")}</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold text-foreground-secondary">
+                {t("secondaryPaymentAmount")}
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.secondaryPaymentAmount}
+                  onChange={(event) => setForm((current) => ({ ...current, secondaryPaymentAmount: event.target.value }))}
+                  className={orderFieldClass}
+                />
+              </label>
+            </div>
+          ) : null}
           <OrderItemsEditor lines={pricedLines} products={storeProducts} onChange={(lines) => setForm((current) => ({ ...current, lines }))} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-semibold text-foreground-secondary">

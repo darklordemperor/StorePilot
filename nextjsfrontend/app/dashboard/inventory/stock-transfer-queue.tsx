@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -138,10 +139,11 @@ export function StockTransferQueue({ inventory, onReceived }: { inventory: Inven
                 transfer.quantity,
                 <span key="status" className="whitespace-nowrap"><Badge tone={status.tone}>{t(status.label)}</Badge></span>,
                 formatDateTime(transfer.cancelledAt ?? transfer.receivedAt ?? transfer.approvedAt ?? transfer.createdAt),
-                action || canCancel ? <div key="actions" className="flex flex-wrap gap-1" aria-busy={pending === transfer.id}>
+                <div key="actions" className="flex flex-wrap gap-1" aria-busy={pending === transfer.id}>
+                  <Link href={`/dashboard/inventory/transfers/${encodeURIComponent(transfer.id)}/print`} className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-2 text-sm font-semibold text-foreground-secondary hover:bg-surface-muted">{t("printTransferSlip")}</Link>
                   {action ? <button type="button" disabled={Boolean(pending)} onClick={() => changeTransfer(transfer.id, action)} className="min-h-11 whitespace-nowrap rounded-md px-2 text-sm font-semibold text-primary enabled:hover:bg-selected/40 disabled:opacity-50">{t(action === "approve" ? "approveTransfer" : "receiveTransfer")}</button> : null}
                   {canCancel ? <button type="button" disabled={Boolean(pending)} onClick={() => changeTransfer(transfer.id, "cancel")} className="min-h-11 whitespace-nowrap rounded-md px-2 text-sm font-semibold text-danger enabled:hover:bg-danger-surface disabled:opacity-50">{t("cancelTransfer")}</button> : null}
-                </div> : "—",
+                </div>,
               ];
             })} />
           </ResourceState>

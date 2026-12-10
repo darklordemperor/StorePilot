@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
@@ -51,9 +52,16 @@ export function PurchaseOrderPanel({
       <Section
         title={t("purchaseOrderDetails")}
         aside={
-          <button type="button" className={purchaseSecondaryButton} onClick={close}>
-            {t("close")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {order ? (
+              <Link href={`/dashboard/purchases/${encodeURIComponent(order.id)}/print`} className={purchaseSecondaryButton}>
+                {t("printPurchaseOrder")}
+              </Link>
+            ) : null}
+            <button type="button" className={purchaseSecondaryButton} onClick={close}>
+              {t("close")}
+            </button>
+          </div>
         }
       >
         {created ? (

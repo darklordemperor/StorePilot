@@ -9,6 +9,7 @@ import {
   LogOut,
   Package,
   ReceiptText,
+  Receipt,
   Settings,
   ShoppingCart,
   Shuffle,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AlertsBell } from "@/components/alerts-bell";
 import { AppChromeControls } from "@/components/app-chrome-controls";
 import { ProtectedRoute } from "@/components/protected-route";
 import { useAuth } from "@/components/auth-provider";
@@ -44,6 +46,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard/customers", labelKey: "customers", icon: Users },
   { href: "/dashboard/sales-orders", labelKey: "salesOrders", icon: ReceiptText },
   { href: "/dashboard/cash-shifts", labelKey: "cashShifts", icon: Wallet },
+  { href: "/dashboard/expenses", labelKey: "expenses", icon: Receipt },
   { href: "/dashboard/activity", labelKey: "activityHistory", icon: History, roles: ["OWNER"] },
   { href: "/dashboard/settings", labelKey: "settings", icon: Settings, roles: ["OWNER"] },
 ];
@@ -172,7 +175,10 @@ export function DashboardShell({
                 <h1 className="text-xl font-bold tracking-normal text-foreground sm:text-2xl">{title}</h1>
                 <p className="mt-1 max-w-3xl text-sm leading-6 text-foreground-secondary">{description}</p>
               </div>
-              <AppChromeControls />
+              <div className="flex items-center gap-2">
+                <AlertsBell />
+                <AppChromeControls />
+              </div>
               {action ? (
                 <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
                   {action}

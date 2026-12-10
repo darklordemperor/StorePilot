@@ -6,6 +6,7 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import {
   CashShiftMovementType,
   CashShiftStatus,
+  ExpenseCategory,
   PointEntryType,
   PromoDiscountType,
   Role,
@@ -32,6 +33,7 @@ async function main() {
   await prisma.businessStatistic.deleteMany();
   await prisma.cashShiftMovement.deleteMany();
   await prisma.cashShift.deleteMany();
+  await prisma.expense.deleteMany();
   await prisma.customerPointEntry.deleteMany();
   await prisma.stockMovement.deleteMany();
   await prisma.salesRefund.deleteMany();
@@ -39,9 +41,11 @@ async function main() {
   await prisma.purchaseOrder.deleteMany();
   await prisma.supplier.deleteMany();
   await prisma.stockTransfer.deleteMany();
+  await prisma.salesOrderPayment.deleteMany();
   await prisma.salesOrderItem.deleteMany();
   await prisma.salesOrder.deleteMany();
   await prisma.promoCode.deleteMany();
+  await prisma.productBundleItem.deleteMany();
   await prisma.inventoryStock.deleteMany();
   await prisma.inventoryReorderRule.deleteMany();
   await prisma.customerSegment.deleteMany();
@@ -328,6 +332,27 @@ async function main() {
         ],
       },
     },
+  });
+
+  await prisma.expense.createMany({
+    data: [
+      {
+        storeId: store.id,
+        branchId: central.id,
+        category: ExpenseCategory.RENT,
+        amount: 1200,
+        description: 'Monthly storefront lease - Central Market',
+        recordedById: owner.id,
+      },
+      {
+        storeId: store.id,
+        branchId: riverside.id,
+        category: ExpenseCategory.UTILITIES,
+        amount: 185.5,
+        description: 'Electricity and water utilities - Riverside',
+        recordedById: manager.id,
+      },
+    ],
   });
 
   await prisma.businessStatistic.createMany({

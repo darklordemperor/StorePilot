@@ -1,13 +1,17 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { BundleComponentInputDto } from './create-product.dto';
 
 export class UpdateProductDto {
   @ApiPropertyOptional()
@@ -53,4 +57,26 @@ export class UpdateProductDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  parentProductId?: string;
+
+  @ApiPropertyOptional({ example: { size: 'M', color: 'Navy' } })
+  @IsOptional()
+  @IsObject()
+  variantAttributes?: Record<string, string>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isBundle?: boolean;
+
+  @ApiPropertyOptional({ type: [BundleComponentInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BundleComponentInputDto)
+  bundleComponents?: BundleComponentInputDto[];
 }

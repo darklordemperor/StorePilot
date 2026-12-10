@@ -12,6 +12,10 @@ describe('StatisticsService', () => {
       findFirst: jest.Mock;
       findMany: jest.Mock;
     };
+    inventoryStock: { findMany: jest.Mock };
+    stockTransfer: { count: jest.Mock };
+    stockCount: { count: jest.Mock };
+    cashShift: { findMany: jest.Mock };
   };
 
   const prisma: MockPrismaService = {
@@ -19,6 +23,10 @@ describe('StatisticsService', () => {
       findFirst: jest.fn(),
       findMany: jest.fn(),
     },
+    inventoryStock: { findMany: jest.fn() },
+    stockTransfer: { count: jest.fn() },
+    stockCount: { count: jest.fn() },
+    cashShift: { findMany: jest.fn() },
   };
 
   let service: StatisticsService;
@@ -240,6 +248,39 @@ describe('StatisticsService', () => {
           }) as unknown,
         }),
       );
+    });
+  });
+
+  describe('operationalAlerts', () => {
+    it('aggregates low stock, pending transfers, stock counts, and cash shift variances', async () => {
+      prisma.inventoryStock.findMany.mockResolvedValue([
+        {
+          quantity: 0,
+          product: { name: 'Cold Brew', sku: 'CB-01' },
+          branch: { name: 'Central' },
+        },
+        {
+          quantity: 4,
+          product: { name: 'Croissant', sku: 'CR-01' },
+          branch: { name: 'Riverside' },
+        },
+      ]);
+      prisma.stockTransfer.count.mockResolvedValue(2);
+      prisma.stockCount.count.mockResolvedValue(1);
+      prisma.cashShift.findMany.mockResolvedValue([
+        { id: 'sh-1', variance: -15.5, branch: { name: 'Central' } },
+      ]);
+
+      const result = await service.operationalAlerts('store-1');
+
+      expect(result.total).toBe(6);
+      expect(result.lowStockCount).toBe(2);
+      expect(result.pendingTransfers).toBe(2);
+      expect(result.pendingStockCounts).toBe(1);
+      expect(result.cashVarianceShifts).toBe(1);
+      expect(result.items).toHaveLength(5);
+      expect(result.items[0].severity).toBe('danger');
+      expect(result.items[4].type).toBe('CASH_VARIANCE');
     });
   });
 });

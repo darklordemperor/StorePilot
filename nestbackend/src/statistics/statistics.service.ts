@@ -33,6 +33,117 @@ export class StatisticsService {
     return getBranchPerformance(this.prisma, query);
   }
 
+  async operationalAlerts(storeId?: string) {
+    const branchScope = storeId
+      ? { storeId, archivedAt: null }
+      : { archivedAt: null };
+    const [lowStockRows, pendingTransfers, pendingCounts, varianceShifts] =
+      await Promise.all([
+        this.prisma.inventoryStock.findMany({
+          where: {
+            quantity: { lte: 10 },
+            branch: branchScope,
+            product: { archivedAt: null, isActive: true },
+          },
+          select: {
+            quantity: true,
+            product: { select: { name: true, sku: true } },
+            branch: { select: { name: true } },
+          },
+          orderBy: { quantity: 'asc' },
+          take: 5,
+        }),
+        this.prisma.stockTransfer.count({
+          where: {
+            status: 'REQUESTED',
+            sourceBranch: branchScope,
+          },
+        }),
+        this.prisma.stockCount.count({
+          where: {
+            status: { in: ['PENDING_REVIEW', 'RECOUNT_REQUIRED'] },
+            branch: branchScope,
+          },
+        }),
+        this.prisma.cashShift.findMany({
+          where: {
+            status: 'CLOSED',
+            variance: { not: 0 },
+            branch: branchScope,
+          },
+          select: {
+            id: true,
+            variance: true,
+            branch: { select: { name: true } },
+          },
+          orderBy: { closedAt: 'desc' },
+          take: 3,
+        }),
+      ]);
+
+    const items: Array<{
+      type:
+        | 'LOW_STOCK'
+        | 'TRANSFER_PENDING'
+        | 'STOCK_COUNT_REVIEW'
+        | 'CASH_VARIANCE';
+      severity: 'warning' | 'danger';
+      title: string;
+      detail: string;
+      href: string;
+    }> = [];
+
+    for (const row of lowStockRows) {
+      items.push({
+        type: 'LOW_STOCK',
+        severity: row.quantity <= 0 ? 'danger' : 'warning',
+        title: `${row.product.name} (${row.product.sku})`,
+        detail: `${row.branch.name}: ${row.quantity} in stock`,
+        href: '/dashboard/inventory',
+      });
+    }
+    if (pendingTransfers > 0) {
+      items.push({
+        type: 'TRANSFER_PENDING',
+        severity: 'warning',
+        title: `${pendingTransfers} stock transfer(s) awaiting approval`,
+        detail: 'Review requested branch transfers',
+        href: '/dashboard/inventory',
+      });
+    }
+    if (pendingCounts > 0) {
+      items.push({
+        type: 'STOCK_COUNT_REVIEW',
+        severity: 'warning',
+        title: `${pendingCounts} stock count(s) awaiting review`,
+        detail: 'Reconcile or request recount',
+        href: '/dashboard/inventory/counts',
+      });
+    }
+    for (const shift of varianceShifts) {
+      items.push({
+        type: 'CASH_VARIANCE',
+        severity: 'danger',
+        title: `Cash shift variance (${shift.branch.name})`,
+        detail: `Variance: ${Number(shift.variance ?? 0).toFixed(2)}`,
+        href: '/dashboard/cash-shifts',
+      });
+    }
+
+    return {
+      total:
+        lowStockRows.length +
+        pendingTransfers +
+        pendingCounts +
+        varianceShifts.length,
+      lowStockCount: lowStockRows.length,
+      pendingTransfers,
+      pendingStockCounts: pendingCounts,
+      cashVarianceShifts: varianceShifts.length,
+      items,
+    };
+  }
+
   async findAll(query: StatisticsQuery) {
     const latest = await this.prisma.businessStatistic.findFirst({
       orderBy: { date: 'desc' },

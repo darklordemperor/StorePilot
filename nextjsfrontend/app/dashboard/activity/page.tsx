@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, ErrorState, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
@@ -67,11 +68,12 @@ const roleLabels = { OWNER: "activityRoleOwner", MANAGER: "manager", STAFF: "act
 
 function ActivityRow({ event }: { event: ActivityEvent }) {
   const { t, language } = usePreferences();
+  const { timezone } = useStoreContext();
   const [actionLabel, tone] = actions[event.action];
   const time = new Intl.DateTimeFormat(language === "th" ? "th-TH" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "medium",
-    timeZone: "Asia/Bangkok",
+    timeZone: timezone,
   }).format(new Date(event.createdAt));
   const adjustmentNotes = {
     "Opening balance": t("activityOpeningBalance"),
@@ -115,6 +117,7 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
 
 function Timeline() {
   const { t } = usePreferences();
+  const { timezone } = useStoreContext();
   const [fields, setFields] = useState<ActivityQuery>({});
   const [applied, setApplied] = useState<ActivityQuery>({ page: 1, limit: pageSize });
   const invalid = Boolean(fields.startDate && fields.endDate && fields.startDate > fields.endDate);
@@ -179,7 +182,9 @@ function Timeline() {
           <div className="flex flex-wrap items-center gap-3">
             <PageAction type="submit" disabled={invalid || !modified}>{t("activityApply")}</PageAction>
             {filtersSet && <button type="button" className="min-h-11 px-2 text-sm font-semibold text-primary" onClick={clear}>{t("clearFilters")}</button>}
-            <p className="text-sm text-foreground-secondary">{t("branchReportBangkok")}</p>
+            <p className="text-sm text-foreground-secondary">
+              {t("branchReportBangkok")} ({timezone})
+            </p>
           </div>
         </form>
       </Section>
@@ -248,6 +253,7 @@ function Timeline() {
 
 function ApiErrorDiagnostics() {
   const { t, language } = usePreferences();
+  const { timezone } = useStoreContext();
   const [errorIdInput, setErrorIdInput] = useState("");
   const [appliedErrorId, setAppliedErrorId] = useState("");
   const loadErrors = useCallback(
@@ -302,7 +308,7 @@ function ApiErrorDiagnostics() {
               {new Intl.DateTimeFormat(language === "th" ? "th-TH" : "en-GB", {
                 dateStyle: "short",
                 timeStyle: "medium",
-                timeZone: "Asia/Bangkok",
+                timeZone: timezone,
               }).format(new Date(entry.timestamp))}
             </time>,
           ])}

@@ -20,6 +20,8 @@ type BranchPerformanceRow = {
   cogs: string;
   grossProfit: string;
   grossMarginPct: string;
+  operatingExpenses: string;
+  netProfit: string;
   completedOrders: number;
   knownStockUnits: number;
   unknownStockProducts: number;
@@ -139,6 +141,13 @@ export async function getBranchPerformance(
         AND o."soldAt" >= bounds."startUtc"
         AND o."soldAt" < bounds."endUtc"
       GROUP BY o."branchId"
+    ), expenses AS (
+      SELECT e."branchId", COALESCE(SUM(e."amount"), 0) AS amount
+      FROM "Expense" e
+      JOIN branches b ON b."id" = e."branchId"
+      CROSS JOIN bounds
+      WHERE e."incurredAt" >= bounds."start" AND e."incurredAt" < bounds."end"
+      GROUP BY e."branchId"
     )
     SELECT b.*, COALESCE(sales.gross, 0)::text AS "grossSales", COALESCE(refunds.amount, 0)::text AS refunds,
       COALESCE(cancellations.amount, 0)::text AS cancellations,
@@ -150,10 +159,12 @@ export async function getBranchPerformance(
         THEN ROUND((((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0)) / (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0))) * 100, 1)::text
         ELSE '0.0'
       END AS "grossMarginPct",
+      ROUND(COALESCE(expenses.amount, 0), 2)::text AS "operatingExpenses",
+      ROUND((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0) - COALESCE(expenses.amount, 0), 2)::text AS "netProfit",
       COALESCE(sales."completedOrders", 0) AS "completedOrders", COALESCE(stock.units, 0) AS "knownStockUnits", COALESCE(stock.unknown, 0) AS "unknownStockProducts"
     FROM branches b LEFT JOIN sales ON sales."branchId" = b."id" LEFT JOIN refunds ON refunds."branchId" = b."id"
     LEFT JOIN cancellations ON cancellations."branchId" = b."id" LEFT JOIN stock ON stock."branchId" = b."id"
-    LEFT JOIN cogs ON cogs."branchId" = b."id"
+    LEFT JOIN cogs ON cogs."branchId" = b."id" LEFT JOIN expenses ON expenses."branchId" = b."id"
     ORDER BY (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) DESC, b."name", b."id"
   `;
   return { startDate: query.startDate, endDate: query.endDate, branches };

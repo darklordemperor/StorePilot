@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Pencil, Plus, Printer } from "lucide-react";
+import { Archive, Download, Pencil, Plus, Printer } from "lucide-react";
 import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -12,6 +12,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Branch, InventoryStock, Product, Store, UpdateProductInput } from "@/lib/api";
 import { useStoreContext } from "@/components/store-context-provider";
 import { ProductCsvImport } from "./product-csv-import";
+import { downloadCsv } from "@/lib/csv";
 import { formatCurrency, productStock } from "@/lib/dashboard-data";
 import { focusFormField } from "@/lib/focus-form-field";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
@@ -172,6 +173,27 @@ export default function ProductsPage() {
           <button
             type="button"
             disabled={!products.length}
+            onClick={() =>
+              downloadCsv("storepilot-products.csv", [
+                ["SKU", "Barcode", "Name", "Price", "Cost", "Stock", "Status"],
+                ...products.map((product) => [
+                  product.sku,
+                  product.barcode ?? "",
+                  product.name,
+                  product.price,
+                  product.cost ?? "",
+                  productStock(product, inventory),
+                  product.archivedAt ? "ARCHIVED" : product.isActive ? "ACTIVE" : "INACTIVE",
+                ]),
+              ])
+            }
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
+          >
+            <Download size={16} aria-hidden="true" /> {t("exportCsv")}
+          </button>
+          <button
+            type="button"
+            disabled={!products.length}
             onClick={() => setShowLabels((current) => !current)}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
           >
@@ -201,7 +223,18 @@ export default function ProductsPage() {
             <DataTable
               columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canEdit ? [t("actions")] : [])]}
               rows={products.map((product) => [
-                <span key="name" className="font-semibold text-foreground">{product.name}</span>,
+                <div key="name">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                    <span>{product.name}</span>
+                    {product.isBundle ? <Badge tone="blue">{t("productBundleBadge")}</Badge> : null}
+                    {product.parentProductId ? <Badge tone="amber">{t("productVariantBadge")}</Badge> : null}
+                  </div>
+                  {product.variantAttributes && Object.keys(product.variantAttributes).length > 0 ? (
+                    <div className="mt-0.5 text-xs text-foreground-secondary">
+                      {Object.entries(product.variantAttributes).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                    </div>
+                  ) : null}
+                </div>,
                 product.sku ?? "-",
                 formatCurrency(product.price),
                 productStock(product, inventory),

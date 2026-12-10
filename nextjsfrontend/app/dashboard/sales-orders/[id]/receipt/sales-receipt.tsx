@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { Code39Barcode } from "@/components/code39-barcode";
 import { PageAction } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { api, type SalesOrderDetail } from "@/lib/api";
-import { encodeCode39 } from "@/lib/barcode";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { useApiResource } from "@/lib/use-api-resource";
 import styles from "./sales-receipt.module.css";
@@ -58,7 +58,6 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
       if (movement.type !== "SALE") return first;
       return first && first < movement.createdAt ? first : movement.createdAt;
     }, null) ?? order.createdAt;
-  const barcode = encodeCode39(order.orderNumber);
   const storeTimeZone = order.store?.timezone || "Asia/Bangkok";
   const printedDate = new Intl.DateTimeFormat(language === "th" ? "th-TH" : "en-GB", {
     year: "numeric",
@@ -200,22 +199,7 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
           </tr>
         </tfoot>
       </table>
-      {barcode.rects.length > 0 ? (
-        <div className="mt-6 flex flex-col items-center border-t border-ui-border pt-4">
-          <svg
-            role="img"
-            aria-label={`${t("salesReceiptBarcode")}: ${barcode.text}`}
-            viewBox={`0 0 ${barcode.width} 48`}
-            className="h-12 w-full max-w-xs text-foreground"
-            preserveAspectRatio="xMidYMid meet"
-          >
-            {barcode.rects.map((rect, index) => (
-              <rect key={`${rect.x}-${index}`} x={rect.x} y={0} width={rect.width} height={48} fill="currentColor" />
-            ))}
-          </svg>
-          <span className="mt-1 font-mono text-xs tracking-widest text-foreground-secondary">{barcode.text}</span>
-        </div>
-      ) : null}
+      <Code39Barcode value={order.orderNumber} label={t("salesReceiptBarcode")} />
     </article>
   );
 }

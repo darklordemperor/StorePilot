@@ -64,6 +64,9 @@ jobs:
       - name: Enforce code duplication threshold (CPD)
         run: npm run lint:cpd
 
+      - name: Verify OpenAPI schema is in sync
+        run: npm run openapi:check
+
       - name: Run PostgreSQL HTTP tests
         env:
           STOREPILOT_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}

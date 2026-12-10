@@ -10,23 +10,23 @@ import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { api, type BranchPerformanceQuery, type BranchPerformanceRow } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
-import { formatCurrency } from "@/lib/dashboard-data";
+import { formatCurrency, formatYmdInTimeZone } from "@/lib/dashboard-data";
 import { useApiResource } from "@/lib/use-api-resource";
 
 const fieldClass =
   "mt-1 h-11 w-full min-w-0 rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field";
-const bangkokDay = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 
-function currentMonth(): BranchPerformanceQuery {
-  const endDate = bangkokDay();
+function currentMonth(timeZone: string): BranchPerformanceQuery {
+  const endDate = formatYmdInTimeZone(Date.now(), timeZone);
   return { startDate: `${endDate.slice(0, 7)}-01`, endDate, storeId: "" };
 }
 
 export default function BranchPerformancePage() {
   const { t } = usePreferences();
-  const { activeStoreId } = useStoreContext();
+  const { activeStoreId, timezone } = useStoreContext();
   const stores = useApiResource(api.stores);
-  const [fields, setFields] = useState(currentMonth);
+  const [today] = useState(() => formatYmdInTimeZone(Date.now(), timezone));
+  const [fields, setFields] = useState(() => currentMonth(timezone));
   const [range, setRange] = useState(fields);
   const invalid = !fields.startDate || !fields.endDate || fields.startDate > fields.endDate;
   const modified =
@@ -47,7 +47,7 @@ export default function BranchPerformancePage() {
 
   function exportCsv() {
     downloadCsv(`storepilot-branch-performance-${range.startDate}-${range.endDate}.csv`, [
-      [t("branch"), t("stores"), "Gross Sales", "Refunds", "Net Sales", "COGS", "Gross Profit", "Margin %", "Completed Orders"],
+      [t("branch"), t("stores"), "Gross Sales", "Refunds", "Net Sales", "COGS", "Gross Profit", "Margin %", "Operating Expenses", "Net Profit", "Completed Orders"],
       ...branches.map((row) => [
         row.name,
         row.storeName,
@@ -57,6 +57,8 @@ export default function BranchPerformancePage() {
         row.cogs ?? "0.00",
         row.grossProfit ?? "0.00",
         row.grossMarginPct ?? "0.00",
+        row.operatingExpenses ?? "0.00",
+        row.netProfit ?? "0.00",
         row.completedOrders,
       ]),
     ]);
@@ -82,7 +84,7 @@ export default function BranchPerformancePage() {
                   type="date"
                   className={fieldClass}
                   value={fields.startDate}
-                  max={bangkokDay()}
+                  max={today}
                   onChange={(event) =>
                     setFields((current) => ({ ...current, startDate: event.target.value }))
                   }
@@ -95,7 +97,7 @@ export default function BranchPerformancePage() {
                   type="date"
                   className={fieldClass}
                   value={fields.endDate}
-                  max={bangkokDay()}
+                  max={today}
                   onChange={(event) => setFields((current) => ({ ...current, endDate: event.target.value }))}
                   required
                 />
@@ -120,7 +122,9 @@ export default function BranchPerformancePage() {
                 {t("branchReportApply")}
               </PageAction>
             </div>
-            <p className="text-sm text-foreground-secondary">{t("branchReportBangkok")}</p>
+            <p className="text-sm text-foreground-secondary">
+              {t("branchReportBangkok")} ({timezone})
+            </p>
             {fields.startDate && fields.endDate && invalid ? (
               <p role="alert" className="text-sm text-danger">
                 {t("reportInvalidDates")}
@@ -163,6 +167,8 @@ export default function BranchPerformancePage() {
                     t("branchCogs"),
                     t("branchGrossProfit"),
                     t("branchGrossMargin"),
+                    t("operatingExpenses"),
+                    t("netProfit"),
                     t("branchCompletedOrders"),
                     t("branchGrossSales"),
                     t("branchRefunds"),
@@ -194,6 +200,13 @@ export default function BranchPerformancePage() {
                     </span>,
                     <span key="margin" className="whitespace-nowrap tabular-nums">
                       {branch.grossMarginPct ?? "0.0"}%
+                    </span>,
+                    formatCurrency(branch.operatingExpenses ?? 0),
+                    <span
+                      key="net-profit"
+                      className={`whitespace-nowrap font-bold ${Number(branch.netProfit ?? 0) < 0 ? "text-danger" : "text-success"}`}
+                    >
+                      {formatCurrency(branch.netProfit ?? 0)}
                     </span>,
                     branch.completedOrders.toLocaleString(),
                     formatCurrency(branch.grossSales),

@@ -4,15 +4,14 @@ import { Download } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError, type SalesOrderReportQuery } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
+import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "@/lib/dashboard-data";
 import { salesOrderStatusLabels } from "@/lib/i18n";
 import { orderFieldClass, orderSecondaryButton } from "./order-items-editor";
-
-const bangkokOffsetMs = 7 * 60 * 60 * 1_000;
-const bangkokIso = (time: number) => new Date(time + bangkokOffsetMs).toISOString();
 
 export function SalesReportExport({ filters, pendingSearch }: {
   filters: Pick<SalesOrderReportQuery, "search" | "branchId" | "status">;
@@ -20,10 +19,11 @@ export function SalesReportExport({ filters, pendingSearch }: {
 }) {
   const { auth } = useAuth();
   const { t } = usePreferences();
+  const { activeStoreId, timezone } = useStoreContext();
   const formId = useId();
   const [open, setOpen] = useState(false);
   const [dates, setDates] = useState(() => {
-    const today = bangkokIso(Date.now()).slice(0, 10);
+    const today = formatYmdInTimeZone(Date.now(), timezone);
     return { startDate: `${today.slice(0, 7)}-01`, endDate: today };
   });
   const [busy, setBusy] = useState(false);
@@ -38,14 +38,18 @@ export function SalesReportExport({ filters, pendingSearch }: {
     setResult(null);
     setBusy(true);
     try {
-      const rows = await api.salesOrderReport(auth.accessToken, { ...filters, ...dates });
+      const rows = await api.salesOrderReport(auth.accessToken, {
+        ...filters,
+        ...dates,
+        storeId: activeStoreId || undefined,
+      });
       if (!rows.length) {
         setResult("noSalesReportRows");
         return;
       }
       downloadCsv(`storepilot-sales-${dates.startDate}-to-${dates.endDate}.csv`, [
-        [t("order"), t("reportOrderTime"), t("branch"), t("customer"), t("status"), t("total"), t("refundAmount")],
-        ...rows.map((row) => [row.orderNumber, bangkokIso(Date.parse(row.createdAt)).slice(0, 19).replace("T", " "), row.branchName, row.customerName, t(salesOrderStatusLabels[row.status]), row.totalAmount, row.refundAmount]),
+        [t("order"), `${t("reportOrderTime")} (${timezone})`, t("branch"), t("customer"), t("status"), t("total"), t("refundAmount")],
+        ...rows.map((row) => [row.orderNumber, formatIsoDateTimeInTimeZone(row.createdAt, timezone), row.branchName, row.customerName, t(salesOrderStatusLabels[row.status]), row.totalAmount, row.refundAmount]),
       ]);
       setResult("salesReportDownloaded");
     } catch (failure) {
@@ -61,7 +65,9 @@ export function SalesReportExport({ filters, pendingSearch }: {
         <Download size={16} aria-hidden="true" /> {t("salesReport")}
       </button>
       <form id={formId} hidden={!open} aria-label={t("salesReport")} onSubmit={exportReport} className="mt-3 rounded-lg border border-ui-border bg-surface-muted p-4 text-sm">
-        <p className="text-foreground-secondary">{t("salesReportDescription")}</p>
+        <p className="text-foreground-secondary">
+          {t("salesReportDescription")} ({timezone})
+        </p>
         <fieldset disabled={busy} className="my-3 grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="block min-w-0 font-semibold text-foreground-secondary">
             {t("reportStartDate")}

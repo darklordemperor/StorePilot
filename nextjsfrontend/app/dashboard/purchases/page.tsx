@@ -1,5 +1,6 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
@@ -7,6 +8,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { api, type PurchaseOrderQuery } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
 import { useApiResource } from "@/lib/use-api-resource";
@@ -130,7 +132,33 @@ function PurchaseOrderQueue({ revision, select }: { revision: number; select: (i
   }
 
   return (
-    <Section title={t("purchaseOrders")}>
+    <Section
+      title={t("purchaseOrders")}
+      aside={
+        orders.data?.length ? (
+          <button
+            type="button"
+            className={purchaseSecondaryButton}
+            onClick={() =>
+              downloadCsv("storepilot-purchase-orders.csv", [
+                ["Order Number", "Supplier", "Branch", "Remaining Qty", "Total", "Status", "Created At"],
+                ...(orders.data ?? []).slice(0, pageSize).map((order) => [
+                  order.orderNumber,
+                  order.supplier.name,
+                  order.branch.name,
+                  order.remainingQuantity,
+                  order.totalAmount,
+                  order.status,
+                  order.createdAt,
+                ]),
+              ])
+            }
+          >
+            <Download size={16} aria-hidden="true" /> {t("exportCsv")}
+          </button>
+        ) : null
+      }
+    >
       <div className="mb-4 grid gap-3 lg:grid-cols-3">
         <label className="block min-w-0 text-sm font-semibold">
           {t("status")}

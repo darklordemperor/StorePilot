@@ -11,6 +11,7 @@ import { CashShiftsModule } from './cash-shifts/cash-shifts.module';
 import { CategoriesModule } from './categories/categories.module';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 import { CustomersModule } from './customers/customers.module';
+import { ExpensesModule } from './expenses/expenses.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -44,6 +45,7 @@ import { UsersModule } from './users/users.module';
     StoresModule,
     BranchesModule,
     CashShiftsModule,
+    ExpensesModule,
     CategoriesModule,
     ProductsModule,
     PromoCodesModule,

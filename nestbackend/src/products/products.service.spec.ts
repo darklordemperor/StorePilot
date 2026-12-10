@@ -122,3 +122,50 @@ describe('ProductsService', () => {
     expect(inventoryDomain.createBalance).toHaveBeenCalled();
   });
 });
+
+describe('ProductsService variants and bundles', () => {
+  it('validates bundle components on create and update', async () => {
+    const prisma = {
+      product: {
+        create: jest.fn().mockResolvedValue({ id: 'bundle-1', isBundle: true }),
+        update: jest.fn().mockResolvedValue({ id: 'bundle-1', isBundle: true }),
+      },
+    };
+    const service = new ProductsService(prisma as unknown as PrismaService);
+
+    expect(() =>
+      service.create({
+        name: 'Dup Bundle',
+        sku: 'BND-DUP',
+        price: 10,
+        storeId: 's-1',
+        bundleComponents: [
+          { componentProductId: 'p-1', quantity: 1 },
+          { componentProductId: 'p-1', quantity: 2 },
+        ],
+      }),
+    ).toThrow('Bundle components must not contain duplicate products');
+
+    await expect(
+      service.create({
+        name: 'Combo',
+        sku: 'BND-1',
+        price: 12,
+        storeId: 's-1',
+        bundleComponents: [{ componentProductId: 'p-1', quantity: 2 }],
+      }),
+    ).resolves.toEqual({ id: 'bundle-1', isBundle: true });
+
+    expect(() =>
+      service.update('bundle-1', {
+        bundleComponents: [{ componentProductId: 'bundle-1', quantity: 1 }],
+      }),
+    ).toThrow('A bundle cannot include itself');
+
+    await expect(
+      service.update('bundle-1', {
+        bundleComponents: [{ componentProductId: 'p-2', quantity: 1 }],
+      }),
+    ).resolves.toEqual({ id: 'bundle-1', isBundle: true });
+  });
+});

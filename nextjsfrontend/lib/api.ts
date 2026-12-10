@@ -293,6 +293,10 @@ export const api = {
   reviewStockCount(accessToken: string, id: string, decision: StockCountDecision, reason: string) {
     return request<StockCountDetail>(`/stock-counts/${id}/review`, { method: "PATCH", accessToken, body: JSON.stringify({ decision, reason }) });
   },
+  operationalAlerts(accessToken: string, storeId?: string) {
+    const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : "";
+    return request<OperationalAlerts>(`/statistics/alerts${query}`, { accessToken });
+  },
   branchPerformance(accessToken: string, input: BranchPerformanceQuery) {
     const params = new URLSearchParams({ startDate: input.startDate, endDate: input.endDate });
     if (input.storeId) params.set("storeId", input.storeId);
@@ -431,6 +435,20 @@ export const api = {
   cashShifts(accessToken: string, query?: PaginationQuery & { status?: "OPEN" | "CLOSED" }) {
     return request<CashShift[]>(`/cash-shifts${toQueryString(query)}`, { accessToken });
   },
+  expenses(accessToken: string, query?: PaginationQuery & { category?: ExpenseCategory }) {
+    const params = new URLSearchParams(
+      toQueryString(query ? { ...query, category: undefined } : undefined).replace(/^\?/, ""),
+    );
+    if (query?.category) params.set("category", query.category);
+    const qs = params.toString();
+    return request<Expense[]>(`/expenses${qs ? `?${qs}` : ""}`, { accessToken });
+  },
+  createExpense(accessToken: string, input: CreateExpenseInput) {
+    return request<Expense>("/expenses", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  deleteExpense(accessToken: string, id: string) {
+    return request<Expense>(`/expenses/${id}`, { method: "DELETE", accessToken });
+  },
   openCashShift(accessToken: string, input: { branchId: string; openingFloat: number; note?: string }) {
     return request<CashShift>("/cash-shifts/open", {
       method: "POST",
@@ -534,6 +552,9 @@ export type Product = {
   cost: string | number;
   isActive: boolean;
   archivedAt: string | null;
+  parentProductId?: string | null;
+  variantAttributes?: Record<string, string> | null;
+  isBundle?: boolean;
   storeId: string;
   categoryId: string | null;
   store?: Store;
@@ -756,7 +777,7 @@ export type SalesRefund = {
 
 export type SalesOrderSummary = { completedTotal: string; completedCount: number; draftCount: number };
 
-export type SalesOrderReportQuery = Pick<SalesOrderQuery, "search" | "branchId" | "status"> & { startDate: string; endDate: string };
+export type SalesOrderReportQuery = Pick<SalesOrderQuery, "search" | "branchId" | "status" | "storeId"> & { startDate: string; endDate: string };
 
 export type SalesOrderReportRow = {
   orderNumber: string;
@@ -801,6 +822,9 @@ export type CreateProductInput = {
   storeId: string;
   categoryId?: string;
   isActive?: boolean;
+  parentProductId?: string;
+  variantAttributes?: Record<string, string>;
+  isBundle?: boolean;
 };
 
 export type UpdateProductInput = Partial<Pick<CreateProductInput, "name" | "sku" | "barcode" | "price" | "cost">>;
@@ -828,6 +852,12 @@ export type CreateCustomerInput = {
   storeId: string;
 };
 
+export type SalesOrderPaymentInput = {
+  method: PaymentMethod;
+  amount: number;
+  reference?: string;
+};
+
 export type CreateSalesOrderInput = {
   orderNumber: string;
   status?: "DRAFT" | "COMPLETED";
@@ -837,6 +867,7 @@ export type CreateSalesOrderInput = {
   discountAmount?: number;
   taxRate?: number;
   paymentMethod?: PaymentMethod;
+  payments?: SalesOrderPaymentInput[];
   promoCode?: string;
   pointsToRedeem?: number;
   items: Array<{
@@ -1001,6 +1032,46 @@ export type ActivityEvent = {
   createdAt: string;
 };
 
+export type OperationalAlertItem = {
+  type: "LOW_STOCK" | "TRANSFER_PENDING" | "STOCK_COUNT_REVIEW" | "CASH_VARIANCE";
+  severity: "warning" | "danger";
+  title: string;
+  detail: string;
+  href: string;
+};
+
+export type OperationalAlerts = {
+  total: number;
+  lowStockCount: number;
+  pendingTransfers: number;
+  pendingStockCounts: number;
+  cashVarianceShifts: number;
+  items: OperationalAlertItem[];
+};
+
+export type ExpenseCategory = "RENT" | "UTILITIES" | "PAYROLL" | "SUPPLIES" | "MARKETING" | "OTHER";
+
+export type Expense = {
+  id: string;
+  storeId: string;
+  branchId: string | null;
+  category: ExpenseCategory;
+  amount: string;
+  description: string;
+  incurredAt: string;
+  branch?: { id: string; name: string } | null;
+  recordedBy?: AuthResponse["user"] | null;
+};
+
+export type CreateExpenseInput = {
+  storeId: string;
+  branchId?: string;
+  category: ExpenseCategory;
+  amount: number;
+  description: string;
+  incurredAt?: string;
+};
+
 export type BranchPerformanceRow = {
   id: string;
   name: string;
@@ -1013,6 +1084,8 @@ export type BranchPerformanceRow = {
   cogs?: string;
   grossProfit?: string;
   grossMarginPct?: string;
+  operatingExpenses?: string;
+  netProfit?: string;
   completedOrders: number;
   knownStockUnits: number;
   unknownStockProducts: number;

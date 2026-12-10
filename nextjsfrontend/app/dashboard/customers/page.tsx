@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2, Users } from "lucide-react";
+import { Download, Plus, Trash2, Users } from "lucide-react";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
@@ -10,6 +10,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
 import { focusFormField } from "@/lib/focus-form-field";
@@ -117,12 +118,34 @@ export default function CustomersPage() {
       title={t("customers")}
       description={t("customersDescription")}
       action={
-        canEdit ? (
-          <PageAction onClick={() => focusFormField(firstField.current)} disabled={!customerStores.length}>
-            <Plus size={16} aria-hidden="true" />
-            {t("addCustomer")}
-          </PageAction>
-        ) : null
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={customerButton}
+            disabled={!directory.data?.items.length}
+            onClick={() =>
+              downloadCsv("storepilot-customers.csv", [
+                ["Name", "Email", "Phone", "Store", "Completed Purchases", "Net Spend"],
+                ...(directory.data?.items ?? []).map((item) => [
+                  item.name,
+                  item.email ?? "",
+                  item.phone ?? "",
+                  item.storeName,
+                  item.purchases,
+                  item.netSpend,
+                ]),
+              ])
+            }
+          >
+            <Download size={16} aria-hidden="true" /> {t("exportCsv")}
+          </button>
+          {canEdit ? (
+            <PageAction onClick={() => focusFormField(firstField.current)} disabled={!customerStores.length}>
+              <Plus size={16} aria-hidden="true" />
+              {t("addCustomer")}
+            </PageAction>
+          ) : null}
+        </div>
       }
     >
       <div className="grid gap-4 md:grid-cols-3">
