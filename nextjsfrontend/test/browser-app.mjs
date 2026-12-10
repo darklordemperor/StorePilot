@@ -67,6 +67,7 @@ async function startBrowserApp() {
       FRONTEND_ORIGIN: site,
       PORT: '3001',
       API_ERROR_LOG_FILE: errorLog,
+      THROTTLE_DISABLED: 'true',
     });
     start('Next', [next, 'start', '--hostname', 'localhost', '--port', '3100'], frontendDirectory);
 

@@ -338,7 +338,7 @@ test('downloads a Bangkok-date sales report across queue pages and applies the r
     const allRows = await download();
     assert.equal(allRows[0], '\uFEFF');
     assert.equal(allRows.split('\r\n').length, 23);
-    assert(allRows.includes('"Order created (Bangkok)"'));
+    assert(allRows.includes('"Order created (Asia/Bangkok)"'));
     assert(allRows.includes('"Refund amount"'));
     assert(allRows.includes(`${prefix}-1"`));
     await section.getByRole('combobox', { name: 'Status' }).selectOption('REFUNDED');
@@ -463,7 +463,7 @@ test('manager sets branch reorder levels and staff can see the suggested repleni
     await editor.getByRole('button', { name: 'Save reorder rule' }).click();
     assert.equal((await saved).status(), 200);
     await editor.getByText('Reorder rule saved', { exact: true }).waitFor();
-    await rowFor(page).getByRole('cell').last().getByText('9', { exact: true }).waitFor();
+    await rowFor(page).getByRole('cell', { name: '9', exact: true }).waitFor();
     await screenshot(editor, 'reorder-rules-manager');
     assert.deepEqual(await inventory(token, branch, product), [onHand]);
   });
@@ -1090,12 +1090,14 @@ test('manager runs CSV bulk product import, opens and closes a cash shift with Z
   await withPage(desktop, async (page) => {
     await signIn(page, 'owner');
     await openDashboardPage(page, '/dashboard/products');
-    const csvBox = page.locator('textarea').first();
+    const importSection = page.locator('section').filter({ has: page.locator('textarea') }).first();
+    await importSection.locator('select').selectOption({ index: 1 });
+    const csvBox = importSection.locator('textarea').first();
     await csvBox.fill(`sku,name,price,cost,category,openingStock\n${sku},Browser Espresso ${suffix},95,40,Coffee,5`);
-    await page.getByRole('button', { name: 'Preview (Dry-Run)', exact: true }).click();
-    await page.getByText('Valid rows: 1', { exact: false }).waitFor();
-    await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
-    await page.getByText('Products imported successfully', { exact: false }).waitFor();
+    await importSection.getByRole('button', { name: 'Preview (Dry-Run)', exact: true }).click();
+    await importSection.getByText('Valid rows: 1', { exact: false }).waitFor();
+    await importSection.getByRole('button', { name: 'Confirm import', exact: true }).click();
+    await importSection.getByText('Products imported successfully', { exact: false }).waitFor();
 
     await openDashboardPage(page, '/dashboard/cash-shifts');
     await page.getByRole('button', { name: 'Open cash shift', exact: true }).click();
@@ -1175,11 +1177,11 @@ test('owner reviews Executive P&L, Operational Alerts bell, Expenses, Gift Cards
     await palette.getByRole('searchbox').fill('expenses');
     await page.keyboard.press('Enter');
     await page.waitForURL('**/dashboard/expenses');
-    await page.getByRole('heading', { name: 'Expenses', exact: true }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Expenses', exact: true }).waitFor();
 
     // Gift Cards page
     await openDashboardPage(page, '/dashboard/gift-cards');
-    await page.getByRole('heading', { name: 'Gift cards & credit', exact: true }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Gift cards & credit', exact: true }).waitFor();
 
     // Settings Webhooks panel
     await openDashboardPage(page, '/dashboard/settings');
