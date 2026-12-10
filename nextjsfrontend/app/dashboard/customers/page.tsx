@@ -249,6 +249,7 @@ export default function CustomersPage() {
               emptyDescription={t("customerNoMatchesDescription")}
               onRetry={directory.reload}
             >
+              <div className="[&_td]:px-2.5 [&_th]:px-2.5">
               <DataTable
                 stackOnMobile
                 columns={[
@@ -259,11 +260,11 @@ export default function CustomersPage() {
                   t("actions"),
                 ]}
                 rows={(directory.data?.items ?? []).map((customer) => [
-                  <div key="customer">
+                  <div key="customer" className="min-w-0 break-words">
                     <strong>{customer.name}</strong>
                     <p className="mt-0.5 text-xs text-foreground-secondary">{customer.storeName}</p>
                   </div>,
-                  <div key="contact" className="space-y-1 text-xs text-foreground-secondary">
+                  <div key="contact" className="min-w-0 break-all space-y-1 text-xs text-foreground-secondary">
                     {customer.email ? <p>{customer.email}</p> : null}
                     {customer.phone ? <p>{customer.phone}</p> : null}
                     {!customer.email && !customer.phone ? "—" : null}
@@ -274,7 +275,7 @@ export default function CustomersPage() {
                     <button
                       type="button"
                       id={`purchase-history-${customer.id}`}
-                      className={`${customerButton} whitespace-nowrap`}
+                      className={customerButton}
                       aria-haspopup="dialog"
                       aria-label={`${t("customerPurchaseHistory")} ${customer.name}`}
                       onClick={() => setSelected(customer)}
@@ -295,6 +296,7 @@ export default function CustomersPage() {
                   </div>,
                 ])}
               />
+              </div>
             </ResourceState>
             {page > 0 || (directory.data?.total ?? 0) > pageSize ? (
               <div className="mt-4 flex flex-wrap justify-end gap-2">
