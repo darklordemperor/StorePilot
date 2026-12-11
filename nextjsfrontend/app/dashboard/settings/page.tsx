@@ -3,6 +3,8 @@
 import { ShieldCheck, UserCog } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { DailyDigestPanel } from "@/components/daily-digest-panel";
+import { FxRatesPanel } from "@/components/fx-rates-panel";
 import { WebhooksSettingsPanel } from "@/components/webhooks-settings-panel";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
@@ -501,6 +503,13 @@ export default function SettingsPage() {
               ])}
             />
           </Section>
+        </div>
+      ) : null}
+
+      {isOwner ? (
+        <div className="mt-6 space-y-6">
+          <DailyDigestPanel />
+          <FxRatesPanel />
           <WebhooksSettingsPanel />
         </div>
       ) : null}

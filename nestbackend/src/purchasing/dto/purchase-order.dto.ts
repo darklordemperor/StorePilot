@@ -110,3 +110,18 @@ export class CancelPurchaseOrderDto {
   @MaxLength(500)
   reason?: string;
 }
+
+export class GenerateLowStockPosDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  branchId: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Optional fallback supplier ID for low-stock products without a preferredSupplierId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  fallbackSupplierId?: string;
+}

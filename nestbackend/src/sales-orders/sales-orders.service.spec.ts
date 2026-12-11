@@ -1,8 +1,7 @@
-import { Decimal } from '@prisma/client/runtime/client';
 import { BadRequestException } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { SalesOrderStatus } from '../generated/prisma/enums';
+import { PaymentMethod, SalesOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatisticsService } from '../statistics/statistics.service';
@@ -16,6 +15,14 @@ describe('SalesOrdersService', () => {
   const tx = {
     $queryRaw: jest.fn(),
     activityEvent: { create: jest.fn() },
+    giftCard: {
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    giftCardTransaction: {
+      create: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     branch: {
       findUnique: jest.fn(),
     },
@@ -80,6 +87,7 @@ describe('SalesOrdersService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    tx.giftCardTransaction.findMany.mockResolvedValue([]);
     inventoryDomainService.deductStockBatch.mockResolvedValue(undefined);
     inventoryDomainService.restoreStockBatch.mockResolvedValue(undefined);
     service = new SalesOrdersService(
@@ -881,5 +889,120 @@ describe('SalesOrdersService', () => {
         'u-1',
       ),
     ).rejects.toThrow();
+  });
+
+  it('atomically redeems gift card on COMPLETED POS sale and credits back on cancellation', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([validProduct]);
+    tx.giftCard.findUnique.mockResolvedValue({
+      id: 'gc-1',
+      code: 'GC-100',
+      isActive: true,
+      expiresAt: null,
+      balance: 50,
+    });
+    tx.giftCard.update.mockResolvedValue({ id: 'gc-1', balance: 19 });
+    tx.giftCardTransaction.create.mockResolvedValue({ id: 'gct-1' });
+    tx.giftCardTransaction.findMany.mockResolvedValue([
+      { id: 'gct-1', giftCardId: 'gc-1', amount: -31 },
+    ]);
+    tx.salesOrder.create.mockResolvedValue({
+      id: 'so-gc',
+      orderNumber: 'SO-GC-1',
+      status: SalesOrderStatus.COMPLETED,
+      totalAmount: 31,
+      refundedAmount: 0,
+      branchId: 'branch-1',
+      items: [{ productId: 'prod-1', quantity: 2, refundedQuantity: 0 }],
+    });
+
+    await service.create(
+      {
+        orderNumber: 'SO-GC-1',
+        storeId: 'store-1',
+        branchId: 'branch-1',
+        paymentMethod: PaymentMethod.GIFT_CARD,
+        giftCardCode: 'gc-100',
+        items: [{ productId: 'prod-1', quantity: 2 }],
+      },
+      'user-1',
+    );
+
+    expect(tx.giftCard.update).toHaveBeenCalledTimes(1);
+    const redeemCall = tx.giftCardTransaction.create.mock.calls[0] as [
+      { data: { giftCardId: string; salesOrderId: string; type: string } },
+    ];
+    expect(redeemCall[0].data.giftCardId).toBe('gc-1');
+    expect(redeemCall[0].data.salesOrderId).toBe('so-gc');
+    expect(redeemCall[0].data.type).toBe('REDEEM');
+
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue({
+      id: 'so-gc',
+      orderNumber: 'SO-GC-1',
+      status: SalesOrderStatus.COMPLETED,
+      totalAmount: 31,
+      refundedAmount: 0,
+      branchId: 'branch-1',
+      items: [{ productId: 'prod-1', quantity: 2, refundedQuantity: 0 }],
+    });
+    tx.salesOrder.update.mockResolvedValue({
+      id: 'so-gc',
+      orderNumber: 'SO-GC-1',
+      status: SalesOrderStatus.CANCELLED,
+    });
+
+    await service.update(
+      'so-gc',
+      { status: SalesOrderStatus.CANCELLED },
+      'manager-1',
+    );
+    const refundCall = tx.giftCardTransaction.create.mock.calls[1] as [
+      { data: { giftCardId: string; type: string } },
+    ];
+    expect(refundCall[0].data.giftCardId).toBe('gc-1');
+    expect(refundCall[0].data.type).toBe('REFUND_CREDIT');
+  });
+
+  it('rejects gift card checkout when card is missing, expired, or has insufficient balance', async () => {
+    tx.branch.findUnique.mockResolvedValue(validBranch);
+    tx.product.findMany.mockResolvedValue([validProduct]);
+    tx.giftCard.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'gc-exp',
+        isActive: true,
+        expiresAt: new Date('2020-01-01'),
+        balance: 100,
+      })
+      .mockResolvedValueOnce({
+        id: 'gc-low',
+        isActive: true,
+        expiresAt: null,
+        balance: 5,
+      });
+    tx.salesOrder.create.mockResolvedValue({
+      id: 'so-gc-err',
+      orderNumber: 'SO-GC-ERR',
+      status: SalesOrderStatus.COMPLETED,
+      totalAmount: 31,
+      branchId: 'branch-1',
+      items: [{ productId: 'prod-1', quantity: 2 }],
+    });
+
+    for (const code of ['MISSING', 'EXPIRED', 'LOW']) {
+      await expect(
+        service.create(
+          {
+            orderNumber: `SO-${code}`,
+            storeId: 'store-1',
+            branchId: 'branch-1',
+            paymentMethod: PaymentMethod.GIFT_CARD,
+            giftCardCode: code,
+            items: [{ productId: 'prod-1', quantity: 2 }],
+          },
+          'user-1',
+        ),
+      ).rejects.toThrow();
+    }
   });
 });

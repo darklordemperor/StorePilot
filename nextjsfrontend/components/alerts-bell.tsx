@@ -2,22 +2,61 @@
 
 import { Bell } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
-import { api } from "@/lib/api";
-import { useApiResource } from "@/lib/use-api-resource";
+import { api, API_BASE_URL } from "@/lib/api";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 export function AlertsBell() {
   const { t } = usePreferences();
+  const { auth } = useAuth();
   const { activeStoreId } = useStoreContext();
   const [open, setOpen] = useState(false);
   const load = useCallback(
     (token: string) => api.operationalAlerts(token, activeStoreId || undefined),
     [activeStoreId],
   );
-  const { data } = useApiResource(load);
+  const { data, reload } = useApiResource(load);
   const total = data?.total ?? 0;
+
+  useEffect(() => {
+    const token = auth?.accessToken;
+    if (!token) return;
+    const controller = new AbortController();
+    const qs = activeStoreId ? `?storeId=${encodeURIComponent(activeStoreId)}` : "";
+
+    async function listen() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/events/stream${qs}`, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
+          signal: controller.signal,
+        });
+        if (!response.ok || !response.body) return;
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value, { stream: true });
+          if (
+            chunk.includes("SALE_COMPLETED") ||
+            chunk.includes("CASH_SHIFT_CLOSED") ||
+            chunk.includes("LOW_STOCK")
+          ) {
+            clearResourceCache("/statistics/alerts");
+            reload();
+          }
+        }
+      } catch {
+        // Ignore abort / offline errors; normal navigation reloads alerts.
+      }
+    }
+
+    void listen();
+    return () => controller.abort();
+  }, [auth?.accessToken, activeStoreId, reload]);
 
   return (
     <div className="relative">

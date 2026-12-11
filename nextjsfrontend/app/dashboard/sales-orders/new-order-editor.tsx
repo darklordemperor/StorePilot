@@ -32,6 +32,7 @@ type NewOrderForm = {
   taxRate: string;
   promoCode: string;
   pointsToRedeem: string;
+  giftCardCode: string;
   lines: OrderLine[];
 };
 
@@ -48,6 +49,7 @@ const initialForm: NewOrderForm = {
   taxRate: "0",
   promoCode: "",
   pointsToRedeem: "0",
+  giftCardCode: "",
   lines: [emptyOrderLine],
 };
 
@@ -163,6 +165,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
         taxRate: taxRateValue > 0 ? taxRateValue : undefined,
         promoCode: form.promoCode.trim() || undefined,
         pointsToRedeem: customerId && Number(form.pointsToRedeem) > 0 ? Math.floor(Number(form.pointsToRedeem)) : undefined,
+        giftCardCode: form.giftCardCode.trim() || undefined,
         items: pricedLines.map(({ line, quantity, unitPrice }) => ({ productId: line.productId, quantity, unitPrice: Number(unitPrice) })),
       });
       setForm(initialForm);
@@ -252,6 +255,18 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
             />
             {t("splitPayment")}
           </label>
+          {form.paymentMethod === "GIFT_CARD" || (form.splitPayment && form.secondaryPaymentMethod === "GIFT_CARD") ? (
+            <label className="block text-sm font-semibold text-foreground-secondary">
+              {t("giftCardCode")}
+              <input
+                type="text"
+                value={form.giftCardCode}
+                onChange={(event) => setForm((current) => ({ ...current, giftCardCode: event.target.value.toUpperCase() }))}
+                placeholder="GC-VIP-100"
+                className={`${orderFieldClass} font-mono placeholder:text-foreground-muted`}
+              />
+            </label>
+          ) : null}
           {form.splitPayment ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-semibold text-foreground-secondary">

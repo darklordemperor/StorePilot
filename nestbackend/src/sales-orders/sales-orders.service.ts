@@ -17,6 +17,7 @@ import {
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
 import {
+  GiftCardTransactionType,
   PaymentMethod,
   PointEntryType,
   Role,
@@ -26,6 +27,7 @@ import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { computePromoDiscount } from '../promo-codes/promo-codes.service';
 import { StatisticsService } from '../statistics/statistics.service';
+import { EventsService } from '../events/events.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
 import { CreateSalesRefundDto } from './dto/create-sales-refund.dto';
@@ -59,6 +61,7 @@ export class SalesOrdersService {
     private readonly inventoryDomainService: InventoryDomainService,
     private readonly statisticsService: StatisticsService,
     @Optional() private readonly webhooksService?: WebhooksService,
+    @Optional() private readonly eventsService?: EventsService,
   ) {}
 
   create(dto: CreateSalesOrderDto, userId: string) {
@@ -318,6 +321,26 @@ export class SalesOrdersService {
               },
             });
           }
+
+          const giftCardAmount = splitPayments
+            ? Math.round(
+                splitPayments
+                  .filter((p) => p.method === PaymentMethod.GIFT_CARD)
+                  .reduce((sum, p) => sum + p.amount, 0) * 100,
+              ) / 100
+            : paymentMethod === PaymentMethod.GIFT_CARD
+              ? totalAmount
+              : 0;
+          if (dto.giftCardCode?.trim() && giftCardAmount > 0 && tx.giftCard) {
+            await this.redeemGiftCardForOrder(
+              tx,
+              dto.storeId,
+              dto.giftCardCode.trim().toUpperCase(),
+              giftCardAmount,
+              salesOrder.id,
+              dto.orderNumber,
+            );
+          }
         }
 
         await recordSaleActivity(
@@ -333,6 +356,12 @@ export class SalesOrdersService {
       })
       .then((salesOrder) => {
         if (salesOrder.status === SalesOrderStatus.COMPLETED) {
+          this.eventsService?.emit(dto.storeId, 'SALE_COMPLETED', {
+            orderId: salesOrder.id,
+            orderNumber: salesOrder.orderNumber,
+            branchId: dto.branchId,
+            totalAmount: salesOrder.totalAmount,
+          });
           void this.webhooksService
             ?.dispatch(dto.storeId, 'SALE_COMPLETED', {
               orderId: salesOrder.id,
@@ -615,6 +644,77 @@ export class SalesOrdersService {
       unitsSold: -units,
       productReturnCount: units,
     });
+    await this.refundGiftCardRedemptions(tx, order.id, order.orderNumber);
+  }
+
+  private async redeemGiftCardForOrder(
+    tx: Prisma.TransactionClient,
+    storeId: string,
+    code: string,
+    amount: number,
+    salesOrderId: string,
+    orderNumber: string,
+  ) {
+    const card = await tx.giftCard.findUnique({
+      where: { storeId_code: { storeId, code } },
+    });
+    if (!card || !card.isActive) {
+      throw new NotFoundException(`Active gift card ${code} not found`);
+    }
+    if (card.expiresAt && card.expiresAt < new Date()) {
+      throw new BadRequestException(`Gift card ${code} has expired`);
+    }
+    const balance = new Decimal(card.balance);
+    const charge = new Decimal(amount).toDecimalPlaces(
+      2,
+      Decimal.ROUND_HALF_UP,
+    );
+    if (balance.lessThan(charge)) {
+      throw new BadRequestException(
+        `Insufficient gift card balance (available: ${balance.toFixed(2)})`,
+      );
+    }
+    await tx.giftCard.update({
+      where: { id: card.id },
+      data: { balance: balance.minus(charge) },
+    });
+    await tx.giftCardTransaction.create({
+      data: {
+        giftCardId: card.id,
+        salesOrderId,
+        type: GiftCardTransactionType.REDEEM,
+        amount: charge.negated(),
+        note: `POS order ${orderNumber}`,
+      },
+    });
+  }
+
+  private async refundGiftCardRedemptions(
+    tx: Prisma.TransactionClient,
+    salesOrderId: string,
+    orderNumber: string,
+  ) {
+    if (!tx.giftCardTransaction?.findMany || !tx.giftCard?.update) return;
+    const redemptions = await tx.giftCardTransaction.findMany({
+      where: { salesOrderId, type: GiftCardTransactionType.REDEEM },
+    });
+    for (const entry of redemptions) {
+      const credit = new Decimal(entry.amount).abs();
+      if (credit.lte(0)) continue;
+      await tx.giftCard.update({
+        where: { id: entry.giftCardId },
+        data: { balance: { increment: credit } },
+      });
+      await tx.giftCardTransaction.create({
+        data: {
+          giftCardId: entry.giftCardId,
+          salesOrderId,
+          type: GiftCardTransactionType.REFUND_CREDIT,
+          amount: credit,
+          note: `Refund credit for ${orderNumber}`,
+        },
+      });
+    }
   }
 
   updateDraftItems(

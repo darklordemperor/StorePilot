@@ -1,12 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 
@@ -22,6 +25,14 @@ export class SupplierContactDto {
   @IsString()
   @MaxLength(50)
   phone?: string | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 365, default: 3 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  leadTimeDays?: number;
 }
 
 export class SupplierDetailsDto extends SupplierContactDto {

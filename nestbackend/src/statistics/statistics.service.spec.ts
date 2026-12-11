@@ -324,4 +324,52 @@ describe('StatisticsService', () => {
       expect(result.paymentMix.CARD).toBe(50);
     });
   });
+
+  describe('consolidatedPnl', () => {
+    it('converts multi-store P&L metrics into a single base currency', async () => {
+      (prisma as Record<string, any>).store = {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 's-1', name: 'US Flagship', currency: 'USD' },
+          { id: 's-2', name: 'Bangkok Store', currency: 'THB' },
+        ]),
+      };
+      (prisma as Record<string, any>).currencyRate = {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { baseCurrency: 'USD', quoteCurrency: 'THB', rate: '35.000000' },
+          ]),
+      };
+      prisma.salesOrder.findMany
+        .mockResolvedValueOnce([
+          {
+            paymentMethod: 'CASH',
+            totalAmount: '100.00',
+            refundedAmount: '0.00',
+            payments: [],
+            items: [{ quantity: 1, refundedQuantity: 0, unitCost: '40.00' }],
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            paymentMethod: 'QR',
+            totalAmount: '3500.00',
+            refundedAmount: '0.00',
+            payments: [],
+            items: [{ quantity: 1, refundedQuantity: 0, unitCost: '1400.00' }],
+          },
+        ]);
+      prisma.expense.aggregate
+        .mockResolvedValueOnce({ _sum: { amount: '10.00' } })
+        .mockResolvedValueOnce({ _sum: { amount: '350.00' } });
+
+      const result = await service.consolidatedPnl('USD');
+      expect(result.baseCurrency).toBe('USD');
+      expect(result.stores).toHaveLength(2);
+      expect(result.totals.netSales).toBe(200);
+      expect(result.totals.totalCogs).toBe(80);
+      expect(result.totals.operatingExpenses).toBe(20);
+      expect(result.totals.netProfit).toBe(100);
+    });
+  });
 });

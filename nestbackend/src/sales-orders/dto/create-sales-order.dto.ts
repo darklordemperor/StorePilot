@@ -115,6 +115,12 @@ export class CreateSalesOrderDto {
   @Min(0)
   pointsToRedeem?: number;
 
+  @ApiPropertyOptional({ maxLength: 60, example: 'GC-VIP-100' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  giftCardCode?: string;
+
   @ApiProperty({ type: [CreateSalesOrderItemDto] })
   @IsArray()
   @ValidateNested({ each: true })

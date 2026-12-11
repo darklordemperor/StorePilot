@@ -1,17 +1,18 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { Download, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
+import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
-import { api, type PurchaseOrderQuery } from "@/lib/api";
+import { api, ApiError, type PurchaseOrderQuery } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
-import { useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import { PurchaseOrderEditor } from "./purchase-order-editor";
 import { PurchaseOrderPanel } from "./purchase-order-panel";
 import {
@@ -27,11 +28,36 @@ const pageSize = 20;
 export default function PurchasingPage() {
   const { t } = usePreferences();
   const { auth } = useAuth();
+  const { defaultBranchId } = useStoreContext();
   const [screen, setScreen] = useState<"orders" | "create" | "suppliers">("orders");
   const [prefill, setPrefill] = useState<{ branchId?: string; productId?: string; quantity?: string } | null>(null);
   const [selected, setSelected] = useState<{ id: string; created: boolean } | null>(null);
   const [revision, setRevision] = useState(0);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoNotice, setAutoNotice] = useState("");
   const manager = canManage(auth?.user.role);
+
+  async function handleAutoGeneratePos() {
+    if (!auth?.accessToken || autoBusy) return;
+    setAutoBusy(true);
+    setAutoNotice("");
+    try {
+      const [branches, suppliers] = await Promise.all([api.branches(auth.accessToken), api.suppliers(auth.accessToken)]);
+      const targetBranchId = defaultBranchId || branches[0]?.id;
+      if (!targetBranchId) return;
+      const res = await api.generateLowStockPos(auth.accessToken, {
+        branchId: targetBranchId,
+        fallbackSupplierId: suppliers[0]?.id,
+      });
+      clearResourceCache("/purchase-orders");
+      setRevision((current) => current + 1);
+      setAutoNotice(`${t("generateLowStockPos")}: ${res.createdCount} PO(s)`);
+    } catch (err) {
+      setAutoNotice(err instanceof ApiError ? err.message : t("requestFailed"));
+    } finally {
+      setAutoBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -70,13 +96,28 @@ export default function PurchasingPage() {
               </button>
             ) : null}
             {screen !== "create" ? (
-              <PageAction onClick={() => setScreen("create")}>{t("createPurchaseOrder")}</PageAction>
+              <>
+                <button
+                  type="button"
+                  disabled={autoBusy}
+                  className={purchaseSecondaryButton}
+                  onClick={() => void handleAutoGeneratePos()}
+                >
+                  <Sparkles size={14} aria-hidden="true" /> {autoBusy ? t("loading") : t("generateLowStockPos")}
+                </button>
+                <PageAction onClick={() => setScreen("create")}>{t("createPurchaseOrder")}</PageAction>
+              </>
             ) : null}
           </>
         ) : null
       }
     >
       <div className="space-y-6">
+        {autoNotice ? (
+          <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">
+            {autoNotice}
+          </p>
+        ) : null}
         {manager && screen === "suppliers" ? <SupplierManager /> : null}
         {manager && screen === "create" ? (
           <PurchaseOrderEditor

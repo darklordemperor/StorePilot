@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -38,6 +39,17 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   barcode?: string;
+
+  @ApiPropertyOptional({ example: 'https://cdn.example.com/coffee.png' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  imageUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  preferredSupplierId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -94,4 +106,14 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => BundleComponentInputDto)
   bundleComponents?: BundleComponentInputDto[];
+}
+
+export class UploadProductImageDto {
+  @ApiProperty({
+    description:
+      'Validated HTTPS image URL or base64 data URL (image/png, image/jpeg, image/webp; max 2 MB).',
+  })
+  @IsString()
+  @MaxLength(3_000_000)
+  dataUrl: string;
 }

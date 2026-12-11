@@ -29,6 +29,7 @@ async function main() {
   const passwordHash = await bcrypt.hash(demoPassword, 12);
 
   await prisma.activityEvent.deleteMany();
+  await prisma.currencyRate.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.businessStatistic.deleteMany();
   await prisma.webhookDelivery.deleteMany();
@@ -356,6 +357,15 @@ async function main() {
         description: 'Electricity and water utilities - Riverside',
         recordedById: manager.id,
       },
+    ],
+  });
+
+  await prisma.currencyRate.createMany({
+    data: [
+      { baseCurrency: 'USD', quoteCurrency: 'THB', rate: 34.5 },
+      { baseCurrency: 'THB', quoteCurrency: 'USD', rate: 0.028986 },
+      { baseCurrency: 'USD', quoteCurrency: 'EUR', rate: 0.92 },
+      { baseCurrency: 'EUR', quoteCurrency: 'USD', rate: 1.086957 },
     ],
   });
 

@@ -37,6 +37,18 @@ export class StatisticsController {
     );
   }
 
+  @Get('consolidated-pnl')
+  consolidatedPnl(
+    @Query('baseCurrency') baseCurrency: string | undefined,
+    @Query('storeId') storeId: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.consolidatedPnl(
+      baseCurrency,
+      resolveTenantStoreId(user, storeId),
+    );
+  }
+
   @Get('branch-performance')
   branchPerformance(
     @Query() query: BranchPerformanceQueryDto,

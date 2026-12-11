@@ -25,7 +25,10 @@ import {
   resolveTenantStoreId,
 } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
-import { CreateProductDto } from './dto/create-product.dto';
+import {
+  CreateProductDto,
+  UploadProductImageDto,
+} from './dto/create-product.dto';
 import { ImportProductsDto } from './dto/import-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
@@ -74,6 +77,20 @@ export class ProductsController {
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.productsService.findOne(id);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Post(':id/image')
+  @ApiOperation({
+    summary:
+      'Upload or set a validated product image (PNG/JPEG/WebP, max 2 MB)',
+  })
+  uploadImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UploadProductImageDto,
+  ) {
+    return this.productsService.uploadImage(id, dto.dataUrl);
   }
 
   @UseGuards(RolesGuard)

@@ -27,6 +27,7 @@ import { Role } from '../generated/prisma/enums';
 import {
   CancelPurchaseOrderDto,
   CreatePurchaseOrderDto,
+  GenerateLowStockPosDto,
   PurchaseOrderQueryDto,
   ReceivePurchaseOrderDto,
 } from './dto/purchase-order.dto';
@@ -105,6 +106,20 @@ export class PurchaseOrdersController {
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.findOne(id);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Post('generate-low-stock')
+  @ApiOperation({
+    summary:
+      'Batch-generate purchase orders for low-stock items at a branch grouped by supplier',
+  })
+  generateLowStock(
+    @Body() dto: GenerateLowStockPosDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.orders.generateLowStockOrders(dto, user.userId);
   }
 
   @UseGuards(RolesGuard)
