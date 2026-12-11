@@ -29,6 +29,7 @@ const emptyForm = {
   name: "",
   sku: "",
   barcode: "",
+  imageUrl: "",
   price: "",
   cost: "",
   parentProductId: "",
@@ -84,6 +85,7 @@ export default function ProductsPage() {
     name: form.name === editing.original.name ? undefined : form.name,
     sku: form.sku === editing.original.sku ? undefined : form.sku,
     barcode: form.barcode === editing.original.barcode ? undefined : form.barcode || undefined,
+    imageUrl: form.imageUrl === editing.original.imageUrl ? undefined : form.imageUrl.trim() || undefined,
     price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
     cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
     variantAttributes:
@@ -112,6 +114,7 @@ export default function ProductsPage() {
         name: product.name,
         sku: product.sku,
         barcode: product.barcode ?? "",
+        imageUrl: product.imageUrl ?? "",
         price: Number(product.price).toFixed(2),
         cost: Number(product.cost).toFixed(2),
         parentProductId: product.parentProductId ?? "",
@@ -158,6 +161,7 @@ export default function ProductsPage() {
           name: form.name,
           sku: form.sku,
           barcode: form.barcode.trim() || undefined,
+          imageUrl: form.imageUrl.trim() || undefined,
           price: Number(form.price),
           cost: form.cost ? Number(form.cost) : undefined,
           storeId,
@@ -261,17 +265,27 @@ export default function ProductsPage() {
             <DataTable
               columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canEdit ? [t("actions")] : [])]}
               rows={products.map((product) => [
-                <div key="name">
-                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
-                    <span>{product.name}</span>
-                    {product.isBundle ? <Badge tone="blue">{t("productBundleBadge")}</Badge> : null}
-                    {product.parentProductId ? <Badge tone="amber">{t("productVariantBadge")}</Badge> : null}
-                  </div>
-                  {product.variantAttributes && Object.keys(product.variantAttributes).length > 0 ? (
-                    <div className="mt-0.5 text-xs text-foreground-secondary">
-                      {Object.entries(product.variantAttributes).map(([k, v]) => `${k}: ${v}`).join(" · ")}
-                    </div>
+                <div key="name" className="flex items-center gap-2.5">
+                  {product.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      className="h-8 w-8 shrink-0 rounded border border-ui-border object-cover"
+                    />
                   ) : null}
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                      <span>{product.name}</span>
+                      {product.isBundle ? <Badge tone="blue">{t("productBundleBadge")}</Badge> : null}
+                      {product.parentProductId ? <Badge tone="amber">{t("productVariantBadge")}</Badge> : null}
+                    </div>
+                    {product.variantAttributes && Object.keys(product.variantAttributes).length > 0 ? (
+                      <div className="mt-0.5 text-xs text-foreground-secondary">
+                        {Object.entries(product.variantAttributes).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>,
                 product.sku ?? "-",
                 formatCurrency(product.price),
@@ -309,6 +323,10 @@ export default function ProductsPage() {
                 <label className="block text-sm font-semibold text-foreground-secondary">
                   {t("barcode")}
                   <input value={form.barcode} onChange={(event) => changeField("barcode", event.target.value)} placeholder="8851234567890" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("productImageUrl")}
+                  <input value={form.imageUrl} onChange={(event) => changeField("imageUrl", event.target.value)} placeholder="https://..." className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
                 </label>
                 <label className="block text-sm font-semibold text-foreground-secondary">
                   {t("price")}

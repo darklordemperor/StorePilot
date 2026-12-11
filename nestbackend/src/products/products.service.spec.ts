@@ -168,4 +168,36 @@ describe('ProductsService variants and bundles', () => {
       }),
     ).resolves.toEqual({ id: 'bundle-1', isBundle: true });
   });
+
+  it('validates and saves product images via uploadImage', async () => {
+    const prisma = {
+      product: {
+        update: jest.fn().mockResolvedValue({
+          id: 'p-1',
+          imageUrl: 'https://cdn.example.com/item.png',
+        }),
+      },
+    };
+    const service = new ProductsService(prisma as unknown as PrismaService);
+
+    await expect(
+      service.uploadImage('p-1', 'https://cdn.example.com/item.png'),
+    ).resolves.toEqual({
+      id: 'p-1',
+      imageUrl: 'https://cdn.example.com/item.png',
+    });
+
+    await expect(
+      service.uploadImage('p-1', 'data:image/png;base64,iVBORw0KGgo='),
+    ).resolves.toBeDefined();
+
+    expect(() => service.uploadImage('p-1', 'javascript:alert(1)')).toThrow(
+      'Product image must be an https:// URL',
+    );
+
+    const huge = `data:image/png;base64,${'A'.repeat(3_000_000)}`;
+    expect(() => service.uploadImage('p-1', huge)).toThrow(
+      'Product image must not exceed 2 MB',
+    );
+  });
 });

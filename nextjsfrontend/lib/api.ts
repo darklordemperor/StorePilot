@@ -2,6 +2,7 @@ import type { AuthResponse, LoginInput, RegisterInput } from "./auth";
 import { readResource } from "./resource-cache";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+export const API_BASE_URL = API_URL;
 
 type ApiOptions = RequestInit & {
   accessToken?: string;
@@ -551,6 +552,48 @@ export const api = {
   revokeSession(accessToken: string, id: string) {
     return request<{ message: string }>(`/auth/sessions/${id}`, { method: "DELETE", accessToken });
   },
+  importCustomers(accessToken: string, input: ImportCustomersInput) {
+    return request<ImportCustomersResult>("/customers/import", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  dailyDigest(accessToken: string, storeId?: string) {
+    return request<DailyDigestResponse>(`/notifications/daily-digest${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`, {
+      accessToken,
+      cacheRead: false,
+    });
+  },
+  sendDailyDigest(accessToken: string, storeId?: string) {
+    return request<SendDailyDigestResponse>("/notifications/daily-digest/send", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({ storeId: storeId || undefined }),
+    });
+  },
+  generateLowStockPos(accessToken: string, input: { branchId: string; fallbackSupplierId?: string }) {
+    return request<{ createdCount: number; skippedCount: number; orders: PurchaseOrder[] }>(
+      "/purchase-orders/generate-low-stock",
+      { method: "POST", accessToken, body: JSON.stringify(input) },
+    );
+  },
+  fxRates(accessToken: string) {
+    return request<CurrencyRate[]>("/fx-rates", { accessToken, cacheRead: false });
+  },
+  upsertFxRate(accessToken: string, input: { baseCurrency: string; quoteCurrency: string; rate: number }) {
+    return request<CurrencyRate>("/fx-rates", {
+      method: "PUT",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  consolidatedPnl(accessToken: string, baseCurrency = "USD") {
+    return request<ConsolidatedPnlResponse>(
+      `/statistics/consolidated-pnl?baseCurrency=${encodeURIComponent(baseCurrency)}`,
+      { accessToken, cacheRead: false },
+    );
+  },
 };
 
 export type Store = {
@@ -586,6 +629,8 @@ export type Product = {
   name: string;
   sku: string;
   barcode?: string | null;
+  imageUrl?: string | null;
+  preferredSupplierId?: string | null;
   description: string | null;
   price: string | number;
   cost: string | number;
@@ -684,8 +729,8 @@ export type StockCountDetail = StockCount & {
   }[];
 };
 
-export type SupplierInput = { storeId: string; name: string; email: string | null; phone: string | null };
-export type Supplier = SupplierInput & { id: string; archivedAt?: string | null };
+export type SupplierInput = { storeId: string; name: string; email: string | null; phone: string | null; leadTimeDays?: number };
+export type Supplier = SupplierInput & { id: string; archivedAt?: string | null; leadTimeDays?: number };
 export type PurchaseQuantity = { productId: string; quantity: number };
 export type CreatePurchaseOrderInput = {
   orderNumber: string;
@@ -864,6 +909,8 @@ export type CreateProductInput = {
   name: string;
   sku: string;
   barcode?: string;
+  imageUrl?: string;
+  preferredSupplierId?: string;
   price: number;
   cost?: number;
   storeId: string;
@@ -878,7 +925,7 @@ export type CreateProductInput = {
 export type UpdateProductInput = Partial<
   Pick<
     CreateProductInput,
-    "name" | "sku" | "barcode" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
+    "name" | "sku" | "barcode" | "imageUrl" | "preferredSupplierId" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
   >
 >;
 
@@ -923,6 +970,7 @@ export type CreateSalesOrderInput = {
   payments?: SalesOrderPaymentInput[];
   promoCode?: string;
   pointsToRedeem?: number;
+  giftCardCode?: string;
   items: Array<{
     productId: string;
     quantity: number;
@@ -1197,6 +1245,81 @@ export type BranchPerformanceRow = {
 };
 
 export type BranchPerformanceResponse = Pick<BranchPerformanceQuery, "startDate" | "endDate"> & { branches: BranchPerformanceRow[] };
+
+export type ImportCustomerRowInput = {
+  name: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+};
+
+export type ImportCustomersInput = {
+  storeId: string;
+  dryRun?: boolean;
+  rows: ImportCustomerRowInput[];
+};
+
+export type ImportCustomersResult = {
+  dryRun: boolean;
+  totalRows: number;
+  validCount: number;
+  errorCount: number;
+  createdCount: number;
+  errors: Array<{ row: number; name: string; reason: string }>;
+};
+
+export type DailyDigestResponse = {
+  generatedAt: string;
+  storeId: string | null;
+  summary: ExecutiveSummary;
+  alerts: {
+    total: number;
+    lowStockCount: number;
+    pendingTransfers: number;
+    pendingStockCounts: number;
+    cashVarianceShifts: number;
+  };
+};
+
+export type SendDailyDigestResponse = {
+  sent: boolean;
+  transport: string;
+  webhookDeliveries: number;
+  digest: DailyDigestResponse;
+};
+
+export type CurrencyRate = {
+  id: string;
+  baseCurrency: string;
+  quoteCurrency: string;
+  rate: string;
+  updatedAt: string;
+};
+
+export type ConsolidatedPnlStoreRow = {
+  storeId: string;
+  storeName: string;
+  storeCurrency: string;
+  rateApplied: number;
+  missingRate: boolean;
+  netSales: number;
+  totalCogs: number;
+  grossProfit: number;
+  operatingExpenses: number;
+  netProfit: number;
+};
+
+export type ConsolidatedPnlResponse = {
+  baseCurrency: string;
+  totals: {
+    netSales: number;
+    totalCogs: number;
+    grossProfit: number;
+    operatingExpenses: number;
+    netProfit: number;
+  };
+  stores: ConsolidatedPnlStoreRow[];
+};
 
 export type StatisticsResponse = {
   period: StatisticsPeriod;

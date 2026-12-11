@@ -184,7 +184,7 @@ function CountQuantities({
     const values = new FormData(event.currentTarget);
     const items = count.items.map(({ productId }) => ({
       productId,
-      counted: Number(values.get(productId) ?? NaN),
+      counted: Number(values.get(productId) ?? Number.NaN),
     }));
     setPending(true);
     setError(null);

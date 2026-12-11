@@ -263,6 +263,8 @@ test('reuses fresh reads across navigation and reviews the mobile dashboard by r
 
   for (const role of ['owner', 'manager', 'staff']) {
     await withPage(mobile, async (page) => {
+      // The long-lived SSE alert stream never goes idle; this test only checks mobile layout.
+      await page.route('**/api/events/stream**', (route) => route.abort());
       const english = role === 'manager';
       await signIn(page, role, english ? 'en' : 'th');
       const routes = ['products', 'stores', 'inventory', 'purchases', 'stock-movements', 'customers', 'sales-orders'];

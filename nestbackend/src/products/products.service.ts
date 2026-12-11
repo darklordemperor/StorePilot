@@ -82,6 +82,29 @@ export class ProductsService {
     });
   }
 
+  uploadImage(id: string, dataUrl: string) {
+    const trimmed = dataUrl.trim();
+    const isHttps =
+      /^https:\/\/[^\s]+$/i.test(trimmed) && trimmed.length <= 2048;
+    const dataMatch =
+      /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(trimmed);
+    if (!isHttps && !dataMatch) {
+      throw new BadRequestException(
+        'Product image must be an https:// URL or base64 PNG/JPEG/WebP data URL',
+      );
+    }
+    if (dataMatch) {
+      const approxBytes = Math.floor((dataMatch[2].length * 3) / 4);
+      if (approxBytes > 2 * 1024 * 1024) {
+        throw new BadRequestException('Product image must not exceed 2 MB');
+      }
+    }
+    return this.prisma.product.update({
+      where: { id, archivedAt: null },
+      data: { imageUrl: trimmed },
+    });
+  }
+
   update(id: string, dto: UpdateProductDto) {
     const { bundleComponents, ...data } = dto;
     if (bundleComponents?.some((c) => c.componentProductId === id)) {

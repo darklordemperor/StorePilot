@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { resolveFxRate } from '../fx-rates/fx-rates.service';
 import { getBranchPerformance } from './branch-performance';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 
@@ -363,5 +364,54 @@ export class StatisticsService {
       month: end.getUTCMonth() + 1,
       year: end.getUTCFullYear(),
     };
+  }
+
+  async consolidatedPnl(baseCurrency = 'USD', storeId?: string) {
+    const targetCurrency = (baseCurrency || 'USD').trim().toUpperCase();
+    const [stores, rates] = await Promise.all([
+      this.prisma.store.findMany({
+        where: storeId ? { id: storeId } : undefined,
+        select: { id: true, name: true, currency: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.currencyRate.findMany(),
+    ]);
+
+    const rows = await Promise.all(
+      stores.map(async (store) => {
+        const summary = await this.executiveSummary(store.id);
+        const { rate, missing } = resolveFxRate(
+          store.currency || 'USD',
+          targetCurrency,
+          rates,
+        );
+        const conv = (v: number) => Math.round(v * rate * 100) / 100;
+        return {
+          storeId: store.id,
+          storeName: store.name,
+          storeCurrency: store.currency || 'USD',
+          rateApplied: Number(rate.toFixed(6)),
+          missingRate: missing,
+          netSales: conv(summary.netSales),
+          totalCogs: conv(summary.totalCogs),
+          grossProfit: conv(summary.grossProfit),
+          operatingExpenses: conv(summary.operatingExpenses),
+          netProfit: conv(summary.netProfit),
+        };
+      }),
+    );
+
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const totals = {
+      netSales: round2(rows.reduce((s, r) => s + r.netSales, 0)),
+      totalCogs: round2(rows.reduce((s, r) => s + r.totalCogs, 0)),
+      grossProfit: round2(rows.reduce((s, r) => s + r.grossProfit, 0)),
+      operatingExpenses: round2(
+        rows.reduce((s, r) => s + r.operatingExpenses, 0),
+      ),
+      netProfit: round2(rows.reduce((s, r) => s + r.netProfit, 0)),
+    };
+
+    return { baseCurrency: targetCurrency, totals, stores: rows };
   }
 }

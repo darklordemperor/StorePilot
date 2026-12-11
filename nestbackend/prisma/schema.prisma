@@ -278,6 +278,7 @@ model Product {
   name                 String
   sku                  String
   barcode              String?
+  imageUrl             String?
   description          String?
   price                Decimal                @default(0)
   cost                 Decimal                @default(0)
@@ -288,8 +289,10 @@ model Product {
   isBundle             Boolean                @default(false)
   storeId              String
   categoryId           String?
+  preferredSupplierId  String?
   store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
   category             Category?              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  preferredSupplier    Supplier?              @relation(fields: [preferredSupplierId], references: [id], onDelete: SetNull)
   parentProduct        Product?               @relation("ProductVariants", fields: [parentProductId], references: [id], onDelete: SetNull)
   variants             Product[]              @relation("ProductVariants")
   bundleItems          ProductBundleItem[]    @relation("BundleParent")
@@ -311,6 +314,7 @@ model Product {
   @@index([storeId])
   @@index([categoryId])
   @@index([parentProductId])
+  @@index([preferredSupplierId])
 }
 
 model ProductBundleItem {
@@ -468,16 +472,18 @@ model StockTransferLine {
 }
 
 model Supplier {
-  id         String          @id @default(uuid())
-  storeId    String
-  name       String
-  email      String?
-  phone      String?
-  archivedAt DateTime?       @db.Timestamptz(3)
-  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime        @updatedAt @db.Timestamptz(3)
-  store      Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orders     PurchaseOrder[]
+  id                String          @id @default(uuid())
+  storeId           String
+  name              String
+  email             String?
+  phone             String?
+  leadTimeDays      Int             @default(3)
+  archivedAt        DateTime?       @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+  store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders            PurchaseOrder[]
+  preferredProducts Product[]
 
   @@unique([storeId, name])
 }
@@ -848,4 +854,14 @@ model WebhookDelivery {
   webhookEndpoint   WebhookEndpoint @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
 
   @@index([webhookEndpointId, createdAt])
+}
+
+model CurrencyRate {
+  id            String   @id @default(uuid())
+  baseCurrency  String
+  quoteCurrency String
+  rate          Decimal  @db.Decimal(18, 6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([baseCurrency, quoteCurrency])
 }

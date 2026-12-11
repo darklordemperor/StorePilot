@@ -1530,6 +1530,83 @@
         ]
       }
     },
+    "/api/events/stream": {
+      "get": {
+        "operationId": "EventsController_stream",
+        "parameters": [
+          {
+            "name": "storeId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Subscribe to real-time store operational events via Server-Sent Events (SSE)",
+        "tags": [
+          "events"
+        ]
+      }
+    },
+    "/api/fx-rates": {
+      "get": {
+        "operationId": "FxRatesController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List configured multi-currency exchange rates",
+        "tags": [
+          "fx-rates"
+        ]
+      },
+      "put": {
+        "operationId": "FxRatesController_upsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertCurrencyRateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create or update a currency exchange rate",
+        "tags": [
+          "fx-rates"
+        ]
+      }
+    },
     "/api/gift-cards": {
       "get": {
         "operationId": "GiftCardsController_findAll",
@@ -1758,6 +1835,25 @@
     "/api/statistics/executive-summary": {
       "get": {
         "operationId": "StatisticsController_executiveSummary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/statistics/consolidated-pnl": {
+      "get": {
+        "operationId": "StatisticsController_consolidatedPnl",
         "parameters": [],
         "responses": {
           "200": {
@@ -2229,6 +2325,45 @@
           }
         ],
         "summary": "Archive a product and preserve its inventory history",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/products/{id}/image": {
+      "post": {
+        "operationId": "ProductsController_uploadImage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadProductImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload or set a validated product image (PNG/JPEG/WebP, max 2 MB)",
         "tags": [
           "products"
         ]
@@ -3642,6 +3777,36 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "purchase-orders"
+        ]
+      }
+    },
+    "/api/purchase-orders/generate-low-stock": {
+      "post": {
+        "operationId": "PurchaseOrdersController_generateLowStock",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateLowStockPosDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Batch-generate purchase orders for low-stock items at a branch grouped by supplier",
         "tags": [
           "purchase-orders"
         ]
@@ -5307,6 +5472,33 @@
           }
         }
       },
+      "UpsertCurrencyRateDto": {
+        "type": "object",
+        "properties": {
+          "baseCurrency": {
+            "type": "string",
+            "example": "USD",
+            "minLength": 3,
+            "maxLength": 10
+          },
+          "quoteCurrency": {
+            "type": "string",
+            "example": "THB",
+            "minLength": 3,
+            "maxLength": 10
+          },
+          "rate": {
+            "type": "number",
+            "example": 34.5,
+            "minimum": 0.000001
+          }
+        },
+        "required": [
+          "baseCurrency",
+          "quoteCurrency",
+          "rate"
+        ]
+      },
       "CreateGiftCardDto": {
         "type": "object",
         "properties": {
@@ -5445,6 +5637,13 @@
             "type": "string",
             "example": "8851234567890"
           },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://cdn.example.com/coffee.png"
+          },
+          "preferredSupplierId": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -5559,6 +5758,18 @@
         "required": [
           "storeId",
           "rows"
+        ]
+      },
+      "UploadProductImageDto": {
+        "type": "object",
+        "properties": {
+          "dataUrl": {
+            "type": "string",
+            "description": "Validated HTTPS image URL or base64 data URL (image/png, image/jpeg, image/webp; max 2 MB)."
+          }
+        },
+        "required": [
+          "dataUrl"
         ]
       },
       "UpdateProductDto": {
@@ -5967,6 +6178,12 @@
             "nullable": true,
             "maxLength": 50
           },
+          "leadTimeDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365,
+            "default": 3
+          },
           "name": {
             "type": "string",
             "maxLength": 150
@@ -5994,11 +6211,34 @@
             "nullable": true,
             "maxLength": 50
           },
+          "leadTimeDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365,
+            "default": 3
+          },
           "name": {
             "type": "string",
             "maxLength": 150
           }
         }
+      },
+      "GenerateLowStockPosDto": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fallbackSupplierId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional fallback supplier ID for low-stock products without a preferredSupplierId."
+          }
+        },
+        "required": [
+          "branchId"
+        ]
       },
       "PurchaseOrderLineDto": {
         "type": "object",
@@ -6376,6 +6616,11 @@
             "type": "number",
             "minimum": 0,
             "example": 0
+          },
+          "giftCardCode": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "GC-VIP-100"
           },
           "items": {
             "type": "array",

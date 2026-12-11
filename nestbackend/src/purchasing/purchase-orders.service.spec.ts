@@ -491,4 +491,65 @@ describe('PurchaseOrdersService', () => {
       data: { cost: '15.00' },
     });
   });
+
+  it('batch-generates purchase orders grouped by preferred/fallback supplier for low-stock items', async () => {
+    const mockTx = tx as Record<string, any>;
+    mockTx.branch = {
+      findFirst: jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'b-1', name: 'Central', storeId: 's-1' }),
+    };
+    mockTx.inventoryStock = {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          productId: 'p-1',
+          quantity: 3,
+          product: { id: 'p-1', cost: 4.5, preferredSupplierId: 'sup-1' },
+        },
+        {
+          productId: 'p-2',
+          quantity: 50,
+          product: { id: 'p-2', cost: 3.0, preferredSupplierId: 'sup-1' },
+        },
+        {
+          productId: 'p-3',
+          quantity: 2,
+          product: { id: 'p-3', cost: 2.0, preferredSupplierId: null },
+        },
+      ]),
+    };
+    mockTx.inventoryReorderRule = {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ productId: 'p-1', minimum: 5, target: 15 }]),
+    };
+    tx.supplier.findFirst.mockResolvedValueOnce({
+      id: 'sup-1',
+      name: 'Roaster',
+    });
+    tx.purchaseOrder.create.mockResolvedValueOnce({
+      id: 'po-auto-1',
+      orderNumber: 'PO-AUTO-1',
+      status: PurchaseOrderStatus.ORDERED,
+      branch: { id: 'b-1', name: 'Central', storeId: 's-1' },
+      supplier: { id: 'sup-1', name: 'Roaster' },
+      createdAt: new Date(),
+      items: [
+        { quantity: 12, receivedQuantity: 0, unitCost: new Decimal('4.50') },
+      ],
+    });
+
+    await expect(
+      service.generateLowStockOrders({ branchId: 'b-missing' }, 'u-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const result = await service.generateLowStockOrders(
+      { branchId: 'b-1' },
+      'u-1',
+    );
+    expect(result.createdCount).toBe(1);
+    expect(result.skippedCount).toBe(1);
+    expect(result.orders[0].totalAmount).toBe('54.00');
+  });
 });

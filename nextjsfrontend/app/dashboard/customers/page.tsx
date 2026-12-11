@@ -17,6 +17,7 @@ import { focusFormField } from "@/lib/focus-form-field";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import { CustomerPurchasePanel } from "./customer-purchase-panel";
 import { CustomerSegments } from "./customer-segments";
+import { CustomerCsvImport } from "./customer-csv-import";
 import { customerButton, customerField, useCustomerResourceLabels } from "./customer-ui";
 
 const pageSize = 20;
@@ -376,6 +377,19 @@ export default function CustomersPage() {
           )}
         </Section>
       </div>
+
+      {canEdit && auth && (effectiveStoreId || customerStores[0]?.id) ? (
+        <div className="mt-6">
+          <CustomerCsvImport
+            accessToken={auth.accessToken}
+            storeId={effectiveStoreId || customerStores[0].id}
+            onImported={() => {
+              setPage(0);
+              directory.reload();
+            }}
+          />
+        </div>
+      ) : null}
 
       <div className="mt-6">
         <CustomerSegments
