@@ -1168,7 +1168,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
         expect(
           (body as { refunds: { amount: string }[] }).refunds
             .map((refund) => refund.amount)
-            .sort(),
+            .sort((a, b) => a.localeCompare(b)),
         ).toEqual(['11.67', '3.33']);
       });
     await report()
@@ -2167,9 +2167,11 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       items: Array<{ productId: string }>;
       status: string;
     };
-    expect(transfer.items.map((item) => item.productId).sort()).toEqual(
-      [...productIds].sort(),
-    );
+    expect(
+      transfer.items
+        .map((item) => item.productId)
+        .sort((a, b) => a.localeCompare(b)),
+    ).toEqual([...productIds].sort((a, b) => a.localeCompare(b)));
     await http
       .patch(`${uri}/${transfer.id}/approve`)
       .auth(manager.accessToken, { type: 'bearer' })

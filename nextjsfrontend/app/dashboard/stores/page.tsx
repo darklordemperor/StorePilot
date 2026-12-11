@@ -129,7 +129,7 @@ export default function StoresPage() {
               <label className="block text-sm font-semibold text-foreground-secondary">{t("code")}<input value={form.code} onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" /></label>
               <label className="block text-sm font-semibold text-foreground-secondary">{t("address")}<input value={form.address} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" /></label>
               <RequestErrorNotice error={actionError} />
-              <button disabled={isSaving || !stores.length} className="ui-primary-depth h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{isSaving ? t("loading") : t("saveLocation")}</button>
+              <button type="submit" disabled={isSaving || !stores.length} className="ui-primary-depth h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{isSaving ? t("loading") : t("saveLocation")}</button>
             </form>
           </Section>
         ) : (

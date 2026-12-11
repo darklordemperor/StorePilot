@@ -165,7 +165,9 @@ export class InventoryDomainService {
     userId: string,
   ) {
     const { id, items, sourceBranchId, destinationBranchId } = transfer;
-    const branchIds = [sourceBranchId, destinationBranchId].sort();
+    const branchIds = [sourceBranchId, destinationBranchId].sort((a, b) =>
+      a.localeCompare(b),
+    );
     const stockItems = this.aggregateStockItems(items);
     for (const branchId of branchIds) {
       await this.requireAvailableTargets(

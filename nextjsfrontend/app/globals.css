@@ -98,16 +98,16 @@
   color: var(--snow);
 }
 
-@utility ui-primary-depth {
+.ui-primary-depth {
   box-shadow: var(--elevation-action);
+}
 
-  &:active {
-    box-shadow: var(--elevation-pressed);
-  }
+.ui-primary-depth:active {
+  box-shadow: var(--elevation-pressed);
+}
 
-  &:disabled {
-    box-shadow: none;
-  }
+.ui-primary-depth:disabled {
+  box-shadow: none;
 }
 
 body {

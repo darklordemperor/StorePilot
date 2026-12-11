@@ -421,7 +421,7 @@ export default function ProductsPage() {
               <RequestErrorNotice error={actionError} />
               {success ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(success)}</p> : null}
               <div className="flex gap-2">
-                <button disabled={isBusy || (editing ? !hasChanges : !storeId)} className="ui-primary-depth h-10 flex-1 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{t(isSaving ? "loading" : editing ? "saveChanges" : "saveProduct")}</button>
+                <button type="submit" disabled={isBusy || (editing ? !hasChanges : !storeId)} className="ui-primary-depth h-10 flex-1 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{t(isSaving ? "loading" : editing ? "saveChanges" : "saveProduct")}</button>
                 {editing ? (
                   <button type="button" disabled={isBusy} onClick={cancelEditing} className="h-10 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground-secondary shadow-ui-control enabled:hover:bg-surface-muted disabled:opacity-60">
                     {t("cancel")}

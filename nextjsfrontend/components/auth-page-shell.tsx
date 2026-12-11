@@ -83,6 +83,7 @@ export function AuthPageShell({
           />
 
           <button
+            type="submit"
             disabled={isSubmitting}
             className="mt-7 h-11 w-full rounded-lg bg-primary font-bold text-primary-foreground ui-primary-depth transition enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
           >

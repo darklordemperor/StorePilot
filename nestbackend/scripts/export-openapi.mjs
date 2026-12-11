@@ -14,10 +14,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 async function main() {
   const checkOnly = process.argv.includes('--check');
-  process.env.JWT_SECRET = process.env.JWT_SECRET || 'storepilot-openapi-gen';
-  process.env.DATABASE_URL =
-    process.env.DATABASE_URL ||
-    'postgresql://storepilot:storepilot@localhost:5433/storepilot?schema=public';
+  process.env.JWT_SECRET = process.env.JWT_SECRET || 'openapi-schema-export';
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],

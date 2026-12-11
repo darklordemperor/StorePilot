@@ -463,15 +463,15 @@ export const translations = {
     confirmDeleteUser: "ยืนยันการลบผู้ใช้นี้หรือไม่?",
     assignStore: "ร้านที่สังกัด",
     assignBranch: "สาขาที่สังกัด",
-    temporaryPassword: "รหัสผ่านเริ่มต้น",
+    temporaryPassword: "รหัสผ่านเริ่มต้น", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
     unassignedStoreTitle: "รอการกำหนดร้านค้า",
     unassignedStoreDescription: "บัญชีของคุณยังไม่ได้ถูกกำหนดให้สังกัดร้านค้า กรุณาติดต่อเจ้าของระบบเพื่อกำหนดร้านค้าและสาขา",
     selfAccount: "บัญชีของคุณ",
     accountSecurity: "ความปลอดภัยบัญชี",
-    currentPassword: "รหัสผ่านปัจจุบัน",
-    newPassword: "รหัสผ่านใหม่",
-    changePassword: "เปลี่ยนรหัสผ่าน",
-    passwordUpdated: "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว",
+    currentPassword: "รหัสผ่านปัจจุบัน", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    newPassword: "รหัสผ่านใหม่", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    changePassword: "เปลี่ยนรหัสผ่าน", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    passwordUpdated: "เปลี่ยนรหัสผ่านเรียบร้อยแล้ว", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
     signOutAllSessions: "ออกจากระบบทุกอุปกรณ์",
     errorDiagnostics: "ค้นหาข้อผิดพลาดของ API (X-Error-Id)",
     errorIdLookup: "รหัสข้อผิดพลาด (X-Error-Id)",
