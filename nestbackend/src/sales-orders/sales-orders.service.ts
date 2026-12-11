@@ -1,13 +1,56 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import { recordSaleActivity } from '../activity/record-activity';
+import {
+  resolveStoreTimezone,
+  zonedDayStart,
+  zonedNextDayStart,
+} from '../common/timezone';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
-import { SalesOrderStatus } from '../generated/prisma/enums';
+import type { Prisma } from '../generated/prisma/client';
+import {
+  PaymentMethod,
+  PointEntryType,
+  Role,
+  SalesOrderStatus,
+} from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { computePromoDiscount } from '../promo-codes/promo-codes.service';
 import { StatisticsService } from '../statistics/statistics.service';
+import { WebhooksService } from '../webhooks/webhooks.service';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
+import { CreateSalesRefundDto } from './dto/create-sales-refund.dto';
+import { SalesOrderQueryDto } from './dto/sales-order-query.dto';
+import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
+import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
 import { lockSalesOrder } from './lock-sales-order';
+import { planSalesRefund, remainingSaleItems } from './sales-refund-plan';
+
+const orderDetailInclude = {
+  items: { include: { product: true } },
+  payments: { orderBy: { createdAt: 'asc' } },
+  customer: true,
+  branch: true,
+  store: { select: { name: true, timezone: true, currency: true } },
+  user: { select: PUBLIC_USER_SELECT },
+  stockMovements: true,
+  refunds: {
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    include: { items: true, user: { select: PUBLIC_USER_SELECT } },
+  },
+} satisfies Prisma.SalesOrderInclude;
+
+type SaleWithItems = Prisma.SalesOrderGetPayload<{ include: { items: true } }>;
 
 @Injectable()
 export class SalesOrdersService {
@@ -15,6 +58,7 @@ export class SalesOrdersService {
     private readonly prisma: PrismaService,
     private readonly inventoryDomainService: InventoryDomainService,
     private readonly statisticsService: StatisticsService,
+    @Optional() private readonly webhooksService?: WebhooksService,
   ) {}
 
   create(dto: CreateSalesOrderDto, userId: string) {
@@ -30,135 +74,280 @@ export class SalesOrdersService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      // 1. Validate branch exists and belongs to the store
-      const branch = await tx.branch.findUnique({
-        where: { id: dto.branchId },
-      });
-      if (!branch) {
-        throw new BadRequestException('Branch not found');
-      }
-      if (branch.archivedAt) {
-        throw new BadRequestException(
-          'Archived branches cannot accept new orders',
-        );
-      }
-      if (branch.storeId !== dto.storeId) {
-        throw new BadRequestException(
-          'Branch does not belong to specified store',
-        );
-      }
-
-      // 2. Validate customer belongs to the store if specified
-      if (dto.customerId) {
-        const customer = await tx.customer.findUnique({
-          where: { id: dto.customerId },
+    return this.prisma
+      .$transaction(async (tx) => {
+        // 1. Validate branch exists and belongs to the store
+        const branch = await tx.branch.findUnique({
+          where: { id: dto.branchId },
         });
-        if (!customer) {
-          throw new BadRequestException('Customer not found');
+        if (!branch) {
+          throw new BadRequestException('Branch not found');
         }
-        if (customer.storeId !== dto.storeId) {
+        if (branch.archivedAt) {
           throw new BadRequestException(
-            'Customer does not belong to specified store',
+            'Archived branches cannot accept new orders',
           );
         }
-      }
-
-      // 3. Deduplicate product IDs and validate tenant ownership + active status
-      const uniqueProductIds = Array.from(
-        new Set(dto.items.map((item) => item.productId)),
-      );
-      const products = await tx.product.findMany({
-        where: { id: { in: uniqueProductIds } },
-      });
-
-      if (products.length !== uniqueProductIds.length) {
-        throw new BadRequestException('One or more products were not found');
-      }
-
-      for (const product of products) {
-        if (product.storeId !== dto.storeId) {
+        if (branch.storeId !== dto.storeId) {
           throw new BadRequestException(
-            `Product ${product.name} does not belong to store ${dto.storeId}`,
+            'Branch does not belong to specified store',
           );
         }
-        if (!product.isActive || product.archivedAt) {
-          throw new BadRequestException(`Product ${product.name} is inactive`);
+
+        // 2. Validate customer belongs to the store if specified
+        if (dto.customerId) {
+          const customer = await tx.customer.findUnique({
+            where: { id: dto.customerId },
+          });
+          if (!customer) {
+            throw new BadRequestException('Customer not found');
+          }
+          if (customer.storeId !== dto.storeId) {
+            throw new BadRequestException(
+              'Customer does not belong to specified store',
+            );
+          }
         }
-      }
 
-      const productById = new Map(
-        products.map((product) => [product.id, product]),
-      );
+        // 3. Deduplicate product IDs and validate tenant ownership + active status
+        const uniqueProductIds = Array.from(
+          new Set(dto.items.map((item) => item.productId)),
+        );
+        const products = await tx.product.findMany({
+          where: { id: { in: uniqueProductIds } },
+        });
 
-      // 4. Calculate item line totals and totalAmount with rounding
-      const items = dto.items.map((item) => {
-        const product = productById.get(item.productId)!;
-        const unitPrice = item.unitPrice ?? Number(product.price);
-        const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
+        if (products.length !== uniqueProductIds.length) {
+          throw new BadRequestException('One or more products were not found');
+        }
 
-        return {
-          productId: item.productId,
-          quantity: item.quantity,
-          unitPrice,
-          lineTotal,
-        };
-      });
+        for (const product of products) {
+          if (product.storeId !== dto.storeId) {
+            throw new BadRequestException(
+              `Product ${product.name} does not belong to store ${dto.storeId}`,
+            );
+          }
+          if (!product.isActive || product.archivedAt) {
+            throw new BadRequestException(
+              `Product ${product.name} is inactive`,
+            );
+          }
+        }
 
-      const totalAmount =
-        Math.round(
-          items.reduce((total, item) => total + item.lineTotal, 0) * 100,
-        ) / 100;
+        const productById = new Map(
+          products.map((product) => [product.id, product]),
+        );
 
-      const status = dto.status ?? SalesOrderStatus.COMPLETED;
+        // 4. Calculate item line totals and totalAmount with rounding
+        const items = dto.items.map((item) => {
+          const product = productById.get(item.productId)!;
+          const unitPrice = item.unitPrice ?? Number(product.price);
+          const unitCost = Number(product.cost ?? 0);
+          const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
 
-      // 5. Create sales order record
-      const salesOrder = await tx.salesOrder.create({
-        data: {
-          orderNumber: dto.orderNumber,
-          status,
-          totalAmount,
-          storeId: dto.storeId,
-          branchId: dto.branchId,
-          customerId: dto.customerId,
-          userId,
-          items: { create: items },
-        },
-        include: {
-          items: { include: { product: true } },
-          customer: true,
-          branch: true,
-          user: { select: PUBLIC_USER_SELECT },
-        },
-      });
+          return {
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPrice,
+            unitCost,
+            lineTotal,
+          };
+        });
 
-      // 6. If COMPLETED, deduct stock via inventory domain service & sync metrics
-      if (status === SalesOrderStatus.COMPLETED) {
-        await this.inventoryDomainService.deductStockBatch(
+        const subtotal =
+          Math.round(
+            items.reduce((total, item) => total + item.lineTotal, 0) * 100,
+          ) / 100;
+        let promoCodeId: string | undefined;
+        let promoDiscount = 0;
+        if (dto.promoCode?.trim()) {
+          const normalizedCode = dto.promoCode.trim().toUpperCase();
+          const promo = await tx.promoCode.findUnique({
+            where: {
+              storeId_code: { storeId: dto.storeId, code: normalizedCode },
+            },
+          });
+          if (!promo) {
+            throw new NotFoundException(
+              `Promo code ${normalizedCode} not found`,
+            );
+          }
+          promoDiscount = Number(
+            computePromoDiscount(promo, new Decimal(subtotal)).toFixed(2),
+          );
+          promoCodeId = promo.id;
+          await tx.promoCode.update({
+            where: { id: promo.id },
+            data: { usedCount: { increment: 1 } },
+          });
+        }
+
+        const pointsToRedeem = dto.pointsToRedeem ?? 0;
+        if (pointsToRedeem > 0) {
+          if (!dto.customerId) {
+            throw new BadRequestException(
+              'Select a customer to redeem loyalty points',
+            );
+          }
+          const agg = await tx.customerPointEntry.aggregate({
+            where: { customerId: dto.customerId },
+            _sum: { points: true },
+          });
+          const availablePoints = agg._sum.points ?? 0;
+          if (pointsToRedeem > availablePoints) {
+            throw new BadRequestException(
+              `Insufficient loyalty points (available: ${availablePoints})`,
+            );
+          }
+        }
+
+        const manualDiscount =
+          Math.round((dto.discountAmount ?? 0) * 100) / 100;
+        if (manualDiscount > subtotal) {
+          throw new BadRequestException(
+            'Discount cannot exceed order subtotal',
+          );
+        }
+        const discountAmount = Math.min(
+          subtotal,
+          Math.round((manualDiscount + promoDiscount + pointsToRedeem) * 100) /
+            100,
+        );
+        const taxable = Math.max(
+          0,
+          Math.round((subtotal - discountAmount) * 100) / 100,
+        );
+        const taxAmount =
+          Math.round(taxable * ((dto.taxRate ?? 0) / 100) * 100) / 100;
+        const totalAmount = Math.round((taxable + taxAmount) * 100) / 100;
+        const splitPayments = dto.payments?.length
+          ? dto.payments.map((payment) => ({
+              method: payment.method,
+              amount: Math.round(payment.amount * 100) / 100,
+              reference: payment.reference?.trim() || null,
+            }))
+          : null;
+        if (splitPayments) {
+          const splitSum =
+            Math.round(
+              splitPayments.reduce((sum, item) => sum + item.amount, 0) * 100,
+            ) / 100;
+          if (Math.abs(splitSum - totalAmount) > 0.01) {
+            throw new BadRequestException(
+              `Split payment total (${splitSum.toFixed(2)}) must match order total (${totalAmount.toFixed(2)})`,
+            );
+          }
+        }
+        const paymentMethod =
+          dto.paymentMethod ?? splitPayments?.[0]?.method ?? PaymentMethod.CASH;
+
+        const status = dto.status ?? SalesOrderStatus.COMPLETED;
+
+        // 5. Create sales order record
+        const salesOrder = await tx.salesOrder.create({
+          data: {
+            orderNumber: dto.orderNumber,
+            status,
+            subtotal,
+            discountAmount,
+            taxAmount,
+            totalAmount,
+            paymentMethod,
+            promoCodeId,
+            pointsRedeemed: pointsToRedeem,
+            storeId: dto.storeId,
+            branchId: dto.branchId,
+            customerId: dto.customerId,
+            userId,
+            ...(splitPayments ? { payments: { create: splitPayments } } : {}),
+            items: { create: items },
+          },
+          include: {
+            items: { include: { product: true } },
+            customer: true,
+            branch: true,
+            user: { select: PUBLIC_USER_SELECT },
+          },
+        });
+
+        if (dto.customerId && pointsToRedeem > 0) {
+          await tx.customerPointEntry.create({
+            data: {
+              customerId: dto.customerId,
+              salesOrderId: salesOrder.id,
+              type: PointEntryType.REDEEM,
+              points: -pointsToRedeem,
+              note: `Redeemed on ${dto.orderNumber}`,
+            },
+          });
+        }
+
+        // 6. If COMPLETED, deduct stock via inventory domain service & sync metrics
+        if (status === SalesOrderStatus.COMPLETED) {
+          const stockItems = await this.expandBundleStockItems(tx, items);
+          await this.inventoryDomainService.deductStockBatch(
+            tx,
+            stockItems,
+            dto.branchId,
+            salesOrder.id,
+            userId,
+            `Sales order ${dto.orderNumber}`,
+          );
+
+          const totalUnits = items.reduce(
+            (sum, item) => sum + item.quantity,
+            0,
+          );
+          await this.statisticsService.syncMetrics(tx, {
+            revenue: totalAmount,
+            orderCount: 1,
+            unitsSold: totalUnits,
+            productBuyCount: totalUnits,
+            customerCount: dto.customerId ? 1 : 0,
+          });
+
+          const earnedPoints = Math.floor(totalAmount / 10);
+          if (dto.customerId && earnedPoints > 0 && tx.customerPointEntry) {
+            await tx.customerPointEntry.create({
+              data: {
+                customerId: dto.customerId,
+                salesOrderId: salesOrder.id,
+                type: PointEntryType.EARN,
+                points: earnedPoints,
+                note: `Earned from ${dto.orderNumber}`,
+              },
+            });
+          }
+        }
+
+        await recordSaleActivity(
           tx,
-          items,
-          dto.branchId,
-          salesOrder.id,
+          status === SalesOrderStatus.COMPLETED
+            ? 'SALE_COMPLETED'
+            : 'SALE_CREATED',
           userId,
-          `Sales order ${dto.orderNumber}`,
+          salesOrder,
+          salesOrder.createdAt,
         );
-
-        const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
-        await this.statisticsService.syncMetrics(tx, {
-          revenue: totalAmount,
-          orderCount: 1,
-          unitsSold: totalUnits,
-          productBuyCount: totalUnits,
-          customerCount: dto.customerId ? 1 : 0,
-        });
-      }
-
-      return salesOrder;
-    });
+        return salesOrder;
+      })
+      .then((salesOrder) => {
+        if (salesOrder.status === SalesOrderStatus.COMPLETED) {
+          void this.webhooksService
+            ?.dispatch(dto.storeId, 'SALE_COMPLETED', {
+              orderId: salesOrder.id,
+              orderNumber: salesOrder.orderNumber,
+              branchId: dto.branchId,
+              totalAmount: salesOrder.totalAmount,
+            })
+            .catch(() => undefined);
+        }
+        return salesOrder;
+      });
   }
 
-  findAll(query?: PaginationQueryDto) {
-    const where: Record<string, unknown> = {};
+  private orderFilters(query?: SalesOrderQueryDto) {
+    const where: Prisma.SalesOrderWhereInput = {};
 
     if (query?.storeId) {
       where.storeId = query.storeId;
@@ -168,6 +357,10 @@ export class SalesOrdersService {
       where.branchId = query.branchId;
     }
 
+    if (query?.status) {
+      where.status = query.status;
+    }
+
     if (query?.search?.trim()) {
       const search = query.search.trim();
       where.OR = [
@@ -175,6 +368,12 @@ export class SalesOrdersService {
         { customer: { name: { contains: search, mode: 'insensitive' } } },
       ];
     }
+
+    return where;
+  }
+
+  findAll(query?: SalesOrderQueryDto) {
+    const where = this.orderFilters(query);
 
     const skip =
       query?.offset !== undefined
@@ -187,7 +386,7 @@ export class SalesOrdersService {
       where,
       take: query?.limit,
       skip,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         items: { include: { product: true } },
         customer: true,
@@ -197,16 +396,352 @@ export class SalesOrdersService {
     });
   }
 
+  async report(query: SalesOrderReportQueryDto) {
+    const timeZone = await resolveStoreTimezone(this.prisma, query.storeId);
+    const start = zonedDayStart(query.startDate, timeZone);
+    const end = zonedDayStart(query.endDate, timeZone);
+    if (
+      !Number.isFinite(start.getTime()) ||
+      !Number.isFinite(end.getTime()) ||
+      end < start
+    ) {
+      throw new BadRequestException('Choose a valid order date range');
+    }
+    const endExclusive = zonedNextDayStart(query.endDate, timeZone);
+    const orders = await this.prisma.salesOrder.findMany({
+      where: {
+        ...this.orderFilters(query),
+        createdAt: { gte: start, lt: endExclusive },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        orderNumber: true,
+        createdAt: true,
+        status: true,
+        totalAmount: true,
+        refundedAmount: true,
+        branch: { select: { name: true } },
+        customer: { select: { name: true } },
+      },
+    });
+    return orders.map(
+      ({
+        orderNumber,
+        createdAt,
+        status,
+        totalAmount,
+        refundedAmount,
+        branch,
+        customer,
+      }) => ({
+        orderNumber,
+        createdAt,
+        status,
+        branchName: branch.name,
+        customerName: customer?.name ?? '',
+        totalAmount: totalAmount.toFixed(2),
+        refundAmount: (status === SalesOrderStatus.REFUNDED
+          ? totalAmount
+          : refundedAmount
+        ).toFixed(2),
+      }),
+    );
+  }
+
+  async summarize() {
+    const totals = await this.prisma.salesOrder.groupBy({
+      by: ['status'],
+      where: {
+        status: { in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.DRAFT] },
+      },
+      _count: { _all: true },
+      _sum: { totalAmount: true, refundedAmount: true },
+    });
+    const completed = totals.find(
+      ({ status }) => status === SalesOrderStatus.COMPLETED,
+    );
+    const draft = totals.find(
+      ({ status }) => status === SalesOrderStatus.DRAFT,
+    );
+
+    return {
+      completedTotal: new Decimal(completed?._sum.totalAmount ?? 0)
+        .minus(completed?._sum.refundedAmount ?? 0)
+        .toString(),
+      completedCount: completed?._count._all ?? 0,
+      draftCount: draft?._count._all ?? 0,
+    };
+  }
+
   findOne(id: string) {
     return this.prisma.salesOrder.findUniqueOrThrow({
       where: { id },
-      include: {
-        items: { include: { product: true } },
-        customer: true,
-        branch: true,
-        user: { select: PUBLIC_USER_SELECT },
-        stockMovements: true,
+      include: orderDetailInclude,
+    });
+  }
+
+  refund(id: string, dto: CreateSalesRefundDto, actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, id);
+      const order = await tx.salesOrder.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
+      const prior = await tx.salesRefund.findUnique({
+        where: { id: dto.refundId },
+        include: { items: true },
+      });
+      if (prior) {
+        const requested = new Map(
+          dto.items.map((item) => [item.salesOrderItemId, item.quantity]),
+        );
+        const sameItems =
+          prior.items.length === dto.items.length &&
+          prior.items.every(
+            (item) =>
+              item.salesOrderItemId &&
+              requested.get(item.salesOrderItemId) === item.quantity,
+          );
+        if (prior.salesOrderId !== id || !sameItems)
+          this.throwRefundReferenceConflict();
+        return tx.salesOrder.findUniqueOrThrow({
+          where: { id },
+          include: orderDetailInclude,
+        });
+      }
+      if (order.status !== SalesOrderStatus.COMPLETED)
+        throw new ConflictException({
+          code: 'REFUND_QUANTITY_UNAVAILABLE',
+          message: 'Only completed sales can be refunded',
+        });
+
+      return this.recordRefund(tx, order, actorId, dto.refundId, dto.items);
+    });
+  }
+
+  private throwRefundReferenceConflict(): never {
+    throw new ConflictException({
+      code: 'REFUND_REFERENCE_REUSED',
+      message: 'This refund reference already belongs to a different refund.',
+    });
+  }
+
+  private async recordRefund(
+    tx: Prisma.TransactionClient,
+    order: SaleWithItems,
+    actorId: string,
+    refundId: string,
+    requested?: CreateSalesRefundDto['items'],
+    customerId?: string,
+  ) {
+    const refund = planSalesRefund(order.items, requested);
+    const claim = await tx.salesRefund.createMany({
+      data: {
+        id: refundId,
+        salesOrderId: order.id,
+        orderNumber: order.orderNumber,
+        branchId: order.branchId,
+        userId: actorId,
+        amount: refund.amount,
       },
+      skipDuplicates: true,
+    });
+    if (!claim.count) this.throwRefundReferenceConflict();
+    await tx.salesRefundLine.createMany({
+      data: refund.items.map((item) => ({ ...item, salesRefundId: refundId })),
+    });
+    const refundStockItems = await this.expandBundleStockItems(
+      tx,
+      refund.items,
+    );
+    await this.inventoryDomainService.restoreStockBatch(
+      tx,
+      refundStockItems,
+      order.branchId,
+      order.id,
+      actorId,
+      `Refund for sales order ${order.orderNumber}`,
+      refundId,
+    );
+
+    await this.statisticsService.syncMetrics(tx, {
+      revenue: -Number(refund.amount),
+      orderCount: refund.closesOrder ? -1 : 0,
+      unitsSold: -refund.units,
+      productReturnCount: refund.units,
+    });
+
+    return tx.salesOrder.update({
+      where: { id: order.id },
+      data: {
+        customerId,
+        status: refund.closesOrder
+          ? SalesOrderStatus.REFUNDED
+          : SalesOrderStatus.COMPLETED,
+        refundedAmount: { increment: refund.amount },
+        items: {
+          update: refund.items.map(({ salesOrderItemId, quantity }) => ({
+            where: { id: salesOrderItemId },
+            data: { refundedQuantity: { increment: quantity } },
+          })),
+        },
+      },
+      include: orderDetailInclude,
+    });
+  }
+
+  private async reverseRemainingSale(
+    tx: Prisma.TransactionClient,
+    order: SaleWithItems,
+    actorId: string,
+    note: string,
+  ) {
+    const items = remainingSaleItems(order.items);
+    const stockItems = await this.expandBundleStockItems(tx, items);
+    await this.inventoryDomainService.restoreStockBatch(
+      tx,
+      stockItems,
+      order.branchId,
+      order.id,
+      actorId,
+      note,
+    );
+    const units = items.reduce((sum, item) => sum + item.quantity, 0);
+    await this.statisticsService.syncMetrics(tx, {
+      revenue: -Number(
+        new Decimal(order.totalAmount).minus(order.refundedAmount),
+      ),
+      orderCount: -1,
+      unitsSold: -units,
+      productReturnCount: units,
+    });
+  }
+
+  updateDraftItems(
+    id: string,
+    dto: UpdateDraftItemsDto,
+    actorId: string,
+    actorRole: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, id);
+      const order = await tx.salesOrder.findUniqueOrThrow({
+        where: { id },
+        include: { items: true },
+      });
+      if (
+        order.status !== SalesOrderStatus.DRAFT ||
+        order.updatedAt.getTime() !== Date.parse(dto.updatedAt)
+      ) {
+        throw new ConflictException({
+          code: 'DRAFT_ORDER_CHANGED',
+          message: 'This order has changed. Reload it before editing again.',
+        });
+      }
+
+      const existingItems = new Map(order.items.map((item) => [item.id, item]));
+      const requestedIds = dto.items.flatMap((item) =>
+        item.id ? [item.id] : [],
+      );
+      const retainedIds = new Set(requestedIds);
+      if (retainedIds.size !== requestedIds.length) {
+        throw new BadRequestException('Draft item IDs must be unique');
+      }
+      if (
+        dto.items.some(
+          (item) =>
+            item.id && existingItems.get(item.id)?.productId !== item.productId,
+        )
+      ) {
+        throw new BadRequestException(
+          'An existing draft line must keep its original product',
+        );
+      }
+      const deletedIds = order.items
+        .filter((item) => !retainedIds.has(item.id))
+        .map((item) => item.id);
+      if (deletedIds.length && actorRole !== Role.OWNER) {
+        throw new ForbiddenException(
+          'Only owners can remove saved draft items',
+        );
+      }
+
+      const newProductIds = [
+        ...new Set(
+          dto.items.filter((item) => !item.id).map((item) => item.productId),
+        ),
+      ];
+      const products = newProductIds.length
+        ? await tx.product.findMany({
+            where: {
+              id: { in: newProductIds },
+              storeId: order.storeId,
+              isActive: true,
+              archivedAt: null,
+            },
+            select: { id: true, price: true, cost: true },
+          })
+        : [];
+      const prices = new Map(
+        products.map((product) => [product.id, product.price]),
+      );
+      const costs = new Map(
+        products.map((product) => [product.id, product.cost]),
+      );
+      if (prices.size !== newProductIds.length) {
+        throw new BadRequestException(
+          'New draft items must be active products from the order’s store',
+        );
+      }
+
+      const update: Prisma.SalesOrderItemUpdateWithWhereUniqueWithoutSalesOrderInput[] =
+        [];
+      const create: Prisma.SalesOrderItemUncheckedCreateWithoutSalesOrderInput[] =
+        [];
+      let totalAmount = new Decimal(0);
+      for (const item of dto.items) {
+        const unitPrice = item.id
+          ? existingItems.get(item.id)!.unitPrice
+          : prices.get(item.productId)!;
+        const lineTotal = unitPrice
+          .times(item.quantity)
+          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+        totalAmount = totalAmount.plus(lineTotal);
+        if (item.id) {
+          update.push({
+            where: { id: item.id },
+            data: { quantity: item.quantity, lineTotal },
+          });
+        } else {
+          create.push({
+            productId: item.productId,
+            unitPrice,
+            unitCost: costs.get(item.productId) ?? new Decimal(0),
+            quantity: item.quantity,
+            lineTotal,
+          });
+        }
+      }
+
+      const updated = await tx.salesOrder.update({
+        where: { id },
+        data: {
+          totalAmount,
+          updatedAt: new Date(
+            Math.max(Date.now(), order.updatedAt.getTime() + 1),
+          ),
+          items: { update, create, deleteMany: { id: { in: deletedIds } } },
+        },
+        include: orderDetailInclude,
+      });
+      await recordSaleActivity(
+        tx,
+        'SALE_EDITED',
+        actorId,
+        updated,
+        updated.updatedAt,
+      );
+      return updated;
     });
   }
 
@@ -229,10 +764,19 @@ export class SalesOrdersService {
           existing.status === SalesOrderStatus.DRAFT &&
           dto.status === SalesOrderStatus.COMPLETED
         ) {
+          if (!existing.items.length) {
+            throw new BadRequestException(
+              'Sales order requires at least one item',
+            );
+          }
           // Deduct stock in batch
-          await this.inventoryDomainService.deductStockBatch(
+          const stockItems = await this.expandBundleStockItems(
             tx,
             existing.items,
+          );
+          await this.inventoryDomainService.deductStockBatch(
+            tx,
+            stockItems,
             existing.branchId,
             existing.id,
             actorId,
@@ -252,29 +796,26 @@ export class SalesOrdersService {
           });
         } else if (
           existing.status === SalesOrderStatus.COMPLETED &&
-          (dto.status === SalesOrderStatus.CANCELLED ||
-            dto.status === SalesOrderStatus.REFUNDED)
+          dto.status === SalesOrderStatus.REFUNDED
         ) {
-          // Restore stock in batch
-          await this.inventoryDomainService.restoreStockBatch(
+          return this.recordRefund(
             tx,
-            existing.items,
-            existing.branchId,
-            existing.id,
+            existing,
             actorId,
-            `${dto.status} sales order ${existing.orderNumber}`,
+            randomUUID(),
+            undefined,
+            dto.customerId,
           );
-
-          const totalUnits = existing.items.reduce(
-            (sum, item) => sum + item.quantity,
-            0,
+        } else if (
+          existing.status === SalesOrderStatus.COMPLETED &&
+          dto.status === SalesOrderStatus.CANCELLED
+        ) {
+          await this.reverseRemainingSale(
+            tx,
+            existing,
+            actorId,
+            `CANCELLED sales order ${existing.orderNumber}`,
           );
-          await this.statisticsService.syncMetrics(tx, {
-            revenue: -Number(existing.totalAmount),
-            orderCount: -1,
-            unitsSold: -totalUnits,
-            productReturnCount: totalUnits,
-          });
         } else if (
           existing.status === SalesOrderStatus.DRAFT &&
           dto.status === SalesOrderStatus.CANCELLED
@@ -287,7 +828,7 @@ export class SalesOrdersService {
         }
       }
 
-      return tx.salesOrder.update({
+      const updated = await tx.salesOrder.update({
         where: { id },
         data: dto,
         include: {
@@ -297,6 +838,26 @@ export class SalesOrdersService {
           user: { select: PUBLIC_USER_SELECT },
         },
       });
+      if (dto.status && dto.status !== existing.status) {
+        await recordSaleActivity(
+          tx,
+          dto.status === SalesOrderStatus.COMPLETED
+            ? 'SALE_COMPLETED'
+            : 'SALE_CANCELLED',
+          actorId,
+          updated,
+          updated.updatedAt,
+        );
+      } else if (dto.customerId && dto.customerId !== existing.customerId) {
+        await recordSaleActivity(
+          tx,
+          'SALE_EDITED',
+          actorId,
+          updated,
+          updated.updatedAt,
+        );
+      }
+      return updated;
     });
   }
 
@@ -309,28 +870,15 @@ export class SalesOrdersService {
       });
 
       if (existing.status === SalesOrderStatus.COMPLETED) {
-        await this.inventoryDomainService.restoreStockBatch(
+        await this.reverseRemainingSale(
           tx,
-          existing.items,
-          existing.branchId,
-          existing.id,
+          existing,
           actorId,
           `Deleted sales order ${existing.orderNumber}`,
         );
-
-        const totalUnits = existing.items.reduce(
-          (sum, item) => sum + item.quantity,
-          0,
-        );
-        await this.statisticsService.syncMetrics(tx, {
-          revenue: -Number(existing.totalAmount),
-          orderCount: -1,
-          unitsSold: -totalUnits,
-          productReturnCount: totalUnits,
-        });
       }
 
-      return tx.salesOrder.delete({
+      const deleted = await tx.salesOrder.delete({
         where: { id },
         include: {
           items: true,
@@ -339,6 +887,63 @@ export class SalesOrdersService {
           user: { select: PUBLIC_USER_SELECT },
         },
       });
+      await recordSaleActivity(
+        tx,
+        'SALE_DELETED',
+        actorId,
+        deleted,
+        new Date(),
+      );
+      return deleted;
     });
+  }
+
+  private async expandBundleStockItems(
+    tx: Prisma.TransactionClient,
+    items: Array<{ productId: string; quantity: number }>,
+  ): Promise<Array<{ productId: string; quantity: number }>> {
+    if (!items.length || !tx.productBundleItem?.findMany) {
+      return items;
+    }
+    const productIds = Array.from(new Set(items.map((i) => i.productId)));
+    const bundleLinks = await tx.productBundleItem.findMany({
+      where: { bundleProductId: { in: productIds } },
+      select: {
+        bundleProductId: true,
+        componentProductId: true,
+        quantity: true,
+      },
+    });
+    if (!bundleLinks.length) {
+      return items;
+    }
+    const byBundle = new Map<
+      string,
+      Array<{ componentProductId: string; quantity: number }>
+    >();
+    for (const link of bundleLinks) {
+      const list = byBundle.get(link.bundleProductId) ?? [];
+      list.push({
+        componentProductId: link.componentProductId,
+        quantity: link.quantity,
+      });
+      byBundle.set(link.bundleProductId, list);
+    }
+
+    const expanded: Array<{ productId: string; quantity: number }> = [];
+    for (const item of items) {
+      const components = byBundle.get(item.productId);
+      if (!components?.length) {
+        expanded.push(item);
+      } else {
+        for (const comp of components) {
+          expanded.push({
+            productId: comp.componentProductId,
+            quantity: item.quantity * comp.quantity,
+          });
+        }
+      }
+    }
+    return expanded;
   }
 }

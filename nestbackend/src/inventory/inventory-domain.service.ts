@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
 import { StockMovementType } from '../generated/prisma/enums';
@@ -16,6 +20,12 @@ export type RecordMovementInput = {
   userId?: string | null;
   salesOrderId?: string | null;
   note?: string | null;
+};
+
+type StockCountSnapshot = {
+  productId: string;
+  expected: number;
+  movementCount: number;
 };
 
 @Injectable()
@@ -144,6 +154,55 @@ export class InventoryDomainService {
     });
   }
 
+  async transferStock(
+    tx: TransactionClient,
+    transfer: {
+      id: string;
+      items: Array<{ productId: string; quantity: number }>;
+      sourceBranchId: string;
+      destinationBranchId: string;
+    },
+    userId: string,
+  ) {
+    const { id, items, sourceBranchId, destinationBranchId } = transfer;
+    const branchIds = [sourceBranchId, destinationBranchId].sort((a, b) =>
+      a.localeCompare(b),
+    );
+    const stockItems = this.aggregateStockItems(items);
+    for (const branchId of branchIds) {
+      await this.requireAvailableTargets(
+        tx,
+        branchId,
+        stockItems.map(([productId]) => productId),
+      );
+    }
+
+    // Opposite-direction transfers take balance locks in the same order.
+    for (const [productId, quantity] of stockItems) {
+      for (const branchId of branchIds) {
+        if (branchId === sourceBranchId)
+          await this.deductStock(tx, productId, branchId, quantity);
+        else await this.increaseStock(tx, productId, branchId, quantity);
+      }
+    }
+
+    await tx.stockMovement.createMany({
+      data: stockItems.flatMap(([productId, quantity]) =>
+        [
+          { branchId: sourceBranchId, type: StockMovementType.OUT },
+          { branchId: destinationBranchId, type: StockMovementType.IN },
+        ].map((movement) => ({
+          ...movement,
+          productId,
+          quantity,
+          userId,
+          stockTransferId: id,
+          note: `Stock transfer ${id}`,
+        })),
+      ),
+    });
+  }
+
   private async requireAdjustableBalance(tx: TransactionClient, id: string) {
     const { branchId, productId } = await tx.inventoryStock.findUniqueOrThrow({
       where: { id },
@@ -215,23 +274,16 @@ export class InventoryDomainService {
     salesOrderId: string,
     userId?: string | null,
     note?: string,
+    salesRefundId?: string,
   ) {
     if (!items.length) return;
+    const stockItems = this.aggregateStockItems(items);
 
-    for (const [productId, quantity] of this.aggregateStockItems(items)) {
-      await tx.inventoryStock.upsert({
-        where: {
-          productId_branchId: { productId, branchId },
-        },
-        update: {
-          quantity: { increment: quantity },
-        },
-        create: {
-          productId,
-          branchId,
-          quantity,
-        },
-      });
+    // Returns remain possible for archived branches, but must serialize with counts.
+    await tx.$queryRaw`SELECT "id" FROM "Branch" WHERE "id" = ${branchId} FOR SHARE`;
+
+    for (const [productId, quantity] of stockItems) {
+      await this.increaseStock(tx, productId, branchId, quantity);
     }
 
     await tx.stockMovement.createMany({
@@ -241,9 +293,153 @@ export class InventoryDomainService {
         productId: item.productId,
         branchId,
         salesOrderId,
+        ...(salesRefundId ? { salesRefundId } : {}),
         userId: userId ?? null,
         note: note ?? 'Sales order return',
       })),
+    });
+  }
+
+  async snapshotStockCount(
+    tx: TransactionClient,
+    branchId: string,
+    productIds: string[],
+  ): Promise<StockCountSnapshot[]> {
+    // A brief branch lock waits for pending stock writes and prevents new writes until the snapshot commits.
+    const [branch] = await tx.$queryRaw<Array<{ storeId: string }>>`
+      SELECT "storeId" FROM "Branch" WHERE "id" = ${branchId} AND "archivedAt" IS NULL FOR NO KEY UPDATE
+    `;
+    if (!branch) throw new BadRequestException('Choose an active branch');
+
+    const products = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Product"
+      WHERE "id" = ANY(${productIds}::text[]) AND "storeId" = ${branch.storeId} AND "archivedAt" IS NULL
+      ORDER BY "id" FOR SHARE
+    `;
+    if (products.length !== productIds.length) {
+      throw new BadRequestException(
+        'Choose non-archived products from the branch store',
+      );
+    }
+
+    const where = { branchId, productId: { in: productIds } };
+    const balances = await tx.inventoryStock.findMany({
+      where,
+      select: { productId: true, quantity: true },
+    });
+    const movements = await tx.stockMovement.groupBy({
+      by: ['productId'],
+      where,
+      _count: { _all: true },
+    });
+    const balanceByProduct = new Map(
+      balances.map(({ productId, quantity }) => [productId, quantity]),
+    );
+    const movementsByProduct = new Map(
+      movements.map(({ productId, _count }) => [productId, _count._all]),
+    );
+    return products.map(({ id }) => ({
+      productId: id,
+      expected: balanceByProduct.get(id) ?? 0,
+      movementCount: movementsByProduct.get(id) ?? 0,
+    }));
+  }
+
+  async reconcileStockCount(
+    tx: TransactionClient,
+    input: {
+      stockCountId: string;
+      branchId: string;
+      items: (StockCountSnapshot & { counted: number })[];
+      reason: string;
+    },
+    userId: string,
+  ) {
+    const { stockCountId, branchId, items, reason } = input;
+    const snapshot = await this.snapshotStockCount(
+      tx,
+      branchId,
+      items.map(({ productId }) => productId),
+    );
+    const current = new Map(snapshot.map((line) => [line.productId, line]));
+    if (
+      items.some(({ productId, expected, movementCount }) => {
+        const now = current.get(productId);
+        return (
+          now?.expected !== expected || now.movementCount !== movementCount
+        );
+      })
+    ) {
+      throw new ConflictException({
+        code: 'STALE_STOCK_COUNT',
+        message:
+          'Stock changed after this count started. Request a recount before adjusting stock.',
+      });
+    }
+
+    for (const { productId, expected, counted } of items) {
+      if (expected === counted) continue;
+      this.requireNonNegativeQuantity(counted);
+      await tx.inventoryStock.upsert({
+        where: { productId_branchId: { productId, branchId } },
+        update: { quantity: counted },
+        create: { productId, branchId, quantity: counted },
+      });
+      await tx.stockMovement.create({
+        data: {
+          type: StockMovementType.ADJUSTMENT,
+          quantity: counted,
+          productId,
+          branchId,
+          stockCountId,
+          userId,
+          note: reason,
+        },
+      });
+    }
+  }
+
+  async receivePurchaseStock(
+    tx: TransactionClient,
+    input: {
+      receiptId: string;
+      branchId: string;
+      items: Array<{ productId: string; quantity: number }>;
+    },
+    userId: string,
+  ) {
+    const { receiptId, branchId, items } = input;
+    const stockItems = this.aggregateStockItems(items);
+    await this.requireAvailableTargets(
+      tx,
+      branchId,
+      stockItems.map(([productId]) => productId),
+    );
+    for (const [productId, quantity] of stockItems) {
+      await this.increaseStock(tx, productId, branchId, quantity);
+    }
+    await tx.stockMovement.createMany({
+      data: stockItems.map(([productId, quantity]) => ({
+        type: StockMovementType.IN,
+        quantity,
+        productId,
+        branchId,
+        purchaseReceiptId: receiptId,
+        userId,
+      })),
+    });
+  }
+
+  private increaseStock(
+    tx: TransactionClient,
+    productId: string,
+    branchId: string,
+    quantity: number,
+  ) {
+    return tx.inventoryStock.upsert({
+      where: { productId_branchId: { productId, branchId } },
+      update: { quantity: { increment: quantity } },
+      create: { productId, branchId, quantity },
     });
   }
 

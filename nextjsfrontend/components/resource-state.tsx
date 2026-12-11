@@ -1,7 +1,9 @@
 "use client";
 
 import { ApiError } from "@/lib/api";
+import { usePreferences } from "./app-preferences-provider";
 import { EmptyState, ErrorState, LoadingRows } from "./dashboard-ui";
+import { RequestErrorNotice } from "./request-error-notice";
 
 export function ResourceState({
   isLoading,
@@ -28,26 +30,17 @@ export function ResourceState({
   onRetry: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = usePreferences();
   if (isLoading) {
-    return <LoadingRows />;
-  }
-
-  if (error instanceof ApiError && error.status === 403) {
-    return (
-      <ErrorState
-        title={forbiddenTitle}
-        description={forbiddenDescription}
-        actionLabel={retryLabel}
-        onRetry={onRetry}
-      />
-    );
+    return <div role="status"><span className="sr-only">{t("loading")}</span><div aria-hidden="true"><LoadingRows /></div></div>;
   }
 
   if (error) {
+    const forbidden = error instanceof ApiError && error.status === 403;
     return (
       <ErrorState
-        title={errorTitle}
-        description={error.message}
+        title={forbidden ? forbiddenTitle : errorTitle}
+        description={<RequestErrorNotice error={error} message={forbidden ? forbiddenDescription : undefined} className="text-foreground-secondary" />}
         actionLabel={retryLabel}
         onRetry={onRetry}
       />
@@ -55,7 +48,7 @@ export function ResourceState({
   }
 
   if (isEmpty) {
-    return <EmptyState title={emptyTitle} description={emptyDescription} />;
+    return <div role="status"><EmptyState title={emptyTitle} description={emptyDescription} /></div>;
   }
 
   return children;

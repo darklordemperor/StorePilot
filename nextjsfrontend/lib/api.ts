@@ -1,9 +1,11 @@
 import type { AuthResponse, LoginInput, RegisterInput } from "./auth";
+import { readResource } from "./resource-cache";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
 type ApiOptions = RequestInit & {
   accessToken?: string;
+  cacheRead?: boolean;
 };
 
 export class ApiError extends Error {
@@ -12,6 +14,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly path?: string,
+    readonly reference?: string,
   ) {
     super(message);
   }
@@ -26,7 +29,28 @@ export type PaginationQuery = {
   branchId?: string;
 };
 
-function toQueryString(query?: PaginationQuery): string {
+export type SalesOrderQuery = PaginationQuery & { status?: SalesOrder["status"] };
+export type PurchaseOrderQuery = PaginationQuery & { view?: "awaiting" | "received" | "cancelled" };
+export type StockCountQuery = PaginationQuery & { status?: StockCount["status"] };
+export type CustomerDirectoryQuery = PaginationQuery & { segmentId?: string };
+
+export type ActivityCategory =
+  | "SALES"
+  | "REFUNDS"
+  | "TRANSFERS"
+  | "ADJUSTMENTS"
+  | "PURCHASES"
+  | "COUNTS"
+  | "CATALOG"
+  | "ROLES"
+  | "SHIFTS";
+export type ActivityQuery = PaginationQuery & {
+  category?: ActivityCategory;
+  startDate?: string;
+  endDate?: string;
+};
+
+function toQueryString(query?: CustomerDirectoryQuery & ActivityQuery & { status?: string; view?: PurchaseOrderQuery["view"] }): string {
   if (!query) return "";
   const params = new URLSearchParams();
   if (query.limit !== undefined) params.set("limit", String(query.limit));
@@ -35,16 +59,27 @@ function toQueryString(query?: PaginationQuery): string {
   if (query.search?.trim()) params.set("search", query.search.trim());
   if (query.storeId) params.set("storeId", query.storeId);
   if (query.branchId) params.set("branchId", query.branchId);
+  if (query.status) params.set("status", query.status);
+  if (query.view) params.set("view", query.view);
+  if (query.segmentId) params.set("segmentId", query.segmentId);
+  if (query.category) params.set("category", query.category);
+  if (query.startDate) params.set("startDate", query.startDate);
+  if (query.endDate) params.set("endDate", query.endDate);
   const str = params.toString();
   return str ? `?${str}` : "";
 }
 
-async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
+function request<T>(path: string, { accessToken, cacheRead = true, ...options }: ApiOptions = {}): Promise<T> {
+  const load = () => fetchResource<T>(path, options, accessToken);
+  return accessToken && cacheRead && (!options.method || options.method === "GET") ? readResource(accessToken, path, load) : load();
+}
+
+async function fetchResource<T>(path: string, options: RequestInit, accessToken?: string): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
 
-  if (options.accessToken) {
-    headers.set("Authorization", `Bearer ${options.accessToken}`);
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
   const response = await fetch(`${API_URL}${path}`, {
@@ -61,47 +96,100 @@ async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
         : Array.isArray(payload?.message)
           ? payload.message.join(", ")
         : "Request failed";
-    throw new ApiError(message, response.status, payload?.code, payload?.path);
+    throw new ApiError(message, response.status, payload?.code, payload?.path, response.headers.get("X-Error-Id") ?? undefined);
   }
 
   return payload as T;
 }
 
 export const api = {
+  activity(accessToken: string, query: ActivityQuery) {
+    return request<{ events: ActivityEvent[]; hasMore: boolean }>(
+      `/activity${toQueryString(query)}`,
+      { accessToken, cacheRead: false, cache: "no-store" },
+    );
+  },
+  apiErrors(
+    accessToken: string,
+    query?: { errorId?: string; statusCode?: number; limit?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.errorId?.trim()) params.set("errorId", query.errorId.trim());
+    if (query?.statusCode !== undefined) params.set("statusCode", String(query.statusCode));
+    if (query?.limit !== undefined) params.set("limit", String(query.limit));
+    const qs = params.toString();
+    return request<{ entries: ApiErrorLogEntry[] }>(
+      `/activity/errors${qs ? `?${qs}` : ""}`,
+      { accessToken, cacheRead: false, cache: "no-store" },
+    );
+  },
   register(input: RegisterInput) {
     return request<AuthResponse>("/auth/register", {
       method: "POST",
+      credentials: "include",
       body: JSON.stringify(input),
     });
   },
   login(input: LoginInput) {
     return request<AuthResponse>("/auth/login", {
       method: "POST",
+      credentials: "include",
       body: JSON.stringify(input),
     });
   },
-  refresh(refreshToken: string) {
+  refresh(refreshToken?: string) {
     return request<AuthResponse>("/auth/refresh", {
       method: "POST",
-      body: JSON.stringify({ refreshToken }),
+      credentials: "include",
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
     });
   },
-  logout(refreshToken: string) {
+  logout(refreshToken?: string) {
     return request<{ success: boolean }>("/auth/logout", {
       method: "POST",
-      body: JSON.stringify({ refreshToken }),
+      credentials: "include",
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    });
+  },
+  logoutAll(accessToken: string) {
+    return request<{ success: boolean }>("/auth/logout-all", {
+      method: "POST",
+      accessToken,
+      credentials: "include",
+    });
+  },
+  changePassword(
+    accessToken: string,
+    input: { currentPassword: string; newPassword: string },
+  ) {
+    return request<AuthResponse>("/auth/password", {
+      method: "PATCH",
+      accessToken,
+      credentials: "include",
+      body: JSON.stringify(input),
     });
   },
   me(accessToken: string) {
-    return request<AuthResponse["user"]>("/auth/me", { accessToken });
+    return request<AuthResponse["user"]>("/auth/me", { accessToken, cacheRead: false });
   },
   products(accessToken: string, query?: PaginationQuery) {
     return request<Product[]>(`/products${toQueryString(query)}`, { accessToken });
   },
+  importProducts(accessToken: string, input: ImportProductsInput) {
+    return request<ImportProductsResult>("/products/import", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
   stores(accessToken: string) {
     return request<Store[]>("/stores", { accessToken });
   },
-  updateStore(accessToken: string, id: string, input: Partial<Pick<Store, "name" | "code" | "description">>) {
+  updateStore(
+    accessToken: string,
+    id: string,
+    input: Partial<Pick<Store, "name" | "code" | "description" | "currency" | "timezone">>,
+  ) {
     return request<Store>(`/stores/${id}`, {
       method: "PATCH",
       accessToken,
@@ -114,14 +202,109 @@ export const api = {
   inventory(accessToken: string, query?: PaginationQuery) {
     return request<InventoryStock[]>(`/inventory-stock${toQueryString(query)}`, { accessToken });
   },
+  inventoryReorderRules(accessToken: string) {
+    return request<InventoryReorderRule[]>("/inventory-stock/reorder-rules", { accessToken });
+  },
+  saveInventoryReorderRule(accessToken: string, input: InventoryReorderRuleInput) {
+    return request<InventoryReorderRuleInput>("/inventory-stock/reorder-rules", { method: "PUT", accessToken, body: JSON.stringify(input) });
+  },
   stockMovements(accessToken: string, query?: PaginationQuery) {
     return request<StockMovement[]>(`/stock-movements${toQueryString(query)}`, { accessToken });
   },
   customers(accessToken: string, query?: PaginationQuery) {
     return request<Customer[]>(`/customers${toQueryString(query)}`, { accessToken });
   },
-  salesOrders(accessToken: string, query?: PaginationQuery) {
+  customerDirectory(accessToken: string, query?: CustomerDirectoryQuery) {
+    return request<CustomerDirectory>(`/customers/directory${toQueryString(query)}`, { accessToken });
+  },
+  customerPurchases(accessToken: string, id: string, query?: PaginationQuery) {
+    return request<CustomerPurchaseHistory>(`/customers/${id}/purchases${toQueryString(query)}`, { accessToken, cacheRead: false });
+  },
+  customerSegments(accessToken: string, query?: PaginationQuery) {
+    return request<CustomerSegment[]>(`/customers/segments${toQueryString(query)}`, { accessToken });
+  },
+  saveCustomerSegment(accessToken: string, input: CustomerSegmentInput, id?: string) {
+    return request<CustomerSegment>(id ? `/customers/segments/${id}` : "/customers/segments", { accessToken, method: id ? "PUT" : "POST", body: JSON.stringify(input) });
+  },
+  deleteCustomerSegment(accessToken: string, id: string) {
+    return request<CustomerSegment>(`/customers/segments/${id}`, { accessToken, method: "DELETE" });
+  },
+  salesOrders(accessToken: string, query?: SalesOrderQuery) {
     return request<SalesOrder[]>(`/sales-orders${toQueryString(query)}`, { accessToken });
+  },
+  salesOrder(accessToken: string, id: string) {
+    return request<SalesOrderDetail>(`/sales-orders/${id}`, { accessToken, cacheRead: false });
+  },
+  salesOrderSummary(accessToken: string) {
+    return request<SalesOrderSummary>("/sales-orders/summary", { accessToken });
+  },
+  salesOrderReport(accessToken: string, query: SalesOrderReportQuery) {
+    const params = new URLSearchParams(toQueryString(query));
+    params.set("startDate", query.startDate);
+    params.set("endDate", query.endDate);
+    return request<SalesOrderReportRow[]>(`/sales-orders/report?${params}`, { accessToken, cacheRead: false });
+  },
+  stockTransfers(accessToken: string, query?: PaginationQuery) {
+    return request<StockTransfer[]>(`/stock-transfers${toQueryString(query)}`, { accessToken });
+  },
+  createStockTransfer(accessToken: string, input: StockTransferInput) {
+    return request<StockTransfer>("/stock-transfers", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  transitionStockTransfer(accessToken: string, id: string, action: "approve" | "receive" | "cancel") {
+    return request<StockTransfer>(`/stock-transfers/${id}/${action}`, { method: "PATCH", accessToken });
+  },
+  suppliers(accessToken: string, query?: PaginationQuery) {
+    return request<Supplier[]>(`/suppliers${toQueryString(query)}`, { accessToken });
+  },
+  saveSupplier(accessToken: string, input: SupplierInput, id?: string) {
+    const body = id ? { name: input.name, email: input.email, phone: input.phone } : input;
+    return request<Supplier>(id ? `/suppliers/${id}` : "/suppliers", { method: id ? "PATCH" : "POST", accessToken, body: JSON.stringify(body) });
+  },
+  archiveSupplier(accessToken: string, id: string) {
+    return request<Supplier>(`/suppliers/${id}`, { method: "DELETE", accessToken });
+  },
+  purchaseOrders(accessToken: string, query?: PurchaseOrderQuery) {
+    return request<PurchaseOrder[]>(`/purchase-orders${toQueryString(query)}`, { accessToken });
+  },
+  purchaseOrder(accessToken: string, id: string) {
+    return request<PurchaseOrderDetail>(`/purchase-orders/${id}`, { accessToken, cacheRead: false });
+  },
+  createPurchaseOrder(accessToken: string, input: CreatePurchaseOrderInput) {
+    return request<PurchaseOrderDetail>("/purchase-orders", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  receivePurchaseOrder(accessToken: string, id: string, receiptId: string, items: PurchaseQuantity[]) {
+    return request<PurchaseOrderDetail>(`/purchase-orders/${id}/receipts`, { method: "POST", accessToken, body: JSON.stringify({ receiptId, items }) });
+  },
+  cancelPurchaseOrder(accessToken: string, id: string, reason?: string) {
+    return request<PurchaseOrderDetail>(`/purchase-orders/${id}/cancel`, { method: "PATCH", accessToken, body: JSON.stringify({ reason: reason || undefined }) });
+  },
+  stockCounts(accessToken: string, query?: StockCountQuery) {
+    return request<StockCount[]>(`/stock-counts${toQueryString(query)}`, { accessToken });
+  },
+  stockCount(accessToken: string, id: string) {
+    return request<StockCountDetail>(`/stock-counts/${id}`, { accessToken, cacheRead: false });
+  },
+  openStockCount(accessToken: string, branchId: string, productIds: string[]) {
+    return request<StockCountDetail>("/stock-counts", { method: "POST", accessToken, body: JSON.stringify({ branchId, productIds }) });
+  },
+  submitStockCount(accessToken: string, id: string, items: { productId: string; counted: number }[]) {
+    return request<StockCountDetail>(`/stock-counts/${id}/submit`, { method: "PATCH", accessToken, body: JSON.stringify({ items }) });
+  },
+  reviewStockCount(accessToken: string, id: string, decision: StockCountDecision, reason: string) {
+    return request<StockCountDetail>(`/stock-counts/${id}/review`, { method: "PATCH", accessToken, body: JSON.stringify({ decision, reason }) });
+  },
+  operationalAlerts(accessToken: string, storeId?: string) {
+    const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : "";
+    return request<OperationalAlerts>(`/statistics/alerts${query}`, { accessToken });
+  },
+  executiveSummary(accessToken: string, storeId?: string) {
+    const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : "";
+    return request<ExecutiveSummary>(`/statistics/executive-summary${query}`, { accessToken });
+  },
+  branchPerformance(accessToken: string, input: BranchPerformanceQuery) {
+    const params = new URLSearchParams({ startDate: input.startDate, endDate: input.endDate });
+    if (input.storeId) params.set("storeId", input.storeId);
+    return request<BranchPerformanceResponse>(`/statistics/branch-performance?${params.toString()}`, { accessToken, cacheRead: false });
   },
   statistics(accessToken: string, input: StatisticsQuery) {
     const params = new URLSearchParams();
@@ -133,10 +316,31 @@ export const api = {
       accessToken,
     });
   },
-  users(accessToken: string) {
-    return request<AuthResponse["user"][]>("/users", { accessToken });
+  users(accessToken: string, query?: PaginationQuery) {
+    return request<AuthResponse["user"][]>(`/users${toQueryString(query)}`, { accessToken });
   },
-  updateUser(accessToken: string, id: string, input: Partial<AuthResponse["user"]>) {
+  createUser(
+    accessToken: string,
+    input: {
+      email: string;
+      password: string;
+      name?: string;
+      role?: AuthResponse["user"]["role"];
+      storeId?: string;
+      branchId?: string;
+    },
+  ) {
+    return request<AuthResponse["user"]>("/users", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  updateUser(
+    accessToken: string,
+    id: string,
+    input: Partial<AuthResponse["user"]> & { password?: string },
+  ) {
     return request<AuthResponse["user"]>(`/users/${id}`, {
       method: "PATCH",
       accessToken,
@@ -152,6 +356,13 @@ export const api = {
   createProduct(accessToken: string, input: CreateProductInput) {
     return request<Product>("/products", {
       method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  updateProduct(accessToken: string, id: string, input: UpdateProductInput) {
+    return request<Product>(`/products/${id}`, {
+      method: "PATCH",
       accessToken,
       body: JSON.stringify(input),
     });
@@ -209,11 +420,136 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+  refundSalesOrder(accessToken: string, id: string, refundId: string, items: SalesRefundQuantity[]) {
+    return request<SalesOrderDetail>(`/sales-orders/${id}/refunds`, { method: "POST", accessToken, body: JSON.stringify({ refundId, items }) });
+  },
+  updateDraftItems(accessToken: string, id: string, input: UpdateDraftItemsInput) {
+    return request<SalesOrderDetail>(`/sales-orders/${id}/draft-items`, {
+      method: "PATCH",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
   deleteSalesOrder(accessToken: string, id: string) {
     return request<SalesOrder>(`/sales-orders/${id}`, {
       method: "DELETE",
       accessToken,
     });
+  },
+  cashShifts(accessToken: string, query?: PaginationQuery & { status?: "OPEN" | "CLOSED" }) {
+    return request<CashShift[]>(`/cash-shifts${toQueryString(query)}`, { accessToken });
+  },
+  expenses(
+    accessToken: string,
+    query?: PaginationQuery & { category?: ExpenseCategory; startDate?: string; endDate?: string },
+  ) {
+    const params = new URLSearchParams(
+      toQueryString(query ? { ...query, category: undefined, startDate: undefined, endDate: undefined } : undefined).replace(/^\?/, ""),
+    );
+    if (query?.category) params.set("category", query.category);
+    if (query?.startDate) params.set("startDate", query.startDate);
+    if (query?.endDate) params.set("endDate", query.endDate);
+    const qs = params.toString();
+    return request<Expense[]>(`/expenses${qs ? `?${qs}` : ""}`, { accessToken });
+  },
+  createExpense(accessToken: string, input: CreateExpenseInput) {
+    return request<Expense>("/expenses", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  deleteExpense(accessToken: string, id: string) {
+    return request<Expense>(`/expenses/${id}`, { method: "DELETE", accessToken });
+  },
+  giftCards(accessToken: string, query?: PaginationQuery) {
+    return request<GiftCard[]>(`/gift-cards${toQueryString(query)}`, { accessToken });
+  },
+  createGiftCard(accessToken: string, input: CreateGiftCardInput) {
+    return request<GiftCard>("/gift-cards", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  redeemGiftCard(accessToken: string, input: { storeId: string; code: string; amount: number; salesOrderId?: string; note?: string }) {
+    return request<GiftCard>("/gift-cards/redeem", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  adjustGiftCard(accessToken: string, id: string, input: { amount: number; note?: string }) {
+    return request<GiftCard>(`/gift-cards/${id}/adjust`, { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  webhooks(accessToken: string, query?: PaginationQuery) {
+    return request<WebhookEndpoint[]>(`/webhooks${toQueryString(query)}`, { accessToken });
+  },
+  createWebhook(accessToken: string, input: { storeId: string; url: string; events: string[]; secret?: string }) {
+    return request<WebhookEndpoint & { secret: string }>("/webhooks", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  updateWebhook(accessToken: string, id: string, input: { url?: string; events?: string[]; isActive?: boolean }) {
+    return request<WebhookEndpoint>(`/webhooks/${id}`, { method: "PATCH", accessToken, body: JSON.stringify(input) });
+  },
+  deleteWebhook(accessToken: string, id: string) {
+    return request<{ id: string }>(`/webhooks/${id}`, { method: "DELETE", accessToken });
+  },
+  webhookDeliveries(accessToken: string, id: string) {
+    return request<WebhookDelivery[]>(`/webhooks/${id}/deliveries`, { accessToken, cacheRead: false });
+  },
+  retryWebhookDelivery(accessToken: string, deliveryId: string) {
+    return request<WebhookDelivery>(`/webhooks/deliveries/${deliveryId}/retry`, { method: "POST", accessToken });
+  },
+  openCashShift(accessToken: string, input: { branchId: string; openingFloat: number; note?: string }) {
+    return request<CashShift>("/cash-shifts/open", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  closeCashShift(accessToken: string, id: string, input: { countedCash: number; note?: string }) {
+    return request<CashShift>(`/cash-shifts/${id}/close`, {
+      method: "PATCH",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  addCashShiftMovement(
+    accessToken: string,
+    id: string,
+    input: { type: "CASH_IN" | "CASH_OUT" | "SAFE_DROP"; amount: number; reason?: string },
+  ) {
+    return request<CashShiftMovement>(`/cash-shifts/${id}/movements`, {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  cashShiftZReport(accessToken: string, id: string) {
+    return request<CashShiftZReport>(`/cash-shifts/${id}/z-report`, { accessToken, cacheRead: false });
+  },
+  promoCodes(accessToken: string, query?: PaginationQuery) {
+    return request<PromoCode[]>(`/promo-codes${toQueryString(query)}`, { accessToken });
+  },
+  createPromoCode(accessToken: string, input: CreatePromoCodeInput) {
+    return request<PromoCode>("/promo-codes", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  validatePromoCode(accessToken: string, input: { storeId: string; code: string; subtotal: number }) {
+    return request<{ promoCodeId: string; code: string; type: "PERCENTAGE" | "FIXED"; value: string; discountAmount: string }>(
+      "/promo-codes/validate",
+      { method: "POST", accessToken, body: JSON.stringify(input) },
+    );
+  },
+  deletePromoCode(accessToken: string, id: string) {
+    return request<PromoCode>(`/promo-codes/${id}`, { method: "DELETE", accessToken });
+  },
+  customerPoints(accessToken: string, id: string) {
+    return request<CustomerPointsSummary>(`/customers/${id}/points`, { accessToken, cacheRead: false });
+  },
+  adjustCustomerPoints(accessToken: string, id: string, input: { points: number; note?: string }) {
+    return request<CustomerPointEntry>(`/customers/${id}/points`, {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  sessions(accessToken: string) {
+    return request<AuthSession[]>("/auth/sessions", { accessToken, cacheRead: false });
+  },
+  revokeSession(accessToken: string, id: string) {
+    return request<{ message: string }>(`/auth/sessions/${id}`, { method: "DELETE", accessToken });
   },
 };
 
@@ -222,6 +558,8 @@ export type Store = {
   name: string;
   code: string | null;
   description?: string | null;
+  currency?: string;
+  timezone?: string;
   branches?: Branch[];
   createdAt: string;
 };
@@ -247,16 +585,45 @@ export type Product = {
   id: string;
   name: string;
   sku: string;
+  barcode?: string | null;
   description: string | null;
   price: string | number;
   cost: string | number;
   isActive: boolean;
   archivedAt: string | null;
+  parentProductId?: string | null;
+  variantAttributes?: Record<string, string> | null;
+  isBundle?: boolean;
   storeId: string;
   categoryId: string | null;
   store?: Store;
   category?: Category | null;
   createdAt: string;
+};
+
+export type ImportProductRowInput = {
+  sku: string;
+  name: string;
+  price: number;
+  cost?: number;
+  categoryName?: string;
+  openingStock?: number;
+};
+
+export type ImportProductsInput = {
+  storeId: string;
+  branchId?: string;
+  dryRun?: boolean;
+  rows: ImportProductRowInput[];
+};
+
+export type ImportProductsResult = {
+  dryRun: boolean;
+  totalRows: number;
+  validCount: number;
+  errorCount: number;
+  createdCount: number;
+  errors: Array<{ row: number; sku: string; reason: string }>;
 };
 
 export type InventoryStock = {
@@ -269,7 +636,15 @@ export type InventoryStock = {
   updatedAt: string;
 };
 
+export type InventoryReorderRuleInput = { productId: string; branchId: string; minimum: number; target: number };
+
+export type InventoryReorderRule = InventoryReorderRuleInput & { product: Product; branch: Branch };
+
 export type StockMovement = {
+  stockTransferId?: string | null;
+  purchaseReceiptId?: string | null;
+  stockCountId?: string | null;
+  salesRefundId?: string | null;
   id: string;
   type: "IN" | "OUT" | "ADJUSTMENT" | "SALE" | "RETURN";
   quantity: number;
@@ -283,6 +658,64 @@ export type StockMovement = {
   createdAt: string;
 };
 
+export type StockCountDecision = "RECONCILE" | "RECOUNT";
+
+export type StockCount = {
+  id: string;
+  status: "COUNTING" | "PENDING_REVIEW" | "RECONCILED" | "RECOUNT_REQUIRED";
+  branch: Pick<Branch, "id" | "name" | "storeId">;
+  createdAt: string;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  reviewReason: string | null;
+  _count: { items: number };
+};
+
+export type StockCountDetail = StockCount & {
+  openedBy: AuthResponse["user"] | null;
+  submittedBy: AuthResponse["user"] | null;
+  reviewedBy: AuthResponse["user"] | null;
+  items: {
+    productId: string;
+    product: Pick<Product, "name" | "sku">;
+    expected: number;
+    counted: number | null;
+    variance: number | null;
+  }[];
+};
+
+export type SupplierInput = { storeId: string; name: string; email: string | null; phone: string | null };
+export type Supplier = SupplierInput & { id: string; archivedAt?: string | null };
+export type PurchaseQuantity = { productId: string; quantity: number };
+export type CreatePurchaseOrderInput = {
+  orderNumber: string;
+  branchId: string;
+  supplierId: string;
+  items: (PurchaseQuantity & { unitCost: number })[];
+};
+
+export type PurchaseOrder = {
+  id: string;
+  orderNumber: string;
+  status: "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
+  branch: Pick<Branch, "id" | "name" | "storeId">;
+  supplier: Pick<Supplier, "id" | "name">;
+  remainingQuantity: number;
+  totalAmount: string;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+  createdAt: string;
+};
+
+export type PurchaseOrderDetail = PurchaseOrder & {
+  items: (PurchaseQuantity & {
+    product: Pick<Product, "id" | "name" | "sku">;
+    receivedQuantity: number;
+    unitCost: string;
+  })[];
+  receipts: { id: string; createdAt: string; items: PurchaseQuantity[] }[];
+};
+
 export type Customer = {
   id: string;
   name: string;
@@ -294,11 +727,56 @@ export type Customer = {
   createdAt: string;
 };
 
+export type CustomerDirectory = {
+  items: (Pick<Customer, "id" | "name" | "email" | "phone" | "storeId"> & { storeName: string; purchases: number; netSpend: string })[];
+  total: number;
+  purchases: number;
+  topCustomer: { name: string; netSpend: string } | null;
+};
+
+export type CustomerPurchaseHistory = {
+  customer: Pick<Customer, "id" | "name"> & { store: Pick<Store, "name"> };
+  total: number;
+  purchases: number;
+  netSpend: string;
+  items: {
+    id: string;
+    orderNumber: string;
+    status: "COMPLETED" | "REFUNDED";
+    createdAt: string;
+    totalAmount: string;
+    refundedAmount: string;
+    branch: Pick<Branch, "name">;
+    items: { id: string; quantity: number; refundedQuantity: number; product: Pick<Product, "name" | "sku"> }[];
+  }[];
+};
+
+export type CustomerSegmentInput = {
+  storeId?: string;
+  name: string;
+  minimumPurchases: number;
+  minimumNetSpend: number;
+};
+
+export type CustomerSegment = Omit<CustomerSegmentInput, "minimumNetSpend" | "storeId"> & {
+  id: string;
+  storeId: string;
+  minimumNetSpend: string;
+  store?: Pick<Store, "name">;
+};
+
+export type PaymentMethod = "CASH" | "CARD" | "QR" | "TRANSFER" | "GIFT_CARD";
+
 export type SalesOrder = {
   id: string;
   orderNumber: string;
   status: "DRAFT" | "COMPLETED" | "CANCELLED" | "REFUNDED";
+  subtotal?: string | number;
+  discountAmount?: string | number;
+  taxAmount?: string | number;
   totalAmount: string | number;
+  refundedAmount: string | number;
+  paymentMethod?: PaymentMethod;
   storeId: string;
   branchId: string;
   customerId: string | null;
@@ -308,22 +786,101 @@ export type SalesOrder = {
   user?: AuthResponse["user"] | null;
   items?: Array<{
     id: string;
+    productId: string;
     quantity: number;
+    refundedQuantity: number;
+    unitPrice: string | number;
     lineTotal: string | number;
     product?: Product;
   }>;
   createdAt: string;
 };
 
+export type SalesOrderPayment = {
+  id: string;
+  method: PaymentMethod;
+  amount: string;
+  reference?: string | null;
+};
+
+export type SalesOrderDetail = SalesOrder & {
+  store: Pick<Store, "name"> & Partial<Pick<Store, "timezone" | "currency">>;
+  items: NonNullable<SalesOrder["items"]>;
+  payments?: SalesOrderPayment[];
+  stockMovements: StockMovement[];
+  refunds: SalesRefund[];
+  updatedAt: string;
+};
+
+export type SalesRefundQuantity = { salesOrderItemId: string; quantity: number };
+
+export type SalesRefund = {
+  id: string;
+  amount: string;
+  createdAt: string;
+  user: AuthResponse["user"] | null;
+  items: { id: string; salesOrderItemId: string | null; productId: string; quantity: number; amount: string }[];
+};
+
+export type SalesOrderSummary = { completedTotal: string; completedCount: number; draftCount: number };
+
+export type SalesOrderReportQuery = Pick<SalesOrderQuery, "search" | "branchId" | "status" | "storeId"> & { startDate: string; endDate: string };
+
+export type SalesOrderReportRow = {
+  orderNumber: string;
+  createdAt: string;
+  status: SalesOrder["status"];
+  branchName: string;
+  customerName: string;
+  totalAmount: string;
+  refundAmount: string;
+};
+
+export type StockTransferInput = { sourceBranchId: string; destinationBranchId: string; items: Array<{ productId: string; quantity: number }> };
+
+export type StockTransfer = Omit<StockTransferInput, "items"> & {
+  id: string;
+  status: "REQUESTED" | "APPROVED" | "RECEIVED" | "CANCELLED";
+  items: Array<{ productId: string; quantity: number; product: Pick<Product, "id" | "name" | "sku"> }>;
+  quantity: number;
+  sourceBranch: Pick<Branch, "id" | "name">;
+  destinationBranch: Pick<Branch, "id" | "name">;
+  requestedById: string | null;
+  approvedById: string | null;
+  receivedById: string | null;
+  cancelledById: string | null;
+  createdAt: string;
+  approvedAt: string | null;
+  receivedAt: string | null;
+  cancelledAt: string | null;
+};
+
+export type UpdateDraftItemsInput = {
+  updatedAt: string;
+  items: Array<{ id?: string; productId: string; quantity: number }>;
+};
+
 export type CreateProductInput = {
   name: string;
   sku: string;
+  barcode?: string;
   price: number;
   cost?: number;
   storeId: string;
   categoryId?: string;
   isActive?: boolean;
+  parentProductId?: string;
+  variantAttributes?: Record<string, string>;
+  isBundle?: boolean;
+  bundleComponents?: Array<{ componentProductId: string; quantity: number }>;
 };
+
+export type UpdateProductInput = Partial<
+  Pick<
+    CreateProductInput,
+    "name" | "sku" | "barcode" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
+  >
+>;
 
 export type CreateBranchInput = {
   name: string;
@@ -348,12 +905,24 @@ export type CreateCustomerInput = {
   storeId: string;
 };
 
+export type SalesOrderPaymentInput = {
+  method: PaymentMethod;
+  amount: number;
+  reference?: string;
+};
+
 export type CreateSalesOrderInput = {
   orderNumber: string;
   status?: "DRAFT" | "COMPLETED";
   storeId: string;
   branchId: string;
   customerId?: string;
+  discountAmount?: number;
+  taxRate?: number;
+  paymentMethod?: PaymentMethod;
+  payments?: SalesOrderPaymentInput[];
+  promoCode?: string;
+  pointsToRedeem?: number;
   items: Array<{
     productId: string;
     quantity: number;
@@ -368,6 +937,266 @@ export type StatisticsQuery = {
   month?: number;
   year?: number;
 };
+
+export type BranchPerformanceQuery = { startDate: string; endDate: string; storeId?: string };
+
+export type CashShiftMovement = {
+  id: string;
+  cashShiftId: string;
+  type: "CASH_IN" | "CASH_OUT" | "SAFE_DROP";
+  amount: string | number;
+  reason: string | null;
+  createdAt: string;
+  user?: AuthResponse["user"] | null;
+};
+
+export type CashShift = {
+  id: string;
+  branchId: string;
+  status: "OPEN" | "CLOSED";
+  openingFloat: string | number;
+  expectedCash: string | number | null;
+  countedCash: string | number | null;
+  variance: string | number | null;
+  note: string | null;
+  openedAt: string;
+  closedAt: string | null;
+  branch: Pick<Branch, "id" | "name" | "storeId">;
+  openedBy: AuthResponse["user"] | null;
+  closedBy: AuthResponse["user"] | null;
+  movements?: CashShiftMovement[];
+};
+
+export type CashShiftZReport = {
+  shift: CashShift;
+  orderCount: number;
+  grossSales: string;
+  totalDiscounts: string;
+  totalTax: string;
+  totalRefunds: string;
+  netSales: string;
+  paymentBreakdown: Record<PaymentMethod, string>;
+};
+
+export type PromoCode = {
+  id: string;
+  storeId: string;
+  code: string;
+  description: string | null;
+  type: "PERCENTAGE" | "FIXED";
+  value: string | number;
+  minOrderAmount: string | number;
+  maxUses: number | null;
+  usedCount: number;
+  isActive: boolean;
+  startsAt: string | null;
+  expiresAt: string | null;
+};
+
+export type CreatePromoCodeInput = {
+  storeId: string;
+  code: string;
+  description?: string;
+  type: "PERCENTAGE" | "FIXED";
+  value: number;
+  minOrderAmount?: number;
+  maxUses?: number;
+};
+
+export type CustomerPointEntry = {
+  id: string;
+  customerId: string;
+  salesOrderId: string | null;
+  type: "EARN" | "REDEEM" | "REVERSAL" | "ADJUSTMENT";
+  points: number;
+  note: string | null;
+  createdAt: string;
+};
+
+export type CustomerPointsSummary = {
+  customerId: string;
+  customerName: string;
+  balance: number;
+  entries: CustomerPointEntry[];
+};
+
+export type AuthSession = {
+  id: string;
+  familyId: string;
+  createdAt: string;
+  expiresAt: string;
+};
+
+export type ApiErrorLogEntry = {
+  id: string;
+  timestamp: string;
+  code: string;
+  statusCode: number;
+  method: string;
+  route: string | null;
+  userId: string | null;
+};
+
+export type ActivityEvent = {
+  id: string;
+  action:
+    | "SALE_CREATED"
+    | "SALE_COMPLETED"
+    | "SALE_EDITED"
+    | "SALE_CANCELLED"
+    | "SALE_DELETED"
+    | "REFUND_ISSUED"
+    | "TRANSFER_REQUESTED"
+    | "TRANSFER_APPROVED"
+    | "TRANSFER_RECEIVED"
+    | "TRANSFER_CANCELLED"
+    | "STOCK_ADJUSTED"
+    | "USER_ROLE_CHANGED"
+    | "USER_BANNED"
+    | "USER_UNBANNED"
+    | "USER_DELETED"
+    | "PURCHASE_ORDERED"
+    | "PURCHASE_RECEIVED"
+    | "PURCHASE_CANCELLED"
+    | "STOCK_COUNT_RECONCILED"
+    | "STOCK_COUNT_RECOUNT_REQUESTED"
+    | "PRODUCT_ARCHIVED"
+    | "BRANCH_ARCHIVED"
+    | "SUPPLIER_ARCHIVED"
+    | "CASH_SHIFT_OPENED"
+    | "CASH_SHIFT_CLOSED"
+    | "CASH_SHIFT_MOVEMENT_RECORDED"
+    | "PROMO_CODE_CREATED"
+    | "PROMO_CODE_UPDATED"
+    | "PROMO_CODE_DELETED"
+    | "LOYALTY_POINTS_ADJUSTED"
+    | "EXPENSE_CREATED"
+    | "EXPENSE_UPDATED"
+    | "EXPENSE_DELETED";
+  subjectId: string;
+  subjectLabel: string;
+  actorId: string | null;
+  actorName: string | null;
+  branchName: string | null;
+  destinationName: string | null;
+  relatedId: string | null;
+  amount: string | null;
+  quantity: number | null;
+  note: string | null;
+  previousRole: AuthResponse["user"]["role"] | null;
+  newRole: AuthResponse["user"]["role"] | null;
+  createdAt: string;
+};
+
+export type ExecutiveSummary = {
+  netSales: number;
+  totalCogs: number;
+  grossProfit: number;
+  operatingExpenses: number;
+  netProfit: number;
+  paymentMix: Record<string, number>;
+};
+
+export type OperationalAlertItem = {
+  type: "LOW_STOCK" | "TRANSFER_PENDING" | "STOCK_COUNT_REVIEW" | "CASH_VARIANCE";
+  severity: "warning" | "danger";
+  title: string;
+  detail: string;
+  href: string;
+};
+
+export type OperationalAlerts = {
+  total: number;
+  lowStockCount: number;
+  pendingTransfers: number;
+  pendingStockCounts: number;
+  cashVarianceShifts: number;
+  items: OperationalAlertItem[];
+};
+
+export type ExpenseCategory = "RENT" | "UTILITIES" | "PAYROLL" | "SUPPLIES" | "MARKETING" | "OTHER";
+
+export type Expense = {
+  id: string;
+  storeId: string;
+  branchId: string | null;
+  category: ExpenseCategory;
+  amount: string;
+  description: string;
+  incurredAt: string;
+  branch?: { id: string; name: string } | null;
+  recordedBy?: AuthResponse["user"] | null;
+};
+
+export type CreateExpenseInput = {
+  storeId: string;
+  branchId?: string;
+  category: ExpenseCategory;
+  amount: number;
+  description: string;
+  incurredAt?: string;
+};
+
+export type GiftCard = {
+  id: string;
+  storeId: string;
+  code: string;
+  initialBalance: string;
+  balance: string;
+  isActive: boolean;
+  expiresAt?: string | null;
+  customer?: { id: string; name: string } | null;
+  createdAt: string;
+};
+
+export type CreateGiftCardInput = {
+  storeId: string;
+  code: string;
+  initialBalance: number;
+  customerId?: string;
+  expiresAt?: string;
+};
+
+export type WebhookEndpoint = {
+  id: string;
+  storeId: string;
+  url: string;
+  events: string[];
+  isActive: boolean;
+  createdAt: string;
+};
+
+export type WebhookDelivery = {
+  id: string;
+  webhookEndpointId: string;
+  event: string;
+  statusCode: number | null;
+  responseBody: string | null;
+  success: boolean;
+  attempts: number;
+  createdAt: string;
+};
+
+export type BranchPerformanceRow = {
+  id: string;
+  name: string;
+  storeName: string;
+  archivedAt: string | null;
+  grossSales: string;
+  refunds: string;
+  cancellations: string;
+  netSales: string;
+  cogs?: string;
+  grossProfit?: string;
+  grossMarginPct?: string;
+  operatingExpenses?: string;
+  netProfit?: string;
+  completedOrders: number;
+  knownStockUnits: number;
+  unknownStockProducts: number;
+};
+
+export type BranchPerformanceResponse = Pick<BranchPerformanceQuery, "startDate" | "endDate"> & { branches: BranchPerformanceRow[] };
 
 export type StatisticsResponse = {
   period: StatisticsPeriod;

@@ -2,20 +2,112 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
+  --teal-deep: #134e4a;
+  --slate-ink: #0f172a;
+  --snow: #f8fafc;
   --background: #f7f8fb;
-  --foreground: #111827;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --placeholder: #e2e8f0;
+  --foreground: var(--slate-ink);
+  --foreground-secondary: #475569;
+  --foreground-muted: #59687c;
+  --border: #e2e8f0;
+  --control-border: #8594a7;
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --primary-foreground: var(--surface);
+  --selected: #ccfbf1;
+  --selected-foreground: var(--primary-hover);
+  --danger: #be123c;
+  --danger-surface: #fff1f2;
+  --warning: #92400e;
+  --warning-surface: #fef3c7;
+  --success: #047857;
+  --success-surface: #d1fae5;
+  --elevation-control: inset 0 1px 0 rgb(255 255 255 / 70%), 0 1px 2px rgb(15 23 42 / 12%);
+  --elevation-card: 0 2px 4px rgb(15 23 42 / 7%), 0 8px 24px rgb(15 23 42 / 8%);
+  --elevation-feature: 0 3px 7px rgb(15 23 42 / 9%), 0 18px 38px rgb(15 23 42 / 15%);
+  --elevation-field: inset 0 1px 3px rgb(15 23 42 / 10%);
+  --elevation-action: inset 0 1px 0 rgb(255 255 255 / 24%), 0 2px 0 #115e59, 0 5px 9px rgb(15 23 42 / 18%);
+  --elevation-pressed: inset 0 2px 4px rgb(0 0 0 / 24%);
 }
 
 .dark {
+  color-scheme: dark;
   --background: #080b12;
-  --foreground: #f8fafc;
+  --surface: var(--slate-ink);
+  --surface-muted: #182338;
+  --placeholder: #29374c;
+  --foreground: var(--snow);
+  --foreground-secondary: #cbd5e1;
+  --foreground-muted: #94a3b8;
+  --border: #334155;
+  --control-border: #64748b;
+  --primary: #2dd4bf;
+  --primary-hover: #5eead4;
+  --primary-foreground: var(--slate-ink);
+  --selected: var(--teal-deep);
+  --selected-foreground: #99f6e4;
+  --danger: #fda4af;
+  --danger-surface: #4c0519;
+  --warning: #fcd34d;
+  --warning-surface: #452c10;
+  --success: #6ee7b7;
+  --success-surface: #064e3b;
+  --elevation-control: inset 0 1px 0 rgb(255 255 255 / 10%), 0 1px 3px rgb(0 0 0 / 42%);
+  --elevation-card: inset 0 1px 0 rgb(255 255 255 / 9%), 0 4px 8px rgb(0 0 0 / 30%), 0 12px 26px rgb(0 0 0 / 29%);
+  --elevation-feature: inset 0 1px 0 rgb(255 255 255 / 11%), 0 7px 16px rgb(0 0 0 / 38%), 0 22px 42px rgb(0 0 0 / 36%);
+  --elevation-field: inset 0 1px 4px rgb(0 0 0 / 38%);
+  --elevation-action: inset 0 1px 0 rgb(255 255 255 / 29%), 0 2px 0 #0f766e, 0 5px 9px rgb(0 0 0 / 43%);
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-placeholder: var(--placeholder);
   --color-foreground: var(--foreground);
+  --color-foreground-secondary: var(--foreground-secondary);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-ui-border: var(--border);
+  --color-control-border: var(--control-border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-selected: var(--selected);
+  --color-selected-foreground: var(--selected-foreground);
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-success: var(--success);
+  --color-success-surface: var(--success-surface);
+  --color-auth-hero-muted: #cbd5e1;
+  --shadow-ui-control: var(--elevation-control);
+  --shadow-ui-card: var(--elevation-card);
+  --shadow-ui-feature: var(--elevation-feature);
+  --shadow-ui-field: var(--elevation-field);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+}
+
+@utility auth-hero {
+  background-image: linear-gradient(145deg, var(--teal-deep), var(--slate-ink) 78%);
+  color: var(--snow);
+}
+
+.ui-primary-depth {
+  box-shadow: var(--elevation-action);
+}
+
+.ui-primary-depth:active {
+  box-shadow: var(--elevation-pressed);
+}
+
+.ui-primary-depth:disabled {
+  box-shadow: none;
 }
 
 body {
@@ -39,12 +131,12 @@ input:disabled {
 }
 
 ::selection {
-  background: #d9f99d;
-  color: #111827;
+  background: var(--selected);
+  color: var(--selected-foreground);
 }
 
 :focus-visible {
-  outline: 2px solid #14b8a6;
+  outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
 

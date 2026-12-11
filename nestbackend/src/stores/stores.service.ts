@@ -11,8 +11,9 @@ export class StoresService {
     return this.prisma.store.create({ data: createStoreDto });
   }
 
-  findAll() {
+  findAll(storeId?: string) {
     return this.prisma.store.findMany({
+      where: storeId ? { id: storeId } : undefined,
       orderBy: { createdAt: 'desc' },
       include: { branches: true },
     });

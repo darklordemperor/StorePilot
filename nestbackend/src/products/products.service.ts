@@ -1,15 +1,49 @@
-import { Injectable } from '@nestjs/common';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
+import { recordCatalogArchiveActivity } from '../activity/record-activity';
+import {
+  PaginationQueryDto,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
+import { PurchaseOrderStatus } from '../generated/prisma/enums';
+import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ImportProductsDto } from './dto/import-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly inventoryDomain?: InventoryDomainService,
+  ) {}
 
   create(dto: CreateProductDto) {
-    return this.prisma.product.create({ data: dto });
+    const { bundleComponents, ...data } = dto;
+    if (bundleComponents?.length) {
+      const seen = new Set(bundleComponents.map((c) => c.componentProductId));
+      if (seen.size !== bundleComponents.length) {
+        throw new BadRequestException(
+          'Bundle components must not contain duplicate products',
+        );
+      }
+    }
+    return this.prisma.product.create({
+      data: {
+        ...data,
+        ...(bundleComponents?.length
+          ? {
+              isBundle: true,
+              bundleItems: { create: bundleComponents },
+            }
+          : {}),
+      },
+    });
   }
 
   findAll(query?: PaginationQueryDto) {
@@ -28,17 +62,10 @@ export class ProductsService {
       ];
     }
 
-    const skip =
-      query?.offset !== undefined
-        ? query.offset
-        : query?.page && query?.limit
-          ? (query.page - 1) * query.limit
-          : undefined;
-
     return this.prisma.product.findMany({
       where,
       take: query?.limit,
-      skip,
+      skip: resolvePaginationSkip(query),
       orderBy: { createdAt: 'desc' },
       include: { store: true, category: true },
     });
@@ -56,19 +83,204 @@ export class ProductsService {
   }
 
   update(id: string, dto: UpdateProductDto) {
+    const { bundleComponents, ...data } = dto;
+    if (bundleComponents?.some((c) => c.componentProductId === id)) {
+      throw new BadRequestException('A bundle cannot include itself');
+    }
     return this.prisma.product.update({
       where: { id, archivedAt: null },
-      data: dto,
+      data: {
+        ...data,
+        ...(bundleComponents !== undefined
+          ? {
+              bundleItems: {
+                deleteMany: {},
+                create: bundleComponents,
+              },
+            }
+          : {}),
+      },
     });
   }
 
-  remove(id: string) {
+  remove(id: string, actorId?: string) {
     return this.prisma.$transaction(async (tx) => {
-      await tx.product.updateMany({
+      const archived = await tx.product.updateMany({
         where: { id, archivedAt: null },
         data: { archivedAt: new Date(), isActive: false },
       });
-      return tx.product.findUniqueOrThrow({ where: { id } });
+      if (archived.count) {
+        const outstanding = await tx.purchaseOrderLine.findFirst({
+          where: {
+            productId: id,
+            purchaseOrder: {
+              status: {
+                in: [
+                  PurchaseOrderStatus.ORDERED,
+                  PurchaseOrderStatus.PARTIALLY_RECEIVED,
+                ],
+              },
+            },
+            receivedQuantity: { lt: tx.purchaseOrderLine.fields.quantity },
+          },
+          select: { productId: true },
+        });
+        if (outstanding) {
+          throw new ConflictException(
+            'Receive outstanding purchase quantities before archiving this product',
+          );
+        }
+      }
+      const product = await tx.product.findUniqueOrThrow({ where: { id } });
+      if (archived.count) {
+        await recordCatalogArchiveActivity(
+          tx,
+          'PRODUCT_ARCHIVED',
+          actorId ?? null,
+          {
+            id: product.id,
+            label: product.name,
+            storeId: product.storeId,
+          },
+        );
+      }
+      return product;
     });
+  }
+
+  async importCatalog(dto: ImportProductsDto, actorId: string) {
+    const errors: Array<{ row: number; sku: string; message: string }> = [];
+    const seenSkus = new Set<string>();
+    const normalizedSkus: string[] = [];
+    const needsOpeningStock = dto.rows.some((r) => (r.openingStock ?? 0) > 0);
+
+    if (needsOpeningStock && !dto.branchId) {
+      throw new BadRequestException(
+        'Choose a branch when importing opening stock quantities',
+      );
+    }
+
+    if (dto.branchId) {
+      const branch = await this.prisma.branch.findFirst({
+        where: { id: dto.branchId, storeId: dto.storeId, archivedAt: null },
+        select: { id: true },
+      });
+      if (!branch) {
+        throw new BadRequestException(
+          'Choose an active branch from the selected store',
+        );
+      }
+    }
+
+    dto.rows.forEach((row, index) => {
+      const skuKey = row.sku.toLowerCase();
+      if (seenSkus.has(skuKey)) {
+        errors.push({
+          row: index + 1,
+          sku: row.sku,
+          message: 'Duplicate SKU inside import file',
+        });
+      } else {
+        seenSkus.add(skuKey);
+        normalizedSkus.push(row.sku);
+      }
+    });
+
+    const existing = normalizedSkus.length
+      ? await this.prisma.product.findMany({
+          where: { storeId: dto.storeId, sku: { in: normalizedSkus } },
+          select: { sku: true },
+        })
+      : [];
+    const existingSet = new Set(existing.map((p) => p.sku.toLowerCase()));
+    dto.rows.forEach((row, index) => {
+      if (existingSet.has(row.sku.toLowerCase())) {
+        errors.push({
+          row: index + 1,
+          sku: row.sku,
+          message: 'SKU already exists in this store',
+        });
+      }
+    });
+
+    const validCount = Math.max(0, dto.rows.length - errors.length);
+    if (dto.dryRun || errors.length > 0) {
+      return {
+        dryRun: Boolean(dto.dryRun),
+        validCount,
+        errorCount: errors.length,
+        createdCount: 0,
+        errors,
+      };
+    }
+
+    const createdCount = await this.prisma.$transaction(async (tx) => {
+      const categoryNames = [
+        ...new Set(
+          dto.rows
+            .map((r) => r.categoryName?.trim())
+            .filter((name): name is string => Boolean(name)),
+        ),
+      ];
+      const existingCats = categoryNames.length
+        ? await tx.category.findMany({
+            where: { storeId: dto.storeId, name: { in: categoryNames } },
+            select: { id: true, name: true },
+          })
+        : [];
+      const catByName = new Map(existingCats.map((c) => [c.name, c.id]));
+      for (const name of categoryNames) {
+        if (!catByName.has(name)) {
+          const created = await tx.category.create({
+            data: { storeId: dto.storeId, name },
+            select: { id: true, name: true },
+          });
+          catByName.set(created.name, created.id);
+        }
+      }
+
+      let count = 0;
+      for (const row of dto.rows) {
+        const product = await tx.product.create({
+          data: {
+            storeId: dto.storeId,
+            sku: row.sku,
+            name: row.name,
+            price: row.price,
+            cost: row.cost ?? 0,
+            description: row.description,
+            categoryId: row.categoryName?.trim()
+              ? catByName.get(row.categoryName.trim())
+              : undefined,
+          },
+          select: { id: true },
+        });
+        if (
+          dto.branchId &&
+          (row.openingStock ?? 0) > 0 &&
+          this.inventoryDomain
+        ) {
+          await this.inventoryDomain.createBalance(
+            tx,
+            {
+              branchId: dto.branchId,
+              productId: product.id,
+              quantity: row.openingStock!,
+            },
+            actorId,
+          );
+        }
+        count++;
+      }
+      return count;
+    });
+
+    return {
+      dryRun: false,
+      validCount,
+      errorCount: 0,
+      createdCount,
+      errors: [],
+    };
   }
 }

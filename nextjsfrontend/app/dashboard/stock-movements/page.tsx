@@ -1,16 +1,18 @@
 "use client";
 
 import { Plus, Shuffle } from "lucide-react";
-import { FormEvent, useCallback, useState } from "react";
+import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
 import type { StockMovement } from "@/lib/api";
 import { formatDateTime, movementQuantity } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
+import { focusFormField } from "@/lib/focus-form-field";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type ManualMovementType = Exclude<StockMovement["type"], "SALE">;
@@ -38,8 +40,9 @@ export default function StockMovementsPage() {
   const selectedProduct = products.find((product) => product.id === form.productId);
   const availableBranches = data?.branches.filter((branch) => !branch.archivedAt && branch.storeId === selectedProduct?.storeId) ?? [];
   const selectedBranch = availableBranches.find((branch) => branch.id === form.branchId);
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useState<ApiError | string>("");
   const [isSaving, setIsSaving] = useState(false);
+  const firstField = useRef<HTMLSelectElement>(null);
 
   async function createMovement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,10 +58,10 @@ export default function StockMovementsPage() {
         note: form.note || undefined,
       });
       setForm(initialForm);
-      clearResourceCache("dashboard:");
+      clearResourceCache();
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
       setIsSaving(false);
     }
@@ -68,10 +71,10 @@ export default function StockMovementsPage() {
     <DashboardShell
       title={t("stockMovements")}
       description={t("stockMovementsDescription")}
-      action={canEdit ? <PageAction><Plus size={16} /> {t("newMovement")}</PageAction> : null}
+      action={canEdit ? <PageAction onClick={() => focusFormField(firstField.current)} disabled={isSaving || !products.length}><Plus size={16} /> {t("newMovement")}</PageAction> : null}
     >
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-        <Section title={t("movementLedger")} aside={<Shuffle size={16} className="text-slate-400" />}>
+        <Section title={t("movementLedger")} aside={<Shuffle size={16} className="text-foreground-muted" />}>
           <ResourceState
             isLoading={isLoading}
             error={error}
@@ -89,10 +92,16 @@ export default function StockMovementsPage() {
               rows={movements.map((movement) => {
                 const qty = movementQuantity(movement);
                 return [
-                  <Badge key="type" tone={movement.type === "IN" || movement.type === "RETURN" ? "emerald" : movement.type === "ADJUSTMENT" ? "amber" : "rose"}>{movement.type}</Badge>,
+                  <div key="type">
+                    <Badge tone={movement.type === "IN" || movement.type === "RETURN" ? "emerald" : movement.type === "ADJUSTMENT" ? "amber" : "rose"}>{movement.type}</Badge>
+                    {movement.stockTransferId ? <p title={movement.stockTransferId} className="mt-1 text-xs text-foreground-secondary">{t("transferReference")} {movement.stockTransferId.slice(0, 8)}</p> : null}
+                    {movement.purchaseReceiptId ? <p title={movement.purchaseReceiptId} className="mt-1 text-xs text-foreground-secondary">{t("purchaseReceiptReference")} {movement.purchaseReceiptId.slice(0, 8)}</p> : null}
+                    {movement.stockCountId ? <p title={movement.stockCountId} className="mt-1 text-xs text-foreground-secondary">{t("stockCountReference")} {movement.stockCountId.slice(0, 8)}</p> : null}
+                    {movement.salesRefundId ? <p title={movement.salesRefundId} className="mt-1 text-xs text-foreground-secondary">{t("refundReference")} {movement.salesRefundId.slice(0, 8)}</p> : null}
+                  </div>,
                   movement.product?.name ?? movement.productId,
                   movement.branch?.name ?? movement.branchId,
-                  <span key="qty" className={movement.type === "ADJUSTMENT" ? "font-semibold" : qty.startsWith("+") ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>{qty}</span>,
+                  <span key="qty" className={movement.type === "ADJUSTMENT" ? "font-semibold" : qty.startsWith("+") ? "font-semibold text-success" : "font-semibold text-danger"}>{qty}</span>,
                   movement.user?.name || movement.user?.email || "-",
                   formatDateTime(movement.createdAt),
                 ];
@@ -104,39 +113,39 @@ export default function StockMovementsPage() {
         {canEdit ? (
           <Section title={t("recordMovement")}>
             <form onSubmit={createMovement} className="space-y-4">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("product")}
-                <select required disabled={isSaving || !products.length} value={selectedProduct?.id ?? ""} onChange={(event) => setForm((current) => ({ ...current, productId: event.target.value, branchId: "" }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50">
+                <select ref={firstField} required disabled={isSaving || !products.length} value={selectedProduct?.id ?? ""} onChange={(event) => setForm((current) => ({ ...current, productId: event.target.value, branchId: "" }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
                   <option value="">{t("selectProduct")}</option>
                   {products.map((product) => <option key={product.id} value={product.id}>{product.sku ? `${product.name} (${product.sku})` : product.name}</option>)}
                 </select>
               </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("branch")}
-                <select required disabled={isSaving || !availableBranches.length} value={selectedBranch?.id ?? ""} onChange={(event) => setForm((current) => ({ ...current, branchId: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50">
+                <select required disabled={isSaving || !availableBranches.length} value={selectedBranch?.id ?? ""} onChange={(event) => setForm((current) => ({ ...current, branchId: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
                   <option value="">{t("selectBranch")}</option>
                   {availableBranches.map((branch) => <option key={branch.id} value={branch.id}>{branch.code ? `${branch.name} (${branch.code})` : branch.name}</option>)}
                 </select>
               </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("type")}
-                <select value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as ManualMovementType }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50">
+                <select value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as ManualMovementType }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
                   <option value="IN">IN</option>
                   <option value="OUT">OUT</option>
                   <option value="ADJUSTMENT">ADJUSTMENT</option>
                   <option value="RETURN">RETURN</option>
                 </select>
               </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("quantity")}
-                <input required type="number" min={form.type === "ADJUSTMENT" ? 0 : 1} value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} placeholder="10" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+                <input required type="number" min={form.type === "ADJUSTMENT" ? 0 : 1} value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} placeholder="10" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
               </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("note")}
-                <input value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
+                <input value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
               </label>
-              {actionError ? <p className="text-sm text-rose-600">{actionError}</p> : null}
-              <button disabled={isSaving || !selectedProduct || !selectedBranch} className="h-10 w-full rounded-md bg-slate-950 text-sm font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-slate-950">{isSaving ? t("loading") : t("recordMovement")}</button>
+              <RequestErrorNotice error={actionError} />
+              <button type="submit" disabled={isSaving || !selectedProduct || !selectedBranch} className="ui-primary-depth h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{isSaving ? t("loading") : t("recordMovement")}</button>
             </form>
           </Section>
         ) : (

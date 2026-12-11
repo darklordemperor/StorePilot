@@ -10,7 +10,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -18,9 +23,18 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import {
+  assertBranchAccess,
+  assertStoreAccess,
+  resolveTenantBranchId,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateSalesOrderDto } from './dto/create-sales-order.dto';
+import { CreateSalesRefundDto } from './dto/create-sales-refund.dto';
+import { SalesOrderQueryDto } from './dto/sales-order-query.dto';
+import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
+import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
 import { SalesOrdersService } from './sales-orders.service';
 
@@ -36,17 +50,90 @@ export class SalesOrdersController {
     @Body() dto: CreateSalesOrderDto,
     @CurrentUser() user: CurrentUserType,
   ) {
+    assertStoreAccess(user, dto.storeId);
+    assertBranchAccess(user, dto.branchId);
     return this.salesOrdersService.create(dto, user.userId);
   }
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.salesOrdersService.findAll(query);
+  findAll(
+    @Query() query: SalesOrderQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+      branchId: resolveTenantBranchId(user, query.branchId),
+    });
+  }
+
+  @Get('summary')
+  @ApiOperation({ summary: 'Summarize all completed sales and count drafts' })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      properties: {
+        completedTotal: { type: 'string', example: '120.50' },
+        completedCount: { type: 'integer' },
+        draftCount: { type: 'integer' },
+      },
+    },
+  })
+  summarize() {
+    return this.salesOrdersService.summarize();
+  }
+
+  @Get('report')
+  @ApiOperation({
+    summary: 'Retrieve the filtered sales report across all pages',
+  })
+  report(
+    @Query() query: SalesOrderReportQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.report({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.salesOrdersService.findOne(id);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Post(':id/refunds')
+  @ApiOperation({
+    summary:
+      'Refund selected sale line quantities and return them to branch stock',
+  })
+  refund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateSalesRefundDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.refund(id, dto, user.userId);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Patch(':id/draft-items')
+  @ApiOperation({
+    summary: 'Save draft line items and recalculate the order total',
+  })
+  updateDraftItems(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateDraftItemsDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrdersService.updateDraftItems(
+      id,
+      dto,
+      user.userId,
+      user.role,
+    );
   }
 
   @UseGuards(RolesGuard)

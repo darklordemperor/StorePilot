@@ -3,13 +3,42 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsIn,
+  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
+  MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
-import { SalesOrderStatus } from '../../generated/prisma/enums';
+import { PaymentMethod, SalesOrderStatus } from '../../generated/prisma/enums';
 import { CreateSalesOrderItemDto } from './create-sales-order-item.dto';
+
+const initialStatuses = [
+  SalesOrderStatus.DRAFT,
+  SalesOrderStatus.COMPLETED,
+] as const;
+
+export class SalesOrderPaymentInputDto {
+  @ApiProperty({ enum: PaymentMethod, example: PaymentMethod.CASH })
+  @IsEnum(PaymentMethod)
+  method: PaymentMethod;
+
+  @ApiProperty({ minimum: 0.01, example: 50 })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount: number;
+
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  reference?: string;
+}
 
 export class CreateSalesOrderDto {
   @ApiProperty({ example: 'SO-1001' })
@@ -17,12 +46,12 @@ export class CreateSalesOrderDto {
   orderNumber: string;
 
   @ApiPropertyOptional({
-    enum: SalesOrderStatus,
+    enum: initialStatuses,
     default: SalesOrderStatus.COMPLETED,
   })
   @IsOptional()
-  @IsEnum(SalesOrderStatus)
-  status?: SalesOrderStatus;
+  @IsIn(initialStatuses)
+  status?: (typeof initialStatuses)[number];
 
   @ApiProperty()
   @IsUUID()
@@ -36,6 +65,55 @@ export class CreateSalesOrderDto {
   @IsOptional()
   @IsUUID()
   customerId?: string;
+
+  @ApiPropertyOptional({ minimum: 0, example: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  discountAmount?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 100,
+    example: 7,
+    description: 'Tax / VAT percentage applied after discount (0-100).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  taxRate?: number;
+
+  @ApiPropertyOptional({ enum: PaymentMethod, default: PaymentMethod.CASH })
+  @IsOptional()
+  @IsEnum(PaymentMethod)
+  paymentMethod?: PaymentMethod;
+
+  @ApiPropertyOptional({
+    type: [SalesOrderPaymentInputDto],
+    description:
+      'Optional split-tender payment breakdown whose amounts must sum to the order total.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalesOrderPaymentInputDto)
+  payments?: SalesOrderPaymentInputDto[];
+
+  @ApiPropertyOptional({ maxLength: 40, example: 'WELCOME10' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  promoCode?: string;
+
+  @ApiPropertyOptional({ minimum: 0, example: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  pointsToRedeem?: number;
 
   @ApiProperty({ type: [CreateSalesOrderItemDto] })
   @IsArray()

@@ -1,8 +1,14 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
+import { recordSaleActivity } from '../src/activity/record-activity';
 import { PrismaClient } from '../src/generated/prisma/client';
 import {
+  CashShiftMovementType,
+  CashShiftStatus,
+  ExpenseCategory,
+  PointEntryType,
+  PromoDiscountType,
   Role,
   SalesOrderStatus,
   StockMovementType,
@@ -19,14 +25,34 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
-  const passwordHash = await bcrypt.hash('password123', 12);
+  const demoPassword = process.env.STOREPILOT_DEMO_PASSWORD || 'password123';
+  const passwordHash = await bcrypt.hash(demoPassword, 12);
 
+  await prisma.activityEvent.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.businessStatistic.deleteMany();
+  await prisma.webhookDelivery.deleteMany();
+  await prisma.webhookEndpoint.deleteMany();
+  await prisma.giftCardTransaction.deleteMany();
+  await prisma.giftCard.deleteMany();
+  await prisma.cashShiftMovement.deleteMany();
+  await prisma.cashShift.deleteMany();
+  await prisma.expense.deleteMany();
+  await prisma.customerPointEntry.deleteMany();
   await prisma.stockMovement.deleteMany();
+  await prisma.salesRefund.deleteMany();
+  await prisma.stockCount.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
+  await prisma.supplier.deleteMany();
+  await prisma.stockTransfer.deleteMany();
+  await prisma.salesOrderPayment.deleteMany();
   await prisma.salesOrderItem.deleteMany();
   await prisma.salesOrder.deleteMany();
+  await prisma.promoCode.deleteMany();
+  await prisma.productBundleItem.deleteMany();
   await prisma.inventoryStock.deleteMany();
+  await prisma.inventoryReorderRule.deleteMany();
+  await prisma.customerSegment.deleteMany();
   await prisma.customer.deleteMany();
   await prisma.product.deleteMany();
   await prisma.category.deleteMany();
@@ -39,6 +65,8 @@ async function main() {
       name: 'StorePilot Retail Group',
       code: 'SPRG',
       description: 'Demo retail business for the StorePilot portfolio project.',
+      currency: 'USD',
+      timezone: 'Asia/Bangkok',
     },
   });
 
@@ -202,7 +230,7 @@ async function main() {
     },
   });
 
-  await prisma.salesOrder.create({
+  const draft = await prisma.salesOrder.create({
     data: {
       orderNumber: 'SO-1002',
       status: SalesOrderStatus.DRAFT,
@@ -223,6 +251,8 @@ async function main() {
       },
     },
   });
+  await recordSaleActivity(prisma, 'SALE_COMPLETED', manager.id, order, order.createdAt);
+  await recordSaleActivity(prisma, 'SALE_CREATED', staff.id, draft, draft.createdAt);
 
   await prisma.stockMovement.createMany({
     data: [
@@ -246,11 +276,94 @@ async function main() {
     ],
   });
 
+  await prisma.promoCode.createMany({
+    data: [
+      {
+        storeId: store.id,
+        code: 'WELCOME10',
+        description: '10% welcome discount on orders of $20 or more',
+        type: PromoDiscountType.PERCENTAGE,
+        value: 10,
+        minOrderAmount: 20,
+        maxUses: 100,
+        isActive: true,
+      },
+      {
+        storeId: store.id,
+        code: 'SAVE5',
+        description: '$5 off orders of $30 or more',
+        type: PromoDiscountType.FIXED,
+        value: 5,
+        minOrderAmount: 30,
+        isActive: true,
+      },
+    ],
+  });
+
+  await prisma.customerPointEntry.create({
+    data: {
+      customerId: lina.id,
+      salesOrderId: order.id,
+      type: PointEntryType.EARN,
+      points: 33,
+      note: 'Earned from seed order SO-1001',
+    },
+  });
+
+  const shiftOpenedAt = new Date(Date.now() - 8 * 60 * 60 * 1000);
+  const shiftClosedAt = new Date(Date.now() - 1 * 60 * 60 * 1000);
+  await prisma.cashShift.create({
+    data: {
+      branchId: central.id,
+      status: CashShiftStatus.CLOSED,
+      openingFloat: 200,
+      expectedCash: 183.75,
+      countedCash: 183.75,
+      variance: 0,
+      note: 'Seeded closed morning shift',
+      openedById: manager.id,
+      closedById: manager.id,
+      openedAt: shiftOpenedAt,
+      closedAt: shiftClosedAt,
+      movements: {
+        create: [
+          {
+            type: CashShiftMovementType.SAFE_DROP,
+            amount: 50,
+            reason: 'Mid-day safe drop',
+            userId: manager.id,
+          },
+        ],
+      },
+    },
+  });
+
+  await prisma.expense.createMany({
+    data: [
+      {
+        storeId: store.id,
+        branchId: central.id,
+        category: ExpenseCategory.RENT,
+        amount: 1200,
+        description: 'Monthly storefront lease - Central Market',
+        recordedById: owner.id,
+      },
+      {
+        storeId: store.id,
+        branchId: riverside.id,
+        category: ExpenseCategory.UTILITIES,
+        amount: 185.5,
+        description: 'Electricity and water utilities - Riverside',
+        recordedById: manager.id,
+      },
+    ],
+  });
+
   await prisma.businessStatistic.createMany({
     data: createStatisticSeedData(),
   });
 
-  console.log('Seed complete. Demo accounts use password: password123');
+  console.log('Seed complete. Demo accounts are ready.');
   console.log('owner@storepilot.local');
   console.log('manager@storepilot.local');
   console.log('staff@storepilot.local');

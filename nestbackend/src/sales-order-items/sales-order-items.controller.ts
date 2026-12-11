@@ -10,6 +10,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  CurrentUser,
+  type CurrentUser as CurrentUserType,
+} from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -30,8 +34,11 @@ export class SalesOrderItemsController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post()
-  create(@Body() dto: CreateSalesOrderItemRecordDto) {
-    return this.salesOrderItemsService.create(dto);
+  create(
+    @Body() dto: CreateSalesOrderItemRecordDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrderItemsService.create(dto, user.userId);
   }
 
   @Get()
@@ -50,14 +57,18 @@ export class SalesOrderItemsController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateSalesOrderItemDto,
+    @CurrentUser() user: CurrentUserType,
   ) {
-    return this.salesOrderItemsService.update(id, dto);
+    return this.salesOrderItemsService.update(id, dto, user.userId);
   }
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER)
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.salesOrderItemsService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.salesOrderItemsService.remove(id, user.userId);
   }
 }

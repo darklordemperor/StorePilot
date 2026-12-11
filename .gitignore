@@ -30,3 +30,7 @@ Thumbs.db
 
 # Prisma local generated data
 **/generated/
+
+# Test artifacts & local database backups
+output/
+backups/

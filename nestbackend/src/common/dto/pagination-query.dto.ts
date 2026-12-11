@@ -40,3 +40,11 @@ export class PaginationQueryDto {
   @IsUUID()
   branchId?: string;
 }
+
+export function resolvePaginationSkip(
+  query?: Pick<PaginationQueryDto, 'offset' | 'page' | 'limit'>,
+): number | undefined {
+  if (query?.offset !== undefined) return query.offset;
+  if (query?.page && query?.limit) return (query.page - 1) * query.limit;
+  return undefined;
+}

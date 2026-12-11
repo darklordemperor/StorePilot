@@ -18,4 +18,26 @@ describe('StoresService', () => {
       ConflictException,
     );
   });
+
+  it('creates, lists, finds, and updates stores', async () => {
+    const store = { id: 'store-1', name: 'Main', currency: 'USD' };
+    const prisma = {
+      store: {
+        create: jest.fn().mockResolvedValue(store),
+        findMany: jest.fn().mockResolvedValue([store]),
+        findUniqueOrThrow: jest.fn().mockResolvedValue(store),
+        update: jest.fn().mockResolvedValue(store),
+        delete: jest.fn().mockResolvedValue(store),
+      },
+    };
+    const service = new StoresService(prisma as unknown as PrismaService);
+
+    await expect(service.create({ name: 'Main' })).resolves.toBe(store);
+    await expect(service.findAll('store-1')).resolves.toEqual([store]);
+    await expect(service.findOne('store-1')).resolves.toBe(store);
+    await expect(service.update('store-1', { currency: 'THB' })).resolves.toBe(
+      store,
+    );
+    await expect(service.remove('store-1')).resolves.toBe(store);
+  });
 });

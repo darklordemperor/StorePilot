@@ -1,4 +1,5 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { branchPerformanceRange } from './branch-performance';
 import { StatisticsService, TransactionClient } from './statistics.service';
 
 jest.mock('../prisma/prisma.service', () => ({
@@ -11,6 +12,12 @@ describe('StatisticsService', () => {
       findFirst: jest.Mock;
       findMany: jest.Mock;
     };
+    inventoryStock: { findMany: jest.Mock };
+    stockTransfer: { count: jest.Mock };
+    stockCount: { count: jest.Mock };
+    cashShift: { findMany: jest.Mock };
+    salesOrder: { findMany: jest.Mock };
+    expense: { aggregate: jest.Mock };
   };
 
   const prisma: MockPrismaService = {
@@ -18,6 +25,12 @@ describe('StatisticsService', () => {
       findFirst: jest.fn(),
       findMany: jest.fn(),
     },
+    inventoryStock: { findMany: jest.fn() },
+    stockTransfer: { count: jest.fn() },
+    stockCount: { count: jest.fn() },
+    cashShift: { findMany: jest.fn() },
+    salesOrder: { findMany: jest.fn() },
+    expense: { aggregate: jest.fn() },
   };
 
   let service: StatisticsService;
@@ -25,6 +38,16 @@ describe('StatisticsService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     service = new StatisticsService(prisma as unknown as PrismaService);
+  });
+
+  it('uses Bangkok midnight as the inclusive start and the day after the selected end', () => {
+    expect(branchPerformanceRange('2026-07-01', '2026-07-02')).toEqual({
+      start: new Date('2026-06-30T17:00:00.000Z'),
+      end: new Date('2026-07-02T17:00:00.000Z'),
+    });
+    expect(() => branchPerformanceRange('2026-07-02', '2026-07-01')).toThrow(
+      'Choose a valid branch performance date range',
+    );
   });
 
   describe('findAll', () => {
@@ -229,6 +252,76 @@ describe('StatisticsService', () => {
           }) as unknown,
         }),
       );
+    });
+  });
+
+  describe('operationalAlerts', () => {
+    it('aggregates low stock, pending transfers, stock counts, and cash shift variances', async () => {
+      prisma.inventoryStock.findMany.mockResolvedValue([
+        {
+          quantity: 0,
+          product: { name: 'Cold Brew', sku: 'CB-01' },
+          branch: { name: 'Central' },
+        },
+        {
+          quantity: 4,
+          product: { name: 'Croissant', sku: 'CR-01' },
+          branch: { name: 'Riverside' },
+        },
+      ]);
+      prisma.stockTransfer.count.mockResolvedValue(2);
+      prisma.stockCount.count.mockResolvedValue(1);
+      prisma.cashShift.findMany.mockResolvedValue([
+        { id: 'sh-1', variance: -15.5, branch: { name: 'Central' } },
+      ]);
+
+      const result = await service.operationalAlerts('store-1');
+
+      expect(result.total).toBe(6);
+      expect(result.lowStockCount).toBe(2);
+      expect(result.pendingTransfers).toBe(2);
+      expect(result.pendingStockCounts).toBe(1);
+      expect(result.cashVarianceShifts).toBe(1);
+      expect(result.items).toHaveLength(5);
+      expect(result.items[0].severity).toBe('danger');
+      expect(result.items[4].type).toBe('CASH_VARIANCE');
+    });
+  });
+
+  describe('executiveSummary', () => {
+    it('computes net sales, COGS, gross profit, operating expenses, net profit, and payment mix', async () => {
+      prisma.salesOrder.findMany.mockResolvedValue([
+        {
+          paymentMethod: 'CASH',
+          totalAmount: '100.00',
+          refundedAmount: '10.00',
+          payments: [
+            { method: 'CASH', amount: '60.00' },
+            { method: 'QR', amount: '40.00' },
+          ],
+          items: [{ quantity: 4, refundedQuantity: 1, unitCost: '10.00' }],
+        },
+        {
+          paymentMethod: 'CARD',
+          totalAmount: '50.00',
+          refundedAmount: '0.00',
+          payments: [],
+          items: [{ quantity: 2, refundedQuantity: 0, unitCost: '8.00' }],
+        },
+      ]);
+      prisma.expense.aggregate.mockResolvedValue({
+        _sum: { amount: '25.50' },
+      });
+
+      const result = await service.executiveSummary('store-1');
+      expect(result.netSales).toBe(140);
+      expect(result.totalCogs).toBe(46);
+      expect(result.grossProfit).toBe(94);
+      expect(result.operatingExpenses).toBe(25.5);
+      expect(result.netProfit).toBe(68.5);
+      expect(result.paymentMix.CASH).toBe(60);
+      expect(result.paymentMix.QR).toBe(40);
+      expect(result.paymentMix.CARD).toBe(50);
     });
   });
 });

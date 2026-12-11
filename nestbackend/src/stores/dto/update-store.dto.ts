@@ -1,19 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsString } from 'class-validator';
+import { StoreOptionalFieldsDto } from './create-store.dto';
 
-export class UpdateStoreDto {
+export class UpdateStoreDto extends StoreOptionalFieldsDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
   name?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  code?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  description?: string;
 }

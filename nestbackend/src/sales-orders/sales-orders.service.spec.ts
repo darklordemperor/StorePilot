@@ -1,4 +1,7 @@
+import { Decimal } from '@prisma/client/runtime/client';
 import { BadRequestException } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +15,7 @@ jest.mock('../prisma/prisma.service', () => ({
 describe('SalesOrdersService', () => {
   const tx = {
     $queryRaw: jest.fn(),
+    activityEvent: { create: jest.fn() },
     branch: {
       findUnique: jest.fn(),
     },
@@ -37,6 +41,7 @@ describe('SalesOrdersService', () => {
     salesOrder: {
       findMany: jest.Mock;
       findUniqueOrThrow: jest.Mock;
+      groupBy: jest.Mock;
     };
   };
 
@@ -47,6 +52,7 @@ describe('SalesOrdersService', () => {
     salesOrder: {
       findMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
+      groupBy: jest.fn(),
     },
   };
 
@@ -96,6 +102,29 @@ describe('SalesOrdersService', () => {
     isActive: true,
   };
 
+  it('includes the store name and sales ledger for a receipt without exposing private user fields', async () => {
+    const order = { id: 'so-1', store: { name: 'Nimble Retail' } };
+    prisma.salesOrder.findUniqueOrThrow.mockResolvedValue(order);
+
+    await expect(service.findOne(order.id)).resolves.toBe(order);
+    expect(prisma.salesOrder.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: order.id },
+      include: {
+        items: { include: { product: true } },
+        payments: { orderBy: { createdAt: 'asc' } },
+        customer: true,
+        branch: true,
+        store: { select: { name: true, timezone: true, currency: true } },
+        user: { select: PUBLIC_USER_SELECT },
+        stockMovements: true,
+        refunds: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          include: { items: true, user: { select: PUBLIC_USER_SELECT } },
+        },
+      },
+    });
+  });
+
   it('creates a DRAFT sales order without deducting stock or syncing metrics', async () => {
     tx.branch.findUnique.mockResolvedValue(validBranch);
     tx.product.findMany.mockResolvedValue([validProduct]);
@@ -118,6 +147,13 @@ describe('SalesOrdersService', () => {
     expect(result.id).toBe('so-1');
     expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
     expect(statisticsService.syncMetrics).not.toHaveBeenCalled();
+    expect(tx.activityEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'SALE_CREATED',
+        subjectId: 'so-1',
+        actorId: 'user-1',
+      }) as unknown,
+    });
   });
 
   it('creates a COMPLETED sales order, deducts stock via batch decrement and syncs statistics', async () => {
@@ -284,6 +320,23 @@ describe('SalesOrdersService', () => {
     expect(tx.salesOrder.create).not.toHaveBeenCalled();
   });
 
+  it('rejects approval of an empty draft without deducting stock', async () => {
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValue({
+      status: SalesOrderStatus.DRAFT,
+      items: [],
+    });
+
+    await expect(
+      service.update(
+        'order-1',
+        { status: SalesOrderStatus.COMPLETED },
+        'user-1',
+      ),
+    ).rejects.toThrow('Sales order requires at least one item');
+    expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
+    expect(tx.salesOrder.update).not.toHaveBeenCalled();
+  });
+
   it('approves order from DRAFT to COMPLETED by verifying transition, deducting stock batch and syncing stats', async () => {
     const draftOrder = {
       id: 'so-draft',
@@ -333,10 +386,18 @@ describe('SalesOrdersService', () => {
       orderNumber: 'SO-888',
       status: SalesOrderStatus.COMPLETED,
       totalAmount: 31,
+      refundedAmount: 10,
       branchId: 'branch-1',
       userId: 'user-1',
       customerId: null,
-      items: [{ productId: 'prod-1', quantity: 2, product: validProduct }],
+      items: [
+        {
+          productId: 'prod-1',
+          quantity: 2,
+          refundedQuantity: 1,
+          product: validProduct,
+        },
+      ],
     };
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
     tx.salesOrder.update.mockResolvedValue({
@@ -353,7 +414,7 @@ describe('SalesOrdersService', () => {
     expect(inventoryDomainService.restoreStockBatch).toHaveBeenCalledWith(
       tx,
       expect.arrayContaining([
-        expect.objectContaining({ productId: 'prod-1', quantity: 2 }),
+        expect.objectContaining({ productId: 'prod-1', quantity: 1 }),
       ]),
       'branch-1',
       'so-completed',
@@ -363,10 +424,10 @@ describe('SalesOrdersService', () => {
     expect(statisticsService.syncMetrics).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({
-        revenue: -31,
+        revenue: -21,
         orderCount: -1,
-        unitsSold: -2,
-        productReturnCount: 2,
+        unitsSold: -1,
+        productReturnCount: 1,
       }),
     );
   });
@@ -394,9 +455,10 @@ describe('SalesOrdersService', () => {
       orderNumber: 'SO-DEL-1',
       status: SalesOrderStatus.COMPLETED,
       totalAmount: 15.5,
+      refundedAmount: 0,
       branchId: 'branch-1',
       userId: 'user-1',
-      items: [{ productId: 'prod-1', quantity: 1 }],
+      items: [{ productId: 'prod-1', quantity: 1, refundedQuantity: 0 }],
     };
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(completedOrder);
     tx.salesOrder.delete.mockResolvedValue(completedOrder);
@@ -431,7 +493,8 @@ describe('SalesOrdersService', () => {
       await service.findAll({
         storeId: 'store-1',
         branchId: 'branch-1',
-        search: 'SO-100',
+        search: ' SO-100 ',
+        status: SalesOrderStatus.REFUNDED,
         limit: 10,
         page: 2,
       });
@@ -441,6 +504,7 @@ describe('SalesOrdersService', () => {
           where: {
             storeId: 'store-1',
             branchId: 'branch-1',
+            status: SalesOrderStatus.REFUNDED,
             OR: [
               { orderNumber: { contains: 'SO-100', mode: 'insensitive' } },
               {
@@ -450,7 +514,7 @@ describe('SalesOrdersService', () => {
           },
           take: 10,
           skip: 10,
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
       );
     });
@@ -463,9 +527,359 @@ describe('SalesOrdersService', () => {
       expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {},
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
       );
     });
+  });
+
+  it('summarizes completed sales and keeps empty draft counts at zero', async () => {
+    prisma.salesOrder.groupBy.mockResolvedValue([
+      {
+        status: SalesOrderStatus.COMPLETED,
+        _count: { _all: 2 },
+        _sum: {
+          totalAmount: new Decimal('41.50'),
+          refundedAmount: new Decimal('5.00'),
+        },
+      },
+    ]);
+
+    await expect(service.summarize()).resolves.toEqual({
+      completedTotal: '36.5',
+      completedCount: 2,
+      draftCount: 0,
+    });
+    expect(prisma.salesOrder.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reports matching orders for the inclusive Bangkok date range, with refund amounts', async () => {
+    prisma.salesOrder.findMany.mockResolvedValue([
+      {
+        orderNumber: 'SO-9',
+        createdAt: new Date('2026-07-01T12:00:00Z'),
+        status: SalesOrderStatus.REFUNDED,
+        totalAmount: new Decimal('12.50'),
+        branch: { name: 'Riverside' },
+        customer: null,
+      },
+    ]);
+
+    const report = await service.report({
+      startDate: '2026-07-01',
+      endDate: '2026-07-01',
+      branchId: 'riverside',
+      status: SalesOrderStatus.REFUNDED,
+    });
+    expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          branchId: 'riverside',
+          status: SalesOrderStatus.REFUNDED,
+          createdAt: {
+            gte: new Date('2026-06-30T17:00:00Z'),
+            lt: new Date('2026-07-01T17:00:00Z'),
+          },
+        },
+      }),
+    );
+    expect(report[0]).toEqual(
+      expect.objectContaining({
+        branchName: 'Riverside',
+        customerName: '',
+        totalAmount: '12.50',
+        refundAmount: '12.50',
+      }),
+    );
+  });
+
+  it('lists orders with filters, summarizes totals, and finds a single order', async () => {
+    const order = { id: 'o-1', orderNumber: 'SO-1', totalAmount: '50.00' };
+    prisma.salesOrder.findMany.mockResolvedValueOnce([order]);
+    prisma.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(order);
+
+    await expect(
+      service.findAll({
+        storeId: 'store-1',
+        branchId: 'branch-1',
+        status: SalesOrderStatus.COMPLETED,
+        search: 'SO-1',
+        page: 1,
+        limit: 20,
+      }),
+    ).resolves.toEqual([order]);
+    await expect(service.findOne('o-1')).resolves.toBe(order);
+    await expect(service.summarize()).resolves.toMatchObject({
+      completedCount: 2,
+      draftCount: 0,
+    });
+    await expect(
+      service.report({ startDate: '2026-07-10', endDate: '2026-07-01' }),
+    ).rejects.toThrow();
+  });
+
+  it('covers refund replays, conflicts, partial/full refunds, and updateDraftItems', async () => {
+    const now = new Date('2026-06-01T12:00:00.000Z');
+    const order = {
+      id: 'o-1',
+      orderNumber: 'SO-1',
+      storeId: 's-1',
+      branchId: 'b-1',
+      status: SalesOrderStatus.COMPLETED,
+      updatedAt: now,
+      totalAmount: new Decimal('20.00'),
+      items: [
+        {
+          id: 'item-1',
+          productId: 'p-1',
+          quantity: 2,
+          refundedQuantity: 0,
+          unitPrice: new Decimal('10.00'),
+          lineTotal: new Decimal('20.00'),
+        },
+      ],
+    };
+
+    const mockTx = tx as unknown as Record<string, Record<string, jest.Mock>>;
+    mockTx.salesRefund = {
+      findUnique: jest.fn(),
+      createMany: jest.fn(),
+    };
+    mockTx.salesRefundLine = { createMany: jest.fn() };
+
+    // 1. Refund idempotent replay
+    tx.salesOrder.findUniqueOrThrow
+      .mockResolvedValueOnce(order)
+      .mockResolvedValueOnce(order);
+    mockTx.salesRefund.findUnique.mockResolvedValueOnce({
+      id: 'ref-1',
+      salesOrderId: 'o-1',
+      items: [{ salesOrderItemId: 'item-1', quantity: 1 }],
+    });
+    await expect(
+      service.refund(
+        'o-1',
+        {
+          refundId: 'ref-1',
+          items: [{ salesOrderItemId: 'item-1', quantity: 1 }],
+        },
+        'mgr-1',
+      ),
+    ).resolves.toBe(order);
+
+    // 2. Refund reference conflict
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(order);
+    mockTx.salesRefund.findUnique.mockResolvedValueOnce({
+      id: 'ref-1',
+      salesOrderId: 'o-other',
+      items: [],
+    });
+    await expect(
+      service.refund(
+        'o-1',
+        {
+          refundId: 'ref-1',
+          items: [{ salesOrderItemId: 'item-1', quantity: 1 }],
+        },
+        'mgr-1',
+      ),
+    ).rejects.toThrow('refund reference');
+
+    // 3. Refund non-completed order
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce({
+      ...order,
+      status: SalesOrderStatus.DRAFT,
+    });
+    mockTx.salesRefund.findUnique.mockResolvedValueOnce(null);
+    await expect(
+      service.refund(
+        'o-1',
+        {
+          refundId: 'ref-2',
+          items: [{ salesOrderItemId: 'item-1', quantity: 1 }],
+        },
+        'mgr-1',
+      ),
+    ).rejects.toThrow('Only completed sales');
+
+    // 4. Partial refund success
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(order);
+    mockTx.salesRefund.findUnique.mockResolvedValueOnce(null);
+    mockTx.salesRefund.createMany.mockResolvedValueOnce({ count: 1 });
+    tx.salesOrder.update.mockResolvedValueOnce({
+      ...order,
+      status: SalesOrderStatus.COMPLETED,
+    });
+    await expect(
+      service.refund(
+        'o-1',
+        {
+          refundId: 'ref-3',
+          items: [{ salesOrderItemId: 'item-1', quantity: 1 }],
+        },
+        'mgr-1',
+      ),
+    ).resolves.toMatchObject({ status: SalesOrderStatus.COMPLETED });
+
+    // 5. updateDraftItems: stale updatedAt conflict
+    const draft = { ...order, status: SalesOrderStatus.DRAFT };
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(draft);
+    await expect(
+      service.updateDraftItems(
+        'o-1',
+        {
+          updatedAt: '2026-06-01T13:00:00.000Z',
+          items: [{ id: 'item-1', productId: 'p-1', quantity: 2 }],
+        },
+        'mgr-1',
+        'MANAGER',
+      ),
+    ).rejects.toThrow('changed');
+
+    // 6. updateDraftItems: duplicate IDs & changed product & manager delete forbidden
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(draft);
+    await expect(
+      service.updateDraftItems(
+        'o-1',
+        {
+          updatedAt: now.toISOString(),
+          items: [
+            { id: 'item-1', productId: 'p-1', quantity: 1 },
+            { id: 'item-1', productId: 'p-1', quantity: 1 },
+          ],
+        },
+        'mgr-1',
+        'MANAGER',
+      ),
+    ).rejects.toThrow('unique');
+
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(draft);
+    await expect(
+      service.updateDraftItems(
+        'o-1',
+        {
+          updatedAt: now.toISOString(),
+          items: [{ id: 'item-1', productId: 'p-other', quantity: 1 }],
+        },
+        'mgr-1',
+        'MANAGER',
+      ),
+    ).rejects.toThrow('original product');
+
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(draft);
+    await expect(
+      service.updateDraftItems(
+        'o-1',
+        {
+          updatedAt: now.toISOString(),
+          items: [{ productId: 'p-2', quantity: 1 }],
+        },
+        'mgr-1',
+        'MANAGER',
+      ),
+    ).rejects.toThrow('Only owners can remove');
+
+    // 7. updateDraftItems: owner replaces/adds/updates items
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(draft);
+    tx.product.findMany.mockResolvedValueOnce([
+      { id: 'p-2', price: new Decimal('5.00'), cost: new Decimal('2.00') },
+    ]);
+    tx.salesOrder.update.mockResolvedValueOnce({
+      ...draft,
+      totalAmount: new Decimal('15.00'),
+    });
+    await expect(
+      service.updateDraftItems(
+        'o-1',
+        {
+          updatedAt: now.toISOString(),
+          items: [
+            { id: 'item-1', productId: 'p-1', quantity: 1 },
+            { productId: 'p-2', quantity: 1 },
+          ],
+        },
+        'owner-1',
+        'OWNER',
+      ),
+    ).resolves.toMatchObject({ id: 'o-1' });
+
+    // 8. create validation branches: missing/archived branch, mismatched customer, inactive product
+    tx.branch.findUnique.mockResolvedValueOnce(null);
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-BAD-1',
+          storeId: 's-1',
+          branchId: 'b-missing',
+          items: [{ productId: 'p-1', quantity: 1 }],
+        },
+        'u-1',
+      ),
+    ).rejects.toThrow();
+
+    tx.branch.findUnique.mockResolvedValueOnce({
+      id: 'b-1',
+      storeId: 's-1',
+      archivedAt: new Date(),
+    });
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-BAD-2',
+          storeId: 's-1',
+          branchId: 'b-1',
+          items: [{ productId: 'p-1', quantity: 1 }],
+        },
+        'u-1',
+      ),
+    ).rejects.toThrow();
+
+    tx.branch.findUnique.mockResolvedValueOnce({
+      id: 'b-1',
+      storeId: 's-1',
+      archivedAt: null,
+    });
+    tx.customer.findUnique.mockResolvedValueOnce({
+      id: 'c-1',
+      storeId: 's-other',
+    });
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-BAD-3',
+          storeId: 's-1',
+          branchId: 'b-1',
+          customerId: 'c-1',
+          items: [{ productId: 'p-1', quantity: 1 }],
+        },
+        'u-1',
+      ),
+    ).rejects.toThrow();
+
+    tx.branch.findUnique.mockResolvedValueOnce({
+      id: 'b-1',
+      storeId: 's-1',
+      archivedAt: null,
+    });
+    tx.product.findMany.mockResolvedValueOnce([
+      {
+        id: 'p-1',
+        storeId: 's-1',
+        isActive: false,
+        archivedAt: null,
+        price: 10,
+      },
+    ]);
+    await expect(
+      service.create(
+        {
+          orderNumber: 'SO-BAD-4',
+          storeId: 's-1',
+          branchId: 'b-1',
+          items: [{ productId: 'p-1', quantity: 1 }],
+        },
+        'u-1',
+      ),
+    ).rejects.toThrow();
   });
 });

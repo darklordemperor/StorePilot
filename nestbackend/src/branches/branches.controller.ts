@@ -10,9 +10,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  CurrentUser,
+  type CurrentUser as CurrentUserType,
+} from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -28,13 +36,14 @@ export class BranchesController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post()
-  create(@Body() dto: CreateBranchDto) {
+  create(@Body() dto: CreateBranchDto, @CurrentUser() user: CurrentUserType) {
+    assertStoreAccess(user, dto.storeId);
     return this.branchesService.create(dto);
   }
 
   @Get()
-  findAll() {
-    return this.branchesService.findAll();
+  findAll(@CurrentUser() user: CurrentUserType) {
+    return this.branchesService.findAll(resolveTenantStoreId(user));
   }
 
   @Get(':id')
@@ -55,7 +64,10 @@ export class BranchesController {
   @ApiOperation({
     summary: 'Archive a branch and preserve its inventory history',
   })
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.branchesService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.branchesService.remove(id, user.userId);
   }
 }

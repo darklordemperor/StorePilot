@@ -1,6 +1,5 @@
 import type {
   Branch,
-  Customer,
   InventoryStock,
   Product,
   SalesOrder,
@@ -8,20 +7,97 @@ import type {
   Store,
 } from "./api";
 
-export function formatCurrency(value: string | number | null | undefined) {
-  const numberValue = Number(value ?? 0);
+let activeCurrency = "USD";
+let activeTimeZone: string | undefined = undefined;
 
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(Number.isFinite(numberValue) ? numberValue : 0);
+export function setActiveStoreFormatting(config: {
+  currency?: string | null;
+  timezone?: string | null;
+}) {
+  activeCurrency = config.currency?.trim().toUpperCase() || "USD";
+  activeTimeZone = config.timezone?.trim() || undefined;
 }
 
-export function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+export function formatCurrency(
+  value: string | number | null | undefined,
+  currency?: string,
+) {
+  const numberValue = Number(value ?? 0);
+  const safeValue = Number.isFinite(numberValue) ? numberValue : 0;
+  const resolvedCurrency = currency || activeCurrency || "USD";
+
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: resolvedCurrency,
+    }).format(safeValue);
+  } catch {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    }).format(safeValue);
+  }
+}
+
+export function formatYmdInTimeZone(
+  value: Date | number | string = Date.now(),
+  timeZone?: string,
+) {
+  const date = value instanceof Date ? value : new Date(value);
+  const resolved = timeZone ?? activeTimeZone ?? "Asia/Bangkok";
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: resolved,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+export function formatIsoDateTimeInTimeZone(
+  value: Date | number | string,
+  timeZone?: string,
+) {
+  const date = value instanceof Date ? value : new Date(value);
+  const resolved = timeZone ?? activeTimeZone ?? "Asia/Bangkok";
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: resolved,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      })
+        .formatToParts(date)
+        .map((p) => [p.type, p.value]),
+    );
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+  } catch {
+    return date.toISOString().slice(0, 19).replace("T", " ");
+  }
+}
+
+export function formatDateTime(value: string, timeZone?: string) {
+  const resolvedTimeZone = timeZone ?? activeTimeZone;
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      ...(resolvedTimeZone ? { timeZone: resolvedTimeZone } : {}),
+    }).format(new Date(value));
+  } catch {
+    return new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(value));
+  }
 }
 
 export function productStock(product: Product, inventory: InventoryStock[]) {
@@ -49,12 +125,6 @@ export function activeBranchCount(stores: Store[], branches: Branch[]) {
 
 export function totalSales(orders: SalesOrder[]) {
   return orders.reduce((total, order) => total + Number(order.totalAmount ?? 0), 0);
-}
-
-export function customerSpend(customer: Customer, orders: SalesOrder[]) {
-  return orders
-    .filter((order) => order.customerId === customer.id)
-    .reduce((total, order) => total + Number(order.totalAmount ?? 0), 0);
 }
 
 export function movementQuantity(movement: StockMovement) {

@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
 import { UpdateStockMovementDto } from './dto/update-stock-movement.dto';
@@ -42,8 +43,14 @@ export class StockMovementsController {
   }
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.stockMovementsService.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.stockMovementsService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get(':id')

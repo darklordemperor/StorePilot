@@ -1,0 +1,63 @@
+name: storepilot-staging
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: storepilot_staging
+      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
+      POSTGRES_DB: storepilot_staging
+    volumes:
+      - demo_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "storepilot_staging", "-d", "storepilot_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ./nestbackend
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://storepilot_staging:${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}@postgres:5432/storepilot_staging?schema=public
+      JWT_SECRET: ${STAGING_JWT_SECRET:?Set STAGING_JWT_SECRET}
+      FRONTEND_ORIGIN: ${STAGING_ORIGIN:?Set STAGING_ORIGIN}
+      API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
+    volumes:
+      - api_logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  frontend:
+    build:
+      context: ./nextjsfrontend
+      args:
+        NEXT_PUBLIC_API_URL: /api
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: /api
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-3180}:80"
+    volumes:
+      - ./nginx/storepilot.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+
+volumes:
+  demo_data:
+  api_logs:

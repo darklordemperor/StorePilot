@@ -1,13 +1,29 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
+  IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
   Min,
+  ValidateNested,
 } from 'class-validator';
+
+export class BundleComponentInputDto {
+  @ApiProperty()
+  @IsUUID()
+  componentProductId: string;
+
+  @ApiProperty({ minimum: 1, example: 2 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  quantity: number;
+}
 
 export class CreateProductDto {
   @ApiProperty({ example: 'Cold Brew Coffee' })
@@ -17,6 +33,11 @@ export class CreateProductDto {
   @ApiProperty({ example: 'CB-001' })
   @IsString()
   sku: string;
+
+  @ApiPropertyOptional({ example: '8851234567890' })
+  @IsOptional()
+  @IsString()
+  barcode?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -49,4 +70,28 @@ export class CreateProductDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Optional parent product ID for variant SKUs.',
+  })
+  @IsOptional()
+  @IsUUID()
+  parentProductId?: string;
+
+  @ApiPropertyOptional({ example: { size: 'L', color: 'Black' } })
+  @IsOptional()
+  @IsObject()
+  variantAttributes?: Record<string, string>;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isBundle?: boolean;
+
+  @ApiPropertyOptional({ type: [BundleComponentInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BundleComponentInputDto)
+  bundleComponents?: BundleComponentInputDto[];
 }

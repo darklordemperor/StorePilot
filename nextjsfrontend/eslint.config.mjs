@@ -7,6 +7,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Override default ignores of eslint-config-next.
   {
+    files: ["**/*.{ts,tsx}"],
     rules: {
       "react-hooks/set-state-in-effect": "warn",
     },

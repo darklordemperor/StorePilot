@@ -288,6 +288,7 @@ describe('InventoryDomainService', () => {
 
   describe('restoreStockBatch', () => {
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'branch-1' }]),
       inventoryStock: {
         upsert: jest.fn(),
       },
@@ -316,6 +317,9 @@ describe('InventoryDomainService', () => {
         'Order return',
       );
 
+      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.inventoryStock.upsert.mock.invocationCallOrder[0],
+      );
       expect(tx.inventoryStock.upsert).toHaveBeenCalledWith({
         where: {
           productId_branchId: { productId: 'prod-1', branchId: 'branch-1' },
@@ -362,6 +366,7 @@ describe('InventoryDomainService', () => {
           'so-1',
         ),
       ).rejects.toThrow('Movement quantity must be greater than zero');
+      expect(tx.$queryRaw).not.toHaveBeenCalled();
     });
 
     it('does nothing when items array is empty', async () => {
@@ -374,6 +379,157 @@ describe('InventoryDomainService', () => {
 
       expect(tx.inventoryStock.upsert).not.toHaveBeenCalled();
       expect(tx.stockMovement.createMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('balances, transfers, purchases, and stock counts', () => {
+    it('creates, updates, and removes inventory balances with adjustment movements', async () => {
+      const balance = {
+        id: 'inv-1',
+        branchId: 'branch-1',
+        productId: 'prod-1',
+        quantity: 10,
+      };
+      const tx = {
+        $queryRaw: jest.fn((_q: TemplateStringsArray, ids: string | string[]) =>
+          Promise.resolve(
+            (Array.isArray(ids) ? ids : [ids]).map((id) => ({ id })),
+          ),
+        ),
+        inventoryStock: {
+          create: jest.fn().mockResolvedValue(balance),
+          findUniqueOrThrow: jest.fn().mockResolvedValue(balance),
+          update: jest.fn().mockResolvedValue({ ...balance, quantity: 15 }),
+          delete: jest.fn().mockResolvedValue(balance),
+        },
+        stockMovement: { create: jest.fn() },
+      };
+
+      await expect(
+        service.createBalance(
+          tx as unknown as TransactionClient,
+          { branchId: 'branch-1', productId: 'prod-1', quantity: 10 },
+          'user-1',
+        ),
+      ).resolves.toBe(balance);
+      await expect(
+        service.updateBalance(
+          tx as unknown as TransactionClient,
+          'inv-1',
+          15,
+          'user-1',
+        ),
+      ).resolves.toMatchObject({ quantity: 15 });
+      await expect(
+        service.removeBalance(
+          tx as unknown as TransactionClient,
+          'inv-1',
+          'user-1',
+        ),
+      ).resolves.toBe(balance);
+      expect(tx.stockMovement.create).toHaveBeenCalledTimes(3);
+    });
+
+    it('transfers stock, receives purchase stock, and reconciles or flags stale counts', async () => {
+      const tx = {
+        $queryRaw: jest.fn(),
+        inventoryStock: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          upsert: jest.fn().mockResolvedValue({}),
+          findMany: jest
+            .fn()
+            .mockResolvedValue([{ productId: 'prod-1', quantity: 5 }]),
+        },
+        stockMovement: {
+          createMany: jest.fn(),
+          create: jest.fn(),
+          groupBy: jest
+            .fn()
+            .mockResolvedValue([{ productId: 'prod-1', _count: { _all: 2 } }]),
+        },
+      };
+
+      tx.$queryRaw
+        .mockResolvedValueOnce([{ id: 'b-1' }])
+        .mockResolvedValueOnce([{ id: 'prod-1' }])
+        .mockResolvedValueOnce([{ id: 'b-2' }])
+        .mockResolvedValueOnce([{ id: 'prod-1' }]);
+      await service.transferStock(
+        tx as unknown as TransactionClient,
+        {
+          transferId: 'tr-1',
+          sourceBranchId: 'b-1',
+          destinationBranchId: 'b-2',
+          items: [{ productId: 'prod-1', quantity: 2 }],
+        },
+        'user-1',
+      );
+      expect(tx.stockMovement.createMany).toHaveBeenCalled();
+
+      tx.$queryRaw
+        .mockResolvedValueOnce([{ id: 'b-1' }])
+        .mockResolvedValueOnce([{ id: 'prod-1' }]);
+      await service.receivePurchaseStock(
+        tx as unknown as TransactionClient,
+        {
+          receiptId: 'rec-1',
+          branchId: 'b-1',
+          items: [{ productId: 'prod-1', quantity: 4 }],
+        },
+        'user-1',
+      );
+
+      tx.$queryRaw
+        .mockResolvedValueOnce([{ storeId: 's-1' }])
+        .mockResolvedValueOnce([{ id: 'prod-1' }]);
+      const snap = await service.snapshotStockCount(
+        tx as unknown as TransactionClient,
+        'b-1',
+        ['prod-1'],
+      );
+      expect(snap).toEqual([
+        { productId: 'prod-1', expected: 5, movementCount: 2 },
+      ]);
+
+      tx.$queryRaw
+        .mockResolvedValueOnce([{ storeId: 's-1' }])
+        .mockResolvedValueOnce([{ id: 'prod-1' }]);
+      await service.reconcileStockCount(
+        tx as unknown as TransactionClient,
+        {
+          stockCountId: 'sc-1',
+          branchId: 'b-1',
+          items: [
+            { productId: 'prod-1', expected: 5, movementCount: 2, counted: 4 },
+          ],
+          reason: 'Shrinkage',
+        },
+        'user-1',
+      );
+      expect(tx.stockMovement.create).toHaveBeenCalled();
+
+      tx.$queryRaw
+        .mockResolvedValueOnce([{ storeId: 's-1' }])
+        .mockResolvedValueOnce([{ id: 'prod-1' }]);
+      await expect(
+        service.reconcileStockCount(
+          tx as unknown as TransactionClient,
+          {
+            stockCountId: 'sc-1',
+            branchId: 'b-1',
+            items: [
+              {
+                productId: 'prod-1',
+                expected: 5,
+                movementCount: 1,
+                counted: 4,
+              },
+            ],
+            reason: 'Stale',
+          },
+          'user-1',
+        ),
+      ).rejects.toThrow('Stock changed after this count started');
     });
   });
 });

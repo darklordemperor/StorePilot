@@ -29,6 +29,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://storepilot_ci:storepilot_ci_only@127.0.0.1:5432/storepilot_ci_test?schema=public
       JWT_SECRET: storepilot-ci-only-test-key
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api
 
     steps:
       - name: Check out repository
@@ -54,7 +55,49 @@ jobs:
       - name: Run repository verification
         run: npm run verify
 
+      - name: Enforce backend test coverage thresholds
+        run: npm --workspace nestbackend run test:cov -- --coverageReporters=text-summary
+
+      - name: Generate frontend unit test coverage (LCOV)
+        run: npm run test:frontend:cov
+
+      - name: Enforce code duplication threshold (CPD)
+        run: npm run lint:cpd
+
+      - name: Verify OpenAPI schema is in sync
+        run: npm run openapi:check
+
       - name: Run PostgreSQL HTTP tests
         env:
           STOREPILOT_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: npm --workspace nestbackend run test:e2e -- --runInBand
+
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Seed the browser test database
+        run: npm run db:seed
+
+      - name: Run StorePilot browser tests
+        env:
+          STOREPILOT_BROWSER_DATABASE_URL: ${{ env.DATABASE_URL }}
+          STOREPILOT_BROWSER_ARTIFACTS: output/playwright-ci
+        run: npm run test:browser
+
+      - name: Upload coverage reports (LCOV)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: |
+            nestbackend/coverage/lcov.info
+            nextjsfrontend/coverage/lcov.info
+          if-no-files-found: ignore
+
+      - name: Upload browser test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-browser-artifacts
+          path: output/playwright-ci
+          if-no-files-found: ignore

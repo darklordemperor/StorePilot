@@ -1,15 +1,20 @@
 "use client";
 
-import { Archive, Plus, Search } from "lucide-react";
-import { FormEvent, useCallback, useState } from "react";
+import { Archive, Download, Pencil, Plus, Printer } from "lucide-react";
+import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Badge, DataTable, EmptyState, PageAction, Section } from "@/components/dashboard-ui";
+import { Badge, DataTable, EmptyState, Field, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
-import type { InventoryStock, Product, Store } from "@/lib/api";
+import type { Branch, InventoryStock, Product, Store, UpdateProductInput } from "@/lib/api";
+import { useStoreContext } from "@/components/store-context-provider";
+import { ProductCsvImport } from "./product-csv-import";
+import { downloadCsv } from "@/lib/csv";
 import { formatCurrency, productStock } from "@/lib/dashboard-data";
+import { focusFormField } from "@/lib/focus-form-field";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -17,33 +22,122 @@ type ProductsPayload = {
   products: Product[];
   inventory: InventoryStock[];
   stores: Store[];
+  branches: Branch[];
 };
+
+const emptyForm = {
+  name: "",
+  sku: "",
+  barcode: "",
+  price: "",
+  cost: "",
+  parentProductId: "",
+  variantSize: "",
+  variantColor: "",
+  isBundle: false,
+  bundleComponents: [{ componentProductId: "", quantity: "1" }],
+};
+type ProductForm = typeof emptyForm;
 
 export default function ProductsPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
-  const loadProducts = useCallback(async (token: string): Promise<ProductsPayload> => {
-    const [products, inventory, stores] = await Promise.all([
-      api.products(token),
-      api.inventory(token),
-      api.stores(token),
-    ]);
-    return { products, inventory, stores };
-  }, []);
-  const { data, error, isLoading, reload } = useApiResource(loadProducts, "dashboard:products");
-  const products = data?.products.filter((product) => !product.archivedAt) ?? [];
-  const archivedProducts = data?.products.filter((product) => product.archivedAt) ?? [];
+  const { activeStoreId, defaultBranchId } = useStoreContext();
+  const loadProducts = useCallback(
+    async (token: string): Promise<ProductsPayload> => {
+      const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
+      const [products, inventory, stores, branches] = await Promise.all([
+        api.products(token, scope),
+        api.inventory(token, scope),
+        api.stores(token),
+        api.branches(token),
+      ]);
+      return { products, inventory, stores, branches };
+    },
+    [activeStoreId],
+  );
+  const { data, error, isLoading, reload } = useApiResource(loadProducts, `dashboard:products:${activeStoreId || "all"}`);
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const matchingProducts = data?.products.filter(({ name, sku, barcode, description }) =>
+    !query || [name, sku, barcode, description].some((value) => value?.toLowerCase().includes(query)),
+  ) ?? [];
+  const products = matchingProducts.filter((product) => !product.archivedAt);
+  const archivedProducts = matchingProducts.filter((product) => product.archivedAt);
   const inventory = data?.inventory ?? [];
   const stores = data?.stores ?? [];
+  const branches = data?.branches ?? [];
   const canEdit = canManage(auth?.user.role);
   const canArchive = canDeleteOwnerOnly(auth?.user.role);
-  const [form, setForm] = useState({ name: "", sku: "", price: "", cost: "" });
-  const [actionError, setActionError] = useState("");
+  const [createForm, setCreateForm] = useState(emptyForm);
+  const [editing, setEditing] = useState<{ productId: string; original: ProductForm; form: ProductForm } | null>(null);
+  const [actionError, setActionError] = useState<ApiError | string>("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
+  const [success, setSuccess] = useState<"productAdded" | "productUpdated" | null>(null);
+  const productName = useRef<HTMLInputElement>(null);
+  const form = editing?.form ?? createForm;
+  const storeId = activeStoreId || stores[0]?.id;
+  const isBusy = isSaving || isArchiving;
+  const changes: UpdateProductInput | null = editing ? {
+    name: form.name === editing.original.name ? undefined : form.name,
+    sku: form.sku === editing.original.sku ? undefined : form.sku,
+    barcode: form.barcode === editing.original.barcode ? undefined : form.barcode || undefined,
+    price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
+    cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
+    variantAttributes:
+      form.variantSize === editing.original.variantSize && form.variantColor === editing.original.variantColor
+        ? undefined
+        : {
+            ...(form.variantSize.trim() ? { size: form.variantSize.trim() } : {}),
+            ...(form.variantColor.trim() ? { color: form.variantColor.trim() } : {}),
+          },
+  } : null;
+  const hasChanges = changes !== null && Object.values(changes).some((value) => value !== undefined);
 
-  async function createProduct(event: FormEvent<HTMLFormElement>) {
+  function changeField<K extends keyof ProductForm>(field: K, value: ProductForm[K]) {
+    if (editing) {
+      setEditing((current) => current && { ...current, form: { ...current.form, [field]: value } });
+    } else {
+      setCreateForm((current) => ({ ...current, [field]: value }));
+    }
+  }
+
+  function startEditing(product: Product) {
+    if (isBusy || (editing && editing.productId !== product.id)) return;
+    if (!editing) {
+      const attrs = product.variantAttributes ?? {};
+      const values: ProductForm = {
+        name: product.name,
+        sku: product.sku,
+        barcode: product.barcode ?? "",
+        price: Number(product.price).toFixed(2),
+        cost: Number(product.cost).toFixed(2),
+        parentProductId: product.parentProductId ?? "",
+        variantSize: attrs.size ?? "",
+        variantColor: attrs.color ?? "",
+        isBundle: Boolean(product.isBundle),
+        bundleComponents: [{ componentProductId: "", quantity: "1" }],
+      };
+      setSuccess(null);
+      setActionError("");
+      setEditing({ productId: product.id, original: values, form: values });
+    }
+    focusFormField(productName.current);
+  }
+
+  function cancelEditing() {
+    setEditing(null);
+    setActionError("");
+    focusFormField(productName.current);
+  }
+
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!auth?.accessToken || !stores[0]) {
+    if (isBusy || (editing && !hasChanges)) return;
+    setSuccess(null);
+    if (!auth?.accessToken || (!editing && !storeId)) {
       setActionError(t("requestFailed"));
       return;
     }
@@ -52,33 +146,59 @@ export default function ProductsPage() {
     setIsSaving(true);
 
     try {
-      await api.createProduct(auth.accessToken, {
-        name: form.name,
-        sku: form.sku,
-        price: Number(form.price),
-        cost: form.cost ? Number(form.cost) : undefined,
-        storeId: stores[0].id,
-        isActive: true,
-      });
-      setForm({ name: "", sku: "", price: "", cost: "" });
-      clearResourceCache("dashboard:");
+      if (editing && changes) {
+        await api.updateProduct(auth.accessToken, editing.productId, changes);
+        setEditing(null);
+        setSuccess("productUpdated");
+      } else if (storeId) {
+        const variantAttributes: Record<string, string> = {};
+        if (form.variantSize.trim()) variantAttributes.size = form.variantSize.trim();
+        if (form.variantColor.trim()) variantAttributes.color = form.variantColor.trim();
+        await api.createProduct(auth.accessToken, {
+          name: form.name,
+          sku: form.sku,
+          barcode: form.barcode.trim() || undefined,
+          price: Number(form.price),
+          cost: form.cost ? Number(form.cost) : undefined,
+          storeId,
+          isActive: true,
+          parentProductId: form.parentProductId || undefined,
+          variantAttributes: Object.keys(variantAttributes).length ? variantAttributes : undefined,
+          isBundle: form.isBundle || undefined,
+          bundleComponents: form.isBundle
+            ? form.bundleComponents
+                .filter((c) => c.componentProductId)
+                .map((c) => ({
+                  componentProductId: c.componentProductId,
+                  quantity: Math.max(1, Number(c.quantity) || 1),
+                }))
+            : undefined,
+        });
+        setCreateForm(emptyForm);
+        setSuccess("productAdded");
+      }
+      clearResourceCache();
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
       setIsSaving(false);
     }
   }
 
   async function archiveProduct(id: string) {
-    if (!auth?.accessToken) return;
+    if (!auth?.accessToken || isBusy || editing) return;
+    setSuccess(null);
     setActionError("");
+    setIsArchiving(true);
     try {
       await api.archiveProduct(auth.accessToken, id);
-      clearResourceCache("dashboard:");
+      clearResourceCache();
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setIsArchiving(false);
     }
   }
 
@@ -86,16 +206,52 @@ export default function ProductsPage() {
     <DashboardShell
       title={t("products")}
       description={t("productDescription")}
-      action={canEdit ? <PageAction><Plus size={16} /> {t("addProduct")}</PageAction> : null}
+      action={
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!products.length}
+            onClick={() =>
+              downloadCsv("storepilot-products.csv", [
+                ["SKU", "Barcode", "Name", "Price", "Cost", "Stock", "Status"],
+                ...products.map((product) => [
+                  product.sku,
+                  product.barcode ?? "",
+                  product.name,
+                  product.price,
+                  product.cost ?? "",
+                  productStock(product, inventory),
+                  product.archivedAt ? "ARCHIVED" : product.isActive ? "ACTIVE" : "INACTIVE",
+                ]),
+              ])
+            }
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
+          >
+            <Download size={16} aria-hidden="true" /> {t("exportCsv")}
+          </button>
+          <button
+            type="button"
+            disabled={!products.length}
+            onClick={() => setShowLabels((current) => !current)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
+          >
+            <Printer size={16} /> {t("printLabels")}
+          </button>
+          {canEdit ? <PageAction disabled={isBusy || editing !== null} onClick={() => focusFormField(productName.current)}><Plus size={16} /> {t("addProduct")}</PageAction> : null}
+        </div>
+      }
     >
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-        <Section title={t("productCatalog")} aside={<Search size={16} className="text-slate-400" />}>
+        <Section title={t("productCatalog")}>
+          <div className="mb-4 max-w-sm">
+            <Field type="search" label={t("searchProducts")} placeholder={t("searchProductsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
           <ResourceState
             isLoading={isLoading}
             error={error}
             isEmpty={!products.length}
-            emptyTitle={t("empty")}
-            emptyDescription={t("emptyDescription")}
+            emptyTitle={t(query ? "noMatchingProducts" : "empty")}
+            emptyDescription={t(query ? "noMatchingProductsDescription" : "emptyDescription")}
             forbiddenTitle={t("forbidden")}
             forbiddenDescription={t("forbiddenDescription")}
             errorTitle={t("requestFailed")}
@@ -103,17 +259,35 @@ export default function ProductsPage() {
             onRetry={reload}
           >
             <DataTable
-              columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canArchive ? [t("actions")] : [])]}
+              columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canEdit ? [t("actions")] : [])]}
               rows={products.map((product) => [
-                <span key="name" className="font-semibold text-slate-950 dark:text-slate-50">{product.name}</span>,
+                <div key="name">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                    <span>{product.name}</span>
+                    {product.isBundle ? <Badge tone="blue">{t("productBundleBadge")}</Badge> : null}
+                    {product.parentProductId ? <Badge tone="amber">{t("productVariantBadge")}</Badge> : null}
+                  </div>
+                  {product.variantAttributes && Object.keys(product.variantAttributes).length > 0 ? (
+                    <div className="mt-0.5 text-xs text-foreground-secondary">
+                      {Object.entries(product.variantAttributes).map(([k, v]) => `${k}: ${v}`).join(" · ")}
+                    </div>
+                  ) : null}
+                </div>,
                 product.sku ?? "-",
                 formatCurrency(product.price),
                 productStock(product, inventory),
                 <Badge key="status" tone={product.isActive ? "emerald" : "slate"}>{product.isActive ? t("active") : t("inactive")}</Badge>,
-                ...(canArchive ? [
-                  <button key="archive" onClick={() => archiveProduct(product.id)} className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white">
-                    <Archive size={14} /> {t("archive")}
-                  </button>,
+                ...(canEdit ? [
+                  <div key="actions" className="flex flex-wrap gap-1">
+                    <button type="button" aria-label={`${t("editProduct")} ${product.name}`} disabled={isBusy || (editing !== null && editing.productId !== product.id)} onClick={() => startEditing(product)} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-semibold whitespace-nowrap text-primary enabled:hover:bg-selected/40 disabled:opacity-50">
+                      <Pencil size={14} /> {t("edit")}
+                    </button>
+                    {canArchive ? (
+                      <button type="button" disabled={isBusy || editing !== null} onClick={() => archiveProduct(product.id)} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-semibold whitespace-nowrap text-foreground-secondary enabled:hover:bg-surface-muted disabled:opacity-50">
+                        <Archive size={14} /> {t("archive")}
+                      </button>
+                    ) : null}
+                  </div>,
                 ] : []),
               ])}
             />
@@ -121,26 +295,139 @@ export default function ProductsPage() {
         </Section>
 
         {canEdit ? (
-          <Section title={t("productDetails")}>
-            <form onSubmit={createProduct} className="space-y-4">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {t("name")}
-                <input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Specialty Dark Roast" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {t("sku")}
-                <input value={form.sku} onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))} placeholder="COF-DR-01" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {t("price")}
-                <input required type="number" step="0.01" min="0" value={form.price} onChange={(event) => setForm((current) => ({ ...current, price: event.target.value }))} placeholder="14.50" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                {t("cost")}
-                <input type="number" step="0.01" min="0" value={form.cost} onChange={(event) => setForm((current) => ({ ...current, cost: event.target.value }))} placeholder="8.00" className="mt-2 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-50" />
-              </label>
-              {actionError ? <p className="text-sm text-rose-600">{actionError}</p> : null}
-              <button disabled={isSaving || !stores.length} className="h-10 w-full rounded-md bg-slate-950 text-sm font-semibold text-white disabled:opacity-60 dark:bg-white dark:text-slate-950">{isSaving ? t("loading") : t("saveProduct")}</button>
+          <Section title={t(editing ? "editProduct" : "productDetails")}>
+            <form onSubmit={saveProduct} className="space-y-4">
+              <fieldset disabled={isBusy} className="min-w-0 space-y-4">
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("name")}
+                  <input ref={productName} required value={form.name} onChange={(event) => changeField("name", event.target.value)} placeholder="Specialty Dark Roast" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("sku")}
+                  <input value={form.sku} onChange={(event) => changeField("sku", event.target.value)} placeholder="COF-DR-01" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("barcode")}
+                  <input value={form.barcode} onChange={(event) => changeField("barcode", event.target.value)} placeholder="8851234567890" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("price")}
+                  <input required type="number" step="0.01" min="0" value={form.price} onChange={(event) => changeField("price", event.target.value)} placeholder="14.50" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("cost")}
+                  <input required={editing !== null} type="number" step="0.01" min="0" value={form.cost} onChange={(event) => changeField("cost", event.target.value)} placeholder="8.00" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-sm font-semibold text-foreground-secondary">
+                    {t("variantSize")}
+                    <input value={form.variantSize} onChange={(event) => changeField("variantSize", event.target.value)} placeholder="M / L" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                  </label>
+                  <label className="block text-sm font-semibold text-foreground-secondary">
+                    {t("variantColor")}
+                    <input value={form.variantColor} onChange={(event) => changeField("variantColor", event.target.value)} placeholder="Black" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                  </label>
+                </div>
+                {!editing ? (
+                  <>
+                    <label className="block text-sm font-semibold text-foreground-secondary">
+                      {t("parentProduct")}
+                      <select value={form.parentProductId} onChange={(event) => changeField("parentProductId", event.target.value)} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
+                        <option value="">{t("noParentProduct")}</option>
+                        {products.filter((p) => !p.parentProductId && !p.isBundle).map((p) => (
+                          <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
+                      <input type="checkbox" checked={form.isBundle} onChange={(event) => changeField("isBundle", event.target.checked)} className="h-4 w-4 rounded border-control-border" />
+                      {t("bundleKitToggle")}
+                    </label>
+                    {form.isBundle ? (
+                      <div className="space-y-2">
+                        {form.bundleComponents.map((row, idx) => (
+                          <div key={idx} className="grid grid-cols-[1fr_72px_auto] items-end gap-2">
+                            <label className="block text-xs font-semibold text-foreground-secondary">
+                              {t("bundleComponent")} #{idx + 1}
+                              <select
+                                value={row.componentProductId}
+                                onChange={(event) =>
+                                  changeField(
+                                    "bundleComponents",
+                                    form.bundleComponents.map((item, i) =>
+                                      i === idx ? { ...item, componentProductId: event.target.value } : item,
+                                    ),
+                                  )
+                                }
+                                className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
+                              >
+                                <option value="">{t("selectProduct")}</option>
+                                {products.filter((p) => !p.isBundle).map((p) => (
+                                  <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block text-xs font-semibold text-foreground-secondary">
+                              {t("quantity")}
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={row.quantity}
+                                onChange={(event) =>
+                                  changeField(
+                                    "bundleComponents",
+                                    form.bundleComponents.map((item, i) =>
+                                      i === idx ? { ...item, quantity: event.target.value } : item,
+                                    ),
+                                  )
+                                }
+                                className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
+                              />
+                            </label>
+                            {form.bundleComponents.length > 1 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  changeField(
+                                    "bundleComponents",
+                                    form.bundleComponents.filter((_, i) => i !== idx),
+                                  )
+                                }
+                                className="h-10 px-2 text-xs font-semibold text-danger"
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            changeField("bundleComponents", [
+                              ...form.bundleComponents,
+                              { componentProductId: "", quantity: "1" },
+                            ])
+                          }
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          + {t("addOrderItem")}
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </fieldset>
+              <RequestErrorNotice error={actionError} />
+              {success ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(success)}</p> : null}
+              <div className="flex gap-2">
+                <button type="submit" disabled={isBusy || (editing ? !hasChanges : !storeId)} className="ui-primary-depth h-10 flex-1 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{t(isSaving ? "loading" : editing ? "saveChanges" : "saveProduct")}</button>
+                {editing ? (
+                  <button type="button" disabled={isBusy} onClick={cancelEditing} className="h-10 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground-secondary shadow-ui-control enabled:hover:bg-surface-muted disabled:opacity-60">
+                    {t("cancel")}
+                  </button>
+                ) : null}
+              </div>
             </form>
           </Section>
         ) : (
@@ -150,7 +437,48 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {data ? <div className="mt-6">
+      {showLabels && products.length ? (
+        <div className="mt-6">
+          <Section
+            title={t("printLabels")}
+            aside={
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-primary"
+              >
+                <Printer size={14} /> {t("printReport")}
+              </button>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              {products.map((product) => (
+                <div key={product.id} className="rounded-md border border-dashed border-ui-border bg-surface p-3 text-center">
+                  <div className="truncate text-xs font-bold text-foreground">{product.name}</div>
+                  <div className="mt-1 text-base font-extrabold text-primary tabular-nums">{formatCurrency(product.price)}</div>
+                  <div className="mt-1 font-mono text-[11px] tracking-widest text-foreground-secondary">
+                    {product.barcode || product.sku}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Section>
+        </div>
+      ) : null}
+
+      {canEdit && auth?.accessToken && storeId ? (
+        <div className="mt-6">
+          <ProductCsvImport
+            accessToken={auth.accessToken}
+            storeId={storeId}
+            branches={branches}
+            defaultBranchId={defaultBranchId}
+            onImported={reload}
+          />
+        </div>
+      ) : null}
+
+      {data && (!query || archivedProducts.length) ? <div className="mt-6">
         <Section title={t("archivedProducts")}>
           {archivedProducts.length ? (
             <DataTable

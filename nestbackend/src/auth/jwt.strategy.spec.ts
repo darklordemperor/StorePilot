@@ -38,6 +38,8 @@ describe('JwtStrategy', () => {
       email: 'staff@storepilot.local',
       role: Role.STAFF,
       isBanned: false,
+      storeId: 'store-1',
+      branchId: 'branch-1',
     });
 
     const result = await strategy.validate({
@@ -53,12 +55,16 @@ describe('JwtStrategy', () => {
         email: true,
         role: true,
         isBanned: true,
+        storeId: true,
+        branchId: true,
       },
     });
     expect(result).toEqual({
       userId: 'user-1',
       email: 'staff@storepilot.local',
       role: Role.STAFF,
+      storeId: 'store-1',
+      branchId: 'branch-1',
     });
   });
 

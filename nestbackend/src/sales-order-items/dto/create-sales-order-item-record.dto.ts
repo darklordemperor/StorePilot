@@ -1,26 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsUUID, Min } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsUUID } from 'class-validator';
+import { CreateSalesOrderItemDto } from '../../sales-orders/dto/create-sales-order-item.dto';
 
-export class CreateSalesOrderItemRecordDto {
+export class CreateSalesOrderItemRecordDto extends CreateSalesOrderItemDto {
   @ApiProperty()
   @IsUUID()
   salesOrderId: string;
-
-  @ApiProperty()
-  @IsUUID()
-  productId: string;
-
-  @ApiProperty({ example: 2 })
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  quantity: number;
-
-  @ApiPropertyOptional({ example: 4.5 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  unitPrice?: number;
 }

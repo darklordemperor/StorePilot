@@ -1,0 +1,349 @@
+"use client";
+
+import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+import { usePreferences } from "@/components/app-preferences-provider";
+import { useStoreContext } from "@/components/store-context-provider";
+import { PageAction, Section } from "@/components/dashboard-ui";
+import { RequestErrorNotice } from "@/components/request-error-notice";
+import {
+  ApiError,
+  type Branch,
+  type CreateSalesOrderInput,
+  type Customer,
+  type InventoryStock,
+  type PaymentMethod,
+  type Product,
+  type Store,
+} from "@/lib/api";
+import { formatCurrency } from "@/lib/dashboard-data";
+import { OrderItemsEditor, orderFieldClass } from "./order-items-editor";
+import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
+
+type NewOrderForm = {
+  orderNumber: string;
+  status: "DRAFT" | "COMPLETED";
+  branchId: string;
+  customerId: string;
+  paymentMethod: PaymentMethod;
+  splitPayment: boolean;
+  secondaryPaymentMethod: PaymentMethod;
+  secondaryPaymentAmount: string;
+  discountAmount: string;
+  taxRate: string;
+  promoCode: string;
+  pointsToRedeem: string;
+  lines: OrderLine[];
+};
+
+const initialForm: NewOrderForm = {
+  orderNumber: "",
+  status: "COMPLETED",
+  branchId: "",
+  customerId: "",
+  paymentMethod: "CASH",
+  splitPayment: false,
+  secondaryPaymentMethod: "QR",
+  secondaryPaymentAmount: "0",
+  discountAmount: "0",
+  taxRate: "0",
+  promoCode: "",
+  pointsToRedeem: "0",
+  lines: [emptyOrderLine],
+};
+
+export function NewOrderEditor({ stores, branches, products, customers, inventory, orderNumberRef, busy, saving, onCreate }: {
+  stores: Store[];
+  branches: Branch[];
+  products: Product[];
+  customers: Customer[];
+  inventory: InventoryStock[];
+  orderNumberRef: Ref<HTMLInputElement>;
+  busy: boolean;
+  saving: boolean;
+  onCreate: (input: CreateSalesOrderInput) => Promise<void>;
+}) {
+  const { t } = usePreferences();
+  const { defaultBranchId } = useStoreContext();
+  const branchHint = useId();
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [form, setForm] = useState(initialForm);
+  const [scanInput, setScanInput] = useState("");
+  const [scanMessage, setScanMessage] = useState("");
+  const [error, setError] = useState<ApiError | string>("");
+  const [created, setCreated] = useState(false);
+  const effectiveBranchId = form.branchId || defaultBranchId;
+  const branch = (effectiveBranchId ? branches.find((item) => item.id === effectiveBranchId) : undefined) ?? branches[0];
+  const storeProducts = products.filter((product) => product.storeId === branch?.storeId);
+  const storeCustomers = customers.filter((customer) => customer.storeId === branch?.storeId);
+  const customerId = storeCustomers.some((customer) => customer.id === form.customerId) ? form.customerId : "";
+  const storeNames = new Map(stores.map((store) => [store.id, store.name]));
+  const stock = new Map(inventory.filter((item) => item.branchId === branch?.id).map((item) => [item.productId, item.quantity]));
+  const pricedLines = priceOrderLines(form.lines, storeProducts, stock, form.status === "COMPLETED");
+  const uniqueProducts = new Set(form.lines.map((line) => line.productId));
+  const subtotal = pricedLines.reduce((sum, item) => sum + item.cents, 0) / 100;
+  const discountValue = Math.max(0, Number(form.discountAmount) || 0);
+  const taxRateValue = Math.min(100, Math.max(0, Number(form.taxRate) || 0));
+  const taxable = Math.max(0, subtotal - discountValue);
+  const taxAmount = Math.round(taxable * (taxRateValue / 100) * 100) / 100;
+  const grandTotal = Math.round((taxable + taxAmount) * 100) / 100;
+  const secondaryAmount = form.splitPayment ? Math.max(0, Math.round((Number(form.secondaryPaymentAmount) || 0) * 100) / 100) : 0;
+  const primaryAmount = Math.round((grandTotal - secondaryAmount) * 100) / 100;
+  const validSplit = !form.splitPayment || (secondaryAmount > 0 && primaryAmount > 0);
+  const canSubmit =
+    branch &&
+    form.orderNumber.trim() &&
+    discountValue <= subtotal &&
+    validSplit &&
+    uniqueProducts.size === pricedLines.length &&
+    pricedLines.every((line) => line.valid && !line.insufficient);
+
+  function selectBranch(branchId: string) {
+    const changedStore = branches.find((item) => item.id === branchId)?.storeId !== branch?.storeId;
+    setForm((current) => ({ ...current, branchId, ...(changedStore ? { customerId: "", lines: [emptyOrderLine] } : {}) }));
+    setError("");
+  }
+
+  function handleQuickScan(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const query = scanInput.trim().toLowerCase();
+    if (!query) return;
+    const match =
+      storeProducts.find(
+        (p) =>
+          p.isActive &&
+          !p.archivedAt &&
+          (p.sku.toLowerCase() === query || p.barcode?.toLowerCase() === query),
+      ) ??
+      storeProducts.find((p) => p.isActive && !p.archivedAt && p.name.toLowerCase().includes(query));
+    if (!match) {
+      setScanMessage(t("posScanNotFound"));
+      return;
+    }
+    setScanMessage("");
+    setScanInput("");
+    setForm((current) => {
+      const existingIndex = current.lines.findIndex((line) => line.productId === match.id);
+      if (existingIndex >= 0) {
+        const nextLines = current.lines.map((line, idx) =>
+          idx === existingIndex ? { ...line, quantity: String((Number(line.quantity) || 0) + 1) } : line,
+        );
+        return { ...current, lines: nextLines };
+      }
+      const nonEmpty = current.lines.filter((line) => line.productId);
+      return {
+        ...current,
+        lines: [...nonEmpty, { key: `scan-${match.id}-${Date.now()}`, productId: match.id, quantity: "1" }],
+      };
+    });
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSubmit || !branch || busy) return;
+    setError("");
+    setCreated(false);
+    try {
+      await onCreate({
+        orderNumber: form.orderNumber,
+        status: form.status,
+        storeId: branch.storeId,
+        branchId: branch.id,
+        customerId: customerId || undefined,
+        paymentMethod: form.paymentMethod,
+        payments:
+          form.splitPayment && secondaryAmount > 0 && primaryAmount > 0
+            ? [
+                { method: form.paymentMethod, amount: primaryAmount },
+                { method: form.secondaryPaymentMethod, amount: secondaryAmount },
+              ]
+            : undefined,
+        discountAmount: discountValue > 0 ? discountValue : undefined,
+        taxRate: taxRateValue > 0 ? taxRateValue : undefined,
+        promoCode: form.promoCode.trim() || undefined,
+        pointsToRedeem: customerId && Number(form.pointsToRedeem) > 0 ? Math.floor(Number(form.pointsToRedeem)) : undefined,
+        items: pricedLines.map(({ line, quantity, unitPrice }) => ({ productId: line.productId, quantity, unitPrice: Number(unitPrice) })),
+      });
+      setForm(initialForm);
+      setCreated(true);
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure : t("requestFailed"));
+    }
+  }
+
+  useEffect(() => {
+    function handleShortcut(event: globalThis.KeyboardEvent) {
+      if (event.key === "F2") {
+        event.preventDefault();
+        scanInputRef.current?.focus();
+        scanInputRef.current?.select();
+      } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        formRef.current?.requestSubmit();
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
+  return (
+    <Section title={t("createOrder")}>
+      <form ref={formRef} aria-label={t("createOrder")} aria-busy={saving} onSubmit={submit}>
+        <fieldset disabled={busy} className="min-w-0 space-y-4">
+          <label className="block text-sm font-semibold text-foreground-secondary">
+            {t("order")}
+            <input ref={orderNumberRef} required value={form.orderNumber} onChange={(event) => setForm((current) => ({ ...current, orderNumber: event.target.value }))} placeholder="SO-1049" className={`${orderFieldClass} placeholder:text-foreground-muted`} />
+          </label>
+          <label className="block text-sm font-semibold text-foreground-secondary">
+            {t("branch")}
+            <select required value={branch?.id ?? ""} aria-describedby={stores.length > 1 ? branchHint : undefined} onChange={(event) => selectBranch(event.target.value)} className={orderFieldClass}>
+              <option value="" disabled>{t("selectBranch")}</option>
+              {branches.map((item) => <option key={item.id} value={item.id}>{stores.length > 1 ? `${storeNames.get(item.storeId) ?? item.name} · ${item.name}` : item.name}</option>)}
+            </select>
+          </label>
+          {stores.length > 1 ? <p id={branchHint} className="text-xs text-foreground-secondary">{t("switchStoreClearsItems")}</p> : null}
+          <label className="block text-sm font-semibold text-foreground-secondary">
+            {t("posQuickScan")}
+            <input
+              ref={scanInputRef}
+              type="text"
+              value={scanInput}
+              onChange={(event) => setScanInput(event.target.value)}
+              onKeyDown={handleQuickScan}
+              placeholder={t("posQuickScanPlaceholder")}
+              className={`${orderFieldClass} placeholder:text-foreground-muted`}
+            />
+          </label>
+          <p className="text-xs text-foreground-secondary">{t("posShortcutHint")}</p>
+          {scanMessage ? <p role="status" className="text-xs font-medium text-warning">{scanMessage}</p> : null}
+          <label className="block text-sm font-semibold text-foreground-secondary">
+            {t("customer")}
+            <select value={customerId} onChange={(event) => setForm((current) => ({ ...current, customerId: event.target.value }))} className={orderFieldClass}>
+              <option value="">{t("noCustomer")}</option>
+              {storeCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+            </select>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-foreground-secondary">
+              {t("status")}
+              <select value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as NewOrderForm["status"] }))} className={orderFieldClass}>
+                <option value="COMPLETED">{t("completed")}</option>
+                <option value="DRAFT">{t("draft")}</option>
+              </select>
+            </label>
+            <label className="block text-sm font-semibold text-foreground-secondary">
+              {t("paymentMethod")}
+              <select value={form.paymentMethod} onChange={(event) => setForm((current) => ({ ...current, paymentMethod: event.target.value as PaymentMethod }))} className={orderFieldClass}>
+                <option value="CASH">{t("paymentCash")}</option>
+                <option value="CARD">{t("paymentCard")}</option>
+                <option value="QR">{t("paymentQr")}</option>
+                <option value="TRANSFER">{t("paymentTransfer")}</option>
+                <option value="GIFT_CARD">{t("paymentGiftCard")}</option>
+              </select>
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
+            <input
+              type="checkbox"
+              checked={form.splitPayment}
+              onChange={(event) => setForm((current) => ({ ...current, splitPayment: event.target.checked }))}
+              className="h-4 w-4 rounded border-control-border"
+            />
+            {t("splitPayment")}
+          </label>
+          {form.splitPayment ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm font-semibold text-foreground-secondary">
+                {t("secondaryPaymentMethod")}
+                <select
+                  value={form.secondaryPaymentMethod}
+                  onChange={(event) => setForm((current) => ({ ...current, secondaryPaymentMethod: event.target.value as PaymentMethod }))}
+                  className={orderFieldClass}
+                >
+                  <option value="CASH">{t("paymentCash")}</option>
+                  <option value="CARD">{t("paymentCard")}</option>
+                  <option value="QR">{t("paymentQr")}</option>
+                  <option value="TRANSFER">{t("paymentTransfer")}</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold text-foreground-secondary">
+                {t("secondaryPaymentAmount")}
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.secondaryPaymentAmount}
+                  onChange={(event) => setForm((current) => ({ ...current, secondaryPaymentAmount: event.target.value }))}
+                  className={orderFieldClass}
+                />
+              </label>
+            </div>
+          ) : null}
+          <OrderItemsEditor lines={pricedLines} products={storeProducts} onChange={(lines) => setForm((current) => ({ ...current, lines }))} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-foreground-secondary">
+              {t("orderDiscount")}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.discountAmount}
+                onChange={(event) => setForm((current) => ({ ...current, discountAmount: event.target.value }))}
+                className={orderFieldClass}
+              />
+            </label>
+            <label className="block text-sm font-semibold text-foreground-secondary">
+              {t("orderTaxRate")}
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={form.taxRate}
+                onChange={(event) => setForm((current) => ({ ...current, taxRate: event.target.value }))}
+                className={orderFieldClass}
+              />
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-semibold text-foreground-secondary">
+              {t("promoCode")}
+              <input
+                type="text"
+                value={form.promoCode}
+                onChange={(event) => setForm((current) => ({ ...current, promoCode: event.target.value.toUpperCase() }))}
+                placeholder="WELCOME10"
+                className={`${orderFieldClass} placeholder:text-foreground-muted`}
+              />
+            </label>
+            {customerId ? (
+              <label className="block text-sm font-semibold text-foreground-secondary">
+                {t("redeemPoints")}
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={form.pointsToRedeem}
+                  onChange={(event) => setForm((current) => ({ ...current, pointsToRedeem: event.target.value }))}
+                  className={orderFieldClass}
+                />
+              </label>
+            ) : null}
+          </div>
+          {(discountValue > 0 || taxRateValue > 0) ? (
+            <div className="rounded-md border border-ui-border bg-surface-muted p-3 text-xs tabular-nums space-y-1">
+              <div className="flex justify-between"><span>{t("orderSubtotal")}</span><span>{formatCurrency(subtotal)}</span></div>
+              {discountValue > 0 ? <div className="flex justify-between text-danger"><span>{t("orderDiscount")}</span><span>-{formatCurrency(discountValue)}</span></div> : null}
+              {taxRateValue > 0 ? <div className="flex justify-between"><span>{t("orderTaxAmount")} ({taxRateValue}%)</span><span>{formatCurrency(taxAmount)}</span></div> : null}
+              <div className="flex justify-between border-t border-ui-border pt-1 font-bold text-sm"><span>{t("total")}</span><span>{formatCurrency(grandTotal)}</span></div>
+            </div>
+          ) : null}
+          <RequestErrorNotice error={error} />
+          {created ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t("orderCreated")}</p> : null}
+          <PageAction type="submit" disabled={!canSubmit || busy}>{t(saving ? "loading" : "createOrder")}</PageAction>
+        </fieldset>
+      </form>
+    </Section>
+  );
+}

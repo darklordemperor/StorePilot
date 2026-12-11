@@ -1,0 +1,1190 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { site, api, startBrowserApp, signIn, openDashboardPage, call, screenshot } from './browser-app.mjs';
+
+const ordersRoute = '/dashboard/sales-orders';
+const activityRoute = '/dashboard/activity';
+const desktop = { viewport: { width: 1440, height: 980 }, colorScheme: 'dark' };
+const mobile = { viewport: { width: 390, height: 900 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: 'light' };
+let app;
+
+before(async () => { app = await startBrowserApp(); });
+after(async () => {
+  try { await app?.browser.close(); } finally { await app?.stop(); }
+});
+
+const queue = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Order queue', exact: true }) });
+const orderButton = (page, number) => queue(page).getByRole('button', { name: `View order details ${number}`, exact: true });
+const orderRow = (page, number) => queue(page).getByRole('row').filter({ has: page.getByRole('button', { name: `View order details ${number}`, exact: true }) });
+const writeResponse = (page, path, method) => page.waitForResponse((response) => response.url() === api + path && response.request().method() === method);
+
+async function catalog(token) {
+  const [{ body: branches }, { body: products }] = await Promise.all(['/branches', '/products'].map((path) => call(path, { token })));
+  return {
+    branch: branches.find(({ name }) => name === 'Riverside'),
+    coffee: products.find(({ sku }) => sku === 'CB-001'),
+    pastry: products.find(({ sku }) => sku === 'CR-012'),
+  };
+}
+
+async function inventory(token, branch, ...products) {
+  const { status, body } = await call(`/inventory-stock?branchId=${branch.id}`, { token });
+  assert.equal(status, 200);
+  return products.map((product) => body.find((row) => row.branchId === branch.id && row.productId === product.id).quantity);
+}
+
+async function withPage(options, run) {
+  const context = await app.browser.newContext(options);
+  try { return await run(await context.newPage()); } finally { await context.close(); }
+}
+
+test('staff creates a multi-item draft, manager edits and approves it, and refund and delete require confirmation', { timeout: 90_000 }, async () => {
+  const number = `BROWSER-${randomUUID().slice(0, 8)}`;
+  let draft, branch, coffee, pastry, originalStock;
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    ({ branch, coffee, pastry } = await catalog(token));
+    originalStock = await inventory(token, branch, coffee, pastry);
+    await openDashboardPage(page, ordersRoute);
+    const form = page.getByRole('form', { name: 'Create order' });
+    const orderNumber = form.getByRole('textbox', { name: 'Order' });
+    await page.getByRole('button', { name: 'New order' }).tap();
+    assert(await orderNumber.evaluate((field) => document.activeElement === field));
+    await orderNumber.fill(number);
+    await form.getByRole('combobox', { name: 'Branch' }).selectOption(branch.id);
+    await form.getByRole('combobox', { name: 'Status' }).selectOption('DRAFT');
+    await form.getByRole('combobox', { name: 'Product' }).selectOption(coffee.id);
+    await form.getByRole('spinbutton', { name: 'Qty' }).fill('2');
+    await form.getByRole('button', { name: 'Add item', exact: true }).tap();
+    const secondProduct = form.getByRole('combobox', { name: 'Product' }).nth(1);
+    assert(await secondProduct.evaluate((field) => document.activeElement === field));
+    await secondProduct.selectOption(pastry.id);
+    await form.getByRole('spinbutton', { name: 'Qty' }).nth(1).fill('2');
+    await form.getByRole('button', { name: 'Create order' }).scrollIntoViewIfNeeded();
+    await screenshot(page, 'staff-create-mobile');
+    const sent = writeResponse(page, '/sales-orders', 'POST');
+    await form.getByRole('button', { name: 'Create order' }).tap();
+    const response = await sent;
+    assert.equal(response.status(), 201);
+    draft = await response.json();
+    assert.equal(draft.status, 'DRAFT');
+    assert.equal(draft.items.length, 2);
+    assert.equal(Number(draft.totalAmount), Number(coffee.price) * 2 + Number(pastry.price) * 2);
+    await orderButton(page, number).waitFor();
+    assert.equal(await orderRow(page, number).getByRole('button', { name: 'Approve order' }).count(), 0);
+    await orderButton(page, number).tap();
+    const panel = page.getByRole('dialog', { name: 'Order details' });
+    await panel.getByText('Draft', { exact: true }).waitFor();
+    assert.equal(await panel.getByRole('button', { name: 'Edit draft' }).count(), 0);
+    assert.equal((await call(`/sales-orders/${draft.id}`, { token, method: 'PATCH', data: { status: 'COMPLETED' } })).status, 403);
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), originalStock);
+  });
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    await openDashboardPage(page, ordersRoute);
+    await orderButton(page, number).click();
+    const panel = page.getByRole('dialog', { name: 'Order details' });
+    await panel.getByRole('button', { name: 'Edit draft' }).click();
+    const line = panel.getByRole('group', { name: /^Item / }).filter({ hasText: coffee.name });
+    await line.getByRole('spinbutton', { name: 'Qty' }).fill('3');
+    const saved = writeResponse(page, `/sales-orders/${draft.id}/draft-items`, 'PATCH');
+    await panel.getByRole('button', { name: 'Save draft' }).click();
+    assert.equal((await saved).status(), 200);
+    await panel.getByText('Draft changes saved', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await panel.waitFor({ state: 'detached' });
+    const row = orderRow(page, number);
+    const approved = writeResponse(page, `/sales-orders/${draft.id}`, 'PATCH');
+    await row.getByRole('button', { name: 'Approve order' }).click();
+    assert.equal((await approved).status(), 200);
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), [originalStock[0] - 3, originalStock[1] - 2]);
+    assert.equal(await row.getByRole('button', { name: 'Delete', exact: true }).count(), 0);
+
+    const refundTrigger = row.getByRole('button', { name: 'Record refund' });
+    const refundDialog = page.getByRole('alertdialog', { name: 'Confirm refund' });
+    await refundTrigger.press('Enter');
+    const cancel = refundDialog.getByRole('button', { name: 'Cancel', exact: true });
+    await cancel.waitFor();
+    assert(await cancel.evaluate((button) => document.activeElement === button));
+    await refundDialog.getByText(number, { exact: true }).waitFor();
+    await refundDialog.getByText(/return to the branch’s stock/).waitFor();
+    await screenshot(page, 'manager-refund-desktop');
+    await screenshot(refundDialog, 'manager-refund-dialog');
+    await page.keyboard.press('Escape');
+    await refundDialog.waitFor({ state: 'detached' });
+    const triggerId = await refundTrigger.getAttribute('id');
+    await page.waitForFunction((id) => document.activeElement?.id === id, triggerId);
+    assert.equal((await call(`/sales-orders/${draft.id}`, { token })).body.status, 'COMPLETED');
+
+    const endpoint = `${api}/sales-orders/${draft.id}`;
+    let resumeRequest;
+    const held = new Promise((resolve) => { resumeRequest = resolve; });
+    let attempts = 0;
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() !== 'PATCH' || ++attempts > 1) return route.continue();
+      await held;
+      await route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': site }, json: { message: 'Refund temporarily unavailable' } });
+    });
+    await refundTrigger.click();
+    await refundDialog.getByRole('button', { name: 'Record refund' }).click();
+    await refundDialog.getByRole('button', { name: 'Loading data...' }).waitFor();
+    assert.equal(await cancel.getAttribute('aria-disabled'), 'true');
+    await page.keyboard.press('Escape');
+    await refundDialog.waitFor();
+    resumeRequest();
+    await refundDialog.getByText('Refund temporarily unavailable', { exact: true }).waitFor();
+    assert.equal(attempts, 1);
+    const refunded = writeResponse(page, `/sales-orders/${draft.id}`, 'PATCH');
+    await refundDialog.getByRole('button', { name: 'Retry' }).click();
+    assert.equal((await refunded).status(), 200);
+    await refundDialog.waitFor({ state: 'detached' });
+    await row.getByText('Refunded', { exact: true }).waitFor();
+    assert.equal(attempts, 2);
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), originalStock);
+  });
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'owner');
+    await openDashboardPage(page, ordersRoute);
+    const search = queue(page).getByRole('searchbox', { name: 'Search orders' });
+    await search.fill('SO-1001');
+    await orderRow(page, 'SO-1001').getByRole('button', { name: 'Delete', exact: true }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Delete order' });
+    await dialog.getByText(/permanently deleted and any items still outstanding will return/).waitFor();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await orderButton(page, 'SO-1001').waitFor();
+    await search.fill(number);
+    await orderRow(page, number).getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog.getByText('This order will be permanently deleted.', { exact: true }).waitFor();
+    const deleted = writeResponse(page, `/sales-orders/${draft.id}`, 'DELETE');
+    await dialog.getByRole('button', { name: 'Delete order' }).click();
+    assert.equal((await deleted).status(), 200);
+    await orderButton(page, number).waitFor({ state: 'detached' });
+    assert.equal((await call(`/sales-orders/${draft.id}`, { token })).status, 404);
+  });
+});
+
+test('pages filtered results, retains the page after details, and keeps API failures distinct from no matches', { timeout: 80_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'owner');
+    const { branch, coffee } = await catalog(token);
+    const prefix = `PAGE-${randomUUID().slice(0, 8)}`;
+    for (let index = 1; index <= 21; index += 1) {
+      const created = await call('/sales-orders', { token, method: 'POST', data: {
+        orderNumber: `${prefix}-${index}`, status: 'DRAFT', storeId: branch.storeId, branchId: branch.id,
+        items: [{ productId: coffee.id, quantity: 1 }],
+      } });
+      assert.equal(created.status, 201);
+    }
+
+    await openDashboardPage(page, ordersRoute);
+    const section = queue(page);
+    const controls = section.getByRole('navigation', { name: 'Order pages' });
+    const search = section.getByRole('searchbox', { name: 'Search orders' });
+    const last = `${prefix}-1`;
+    await section.getByRole('combobox', { name: 'Status' }).selectOption('DRAFT');
+    const searched = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/sales-orders' && url.searchParams.get('search') === prefix && url.searchParams.get('offset') === '0';
+    });
+    await search.fill(prefix);
+    assert.equal(await controls.getByRole('button', { name: 'Next' }).getAttribute('aria-disabled'), 'true');
+    assert.equal((await searched).status(), 200);
+    await orderButton(page, `${prefix}-21`).waitFor();
+    await section.getByText('Page 1', { exact: true }).waitFor();
+    assert.equal(await section.getByRole('row').count(), 21);
+    const nextRequest = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/sales-orders' && url.searchParams.get('search') === prefix && url.searchParams.get('offset') === '20';
+    });
+    await controls.getByRole('button', { name: 'Next' }).click();
+    assert.equal((await nextRequest).status(), 200);
+    await orderButton(page, last).waitFor();
+    await section.getByText('Page 2', { exact: true }).waitFor();
+    assert.equal(await controls.getByRole('button', { name: 'Next' }).getAttribute('aria-disabled'), 'true');
+    await orderButton(page, last).press('Enter');
+    const detail = page.getByRole('dialog', { name: 'Order details' });
+    await detail.getByText(last, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await detail.waitFor({ state: 'detached' });
+    await section.getByText('Page 2', { exact: true }).waitFor();
+    assert.equal(await search.inputValue(), prefix);
+    assert(await orderButton(page, last).evaluate((button) => document.activeElement === button));
+    await screenshot(page, 'owner-pagination-desktop');
+
+    await orderRow(page, last).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete order' }).getByRole('button', { name: 'Delete order' }).click();
+    await orderButton(page, `${prefix}-21`).waitFor();
+    await section.getByText('Page 1', { exact: true }).waitFor();
+    assert.equal(await search.inputValue(), prefix);
+    assert.equal(await controls.getByRole('button', { name: 'Next' }).getAttribute('aria-disabled'), 'true');
+
+    const missing = `${prefix}-no-match`;
+    const intermittentRead = (url) => url.pathname === '/api/sales-orders' && url.searchParams.get('search') === missing;
+    await page.route(intermittentRead, (route) => route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': site }, json: { message: 'Order queue unavailable' } }), { times: 1 });
+    await search.fill(missing);
+    await section.getByText('Could not load data', { exact: true }).waitFor();
+    assert.equal(await section.getByText('No matching orders', { exact: true }).count(), 0);
+    await section.getByRole('button', { name: 'Retry' }).click();
+    await section.getByText('No matching orders', { exact: true }).waitFor();
+    await section.getByRole('button', { name: 'Clear filters' }).click();
+    await section.getByText('Page 1', { exact: true }).waitFor();
+    assert.equal(await search.inputValue(), '');
+  });
+});
+
+test('reuses fresh reads across navigation and reviews the mobile dashboard by role', { timeout: 120_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const requests = [];
+    page.on('request', (request) => { if (request.method() === 'GET') requests.push(new URL(request.url())); });
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/products');
+    await page.getByRole('heading', { name: 'Product catalog' }).waitFor();
+    await page.getByText('Cold Brew Coffee', { exact: true }).first().waitFor();
+    const productReads = () => requests.filter((url) => url.pathname === '/api/products' && !url.search).length;
+    const initial = productReads();
+    assert(initial > 0);
+    await openDashboardPage(page, ordersRoute);
+    await page.getByRole('form', { name: 'Create order' }).waitFor();
+    assert.equal(productReads(), initial);
+    const queueReadCount = () => requests.filter((url) => url.pathname === '/api/sales-orders' && url.searchParams.get('limit') === '21').length;
+    await queue(page).getByRole('row').nth(1).waitFor();
+    const reads = queueReadCount();
+    await openDashboardPage(page, '/dashboard/products');
+    await openDashboardPage(page, ordersRoute);
+    await queue(page).getByRole('row').nth(1).waitFor();
+    assert.equal(queueReadCount(), reads);
+  });
+
+  for (const role of ['owner', 'manager', 'staff']) {
+    await withPage(mobile, async (page) => {
+      const english = role === 'manager';
+      await signIn(page, role, english ? 'en' : 'th');
+      const routes = ['products', 'stores', 'inventory', 'purchases', 'stock-movements', 'customers', 'sales-orders'];
+      if (role === 'owner') routes.push('settings');
+      else assert.equal(await page.getByRole('navigation').getByRole('link', { name: english ? 'Settings' : 'ตั้งค่า' }).count(), 0);
+      await screenshot(page, `${role}/overview-mobile`);
+
+      for (const route of routes) {
+        await openDashboardPage(page, `/dashboard/${route}`);
+        await page.waitForLoadState('networkidle');
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${role} ${route} extends beyond the mobile viewport`);
+        await screenshot(page, `${role}/${route}-mobile`);
+      }
+
+      const navigation = page.getByRole('navigation', { name: english ? 'Dashboard navigation' : 'เมนูแดชบอร์ด' });
+      for (const control of await navigation.locator('a, button').all()) {
+        assert((await control.boundingBox()).height >= 44, `${role} dashboard navigation touch target`);
+      }
+      await openDashboardPage(page, ordersRoute);
+      const mobileQueue = page.locator('section').filter({ has: page.getByRole('heading', { name: english ? 'Order queue' : 'คิวออเดอร์', exact: true }) });
+      const cards = mobileQueue.getByRole('table');
+      await cards.waitFor();
+      assert(await cards.evaluate((table) => table.scrollWidth <= table.clientWidth));
+      const firstCard = cards.locator('tbody tr').first();
+      assert.equal(await firstCard.evaluate((row) => getComputedStyle(row).display), 'grid');
+      if (role === 'staff') await screenshot(firstCard, 'staff-order-card-mobile');
+      await openDashboardPage(page, '/dashboard/products');
+      const scroller = page.getByRole('region', { name: english ? 'Horizontally scrollable table' : 'ตารางที่เลื่อนในแนวนอนได้' }).first();
+      await scroller.waitFor();
+      await scroller.press('ArrowRight');
+      await page.waitForFunction((label) => [...document.querySelectorAll('[role="region"]')].some((region) => region.getAttribute('aria-label') === label && region.scrollLeft > 0), await scroller.getAttribute('aria-label'));
+
+      const skip = page.getByRole('link', { name: english ? 'Skip to main content' : 'ข้ามไปยังเนื้อหาหลัก' });
+      await skip.press('Enter');
+      await page.waitForFunction(() => document.activeElement?.id === 'dashboard-content');
+      await page.getByRole('button', { name: english ? 'Sign out' : 'ออกจากระบบ' }).tap();
+      await page.waitForURL(`${site}/login`);
+    });
+  }
+});
+
+test('downloads a Bangkok-date sales report across queue pages and applies the refund filter', { timeout: 80_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'owner');
+    const { branch, coffee } = await catalog(token);
+    const prefix = `CSV-${randomUUID().slice(0, 8)}`;
+    const sale = { storeId: branch.storeId, branchId: branch.id, items: [{ productId: coffee.id, quantity: 1 }] };
+    for (let index = 1; index <= 21; index += 1) {
+      assert.equal((await call('/sales-orders', { token, method: 'POST', data: { ...sale, status: 'DRAFT', orderNumber: `${prefix}-${index}` } })).status, 201);
+    }
+    const completed = await call('/sales-orders', { token, method: 'POST', data: { ...sale, orderNumber: `${prefix}-refund` } });
+    assert.equal(completed.status, 201);
+    assert.equal((await call(`/sales-orders/${completed.body.id}`, { token, method: 'PATCH', data: { status: 'REFUNDED' } })).status, 200);
+
+    await openDashboardPage(page, ordersRoute);
+    const section = queue(page);
+    await section.getByRole('searchbox', { name: 'Search orders' }).fill(prefix);
+    await section.getByRole('combobox', { name: 'Branch' }).selectOption(branch.id);
+    await section.getByRole('button', { name: 'Sales report CSV' }).click();
+    const report = section.getByRole('form', { name: 'Sales report CSV' });
+    const today = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await report.getByLabel('Start date').fill(today);
+    await report.getByLabel('End date').fill(today);
+
+    async function download() {
+      const event = page.waitForEvent('download');
+      await report.getByRole('button', { name: 'Export CSV' }).click();
+      const file = await event;
+      assert.equal(file.suggestedFilename(), `storepilot-sales-${today}-to-${today}.csv`);
+      return readFile(await file.path(), 'utf8');
+    }
+
+    const allRows = await download();
+    assert.equal(allRows[0], '\uFEFF');
+    assert.equal(allRows.split('\r\n').length, 23);
+    assert(allRows.includes('"Order created (Asia/Bangkok)"'));
+    assert(allRows.includes('"Refund amount"'));
+    assert(allRows.includes(`${prefix}-1"`));
+    await section.getByRole('combobox', { name: 'Status' }).selectOption('REFUNDED');
+    const refunds = await download();
+    const amount = Number(coffee.price).toFixed(2);
+    assert.equal(refunds.split('\r\n').length, 2);
+    assert(refunds.includes(`"${prefix}-refund"`));
+    assert(refunds.endsWith(`"Refunded","${amount}","${amount}"`));
+    await report.getByText('Sales report downloaded', { exact: true }).waitFor();
+    await screenshot(report, 'sales-report-desktop');
+    await report.getByLabel('Start date').fill('2020-01-01');
+    await report.getByLabel('End date').fill('2020-01-01');
+    await report.getByRole('button', { name: 'Export CSV' }).click();
+    await report.getByText('No orders match this date range and these filters.', { exact: true }).waitFor();
+  });
+});
+
+test('staff move multiple transfer items after manager approval and managers can cancel open requests', { timeout: 100_000 }, async () => {
+  const route = '/dashboard/inventory';
+  let transfer, source, destination, product, pastry, stockBefore;
+  const transferQueue = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Transfer queue', exact: true }) });
+  const branchStock = async (token) => [
+    ...(await inventory(token, source, product, pastry)),
+    ...(await inventory(token, destination, product, pastry)),
+  ];
+  const rowFor = (page) => transferQueue(page).getByRole('row').filter({ hasText: transfer.id.slice(0, 8) });
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    const data = await catalog(token);
+    source = data.branch;
+    product = data.coffee;
+    pastry = data.pastry;
+    const branches = await call('/branches', { token });
+    destination = branches.body.find(({ name }) => name === 'Central Market');
+    stockBefore = await branchStock(token);
+    await openDashboardPage(page, route);
+    await page.getByRole('link', { name: 'Transfer queue' }).tap();
+    const form = transferQueue(page).getByRole('form', { name: 'Request stock transfer' });
+    await form.getByRole('combobox', { name: 'Source branch' }).selectOption(source.id);
+    assert.equal(await form.getByRole('combobox', { name: 'Destination branch' }).locator(`option[value="${source.id}"]`).count(), 0);
+    await form.getByRole('combobox', { name: 'Destination branch' }).selectOption(destination.id);
+    await form.getByRole('combobox', { name: 'Product' }).selectOption(product.id);
+    await form.getByRole('spinbutton', { name: 'Qty' }).fill('4');
+    await form.getByRole('button', { name: 'Add item' }).tap();
+    const secondProduct = form.getByRole('combobox', { name: 'Product' }).nth(1);
+    assert(await secondProduct.evaluate((input) => input === document.activeElement));
+    await secondProduct.selectOption(pastry.id);
+    await form.getByRole('spinbutton', { name: 'Qty' }).nth(1).fill('2');
+    await screenshot(form, 'transfer-request-mobile');
+    const created = writeResponse(page, '/stock-transfers', 'POST');
+    await form.getByRole('button', { name: 'Request stock transfer' }).tap();
+    const response = await created;
+    assert.equal(response.status(), 201);
+    transfer = await response.json();
+    assert.equal(transfer.items.length, 2);
+    await rowFor(page).getByText('Awaiting approval', { exact: true }).waitFor();
+    assert.equal(await rowFor(page).getByRole('button', { name: 'Approve transfer' }).count(), 0);
+    assert.deepEqual(await branchStock(token), stockBefore);
+  });
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    await openDashboardPage(page, route);
+    const approved = writeResponse(page, `/stock-transfers/${transfer.id}/approve`, 'PATCH');
+    await rowFor(page).getByRole('button', { name: 'Approve transfer' }).click();
+    assert.equal((await approved).status(), 200);
+    await rowFor(page).getByText('Approved', { exact: true }).waitFor();
+    assert.deepEqual(await branchStock(token), stockBefore);
+
+    const pending = await call('/stock-transfers', { token, method: 'POST', data: { sourceBranchId: source.id, destinationBranchId: destination.id, items: [{ productId: pastry.id, quantity: 1 }] } });
+    assert.equal(pending.status, 201);
+    await transferQueue(page).getByRole('button', { name: 'Refresh transfers' }).click();
+    const cancelled = transferQueue(page).getByRole('row').filter({ hasText: pending.body.id.slice(0, 8) });
+    const cancellation = writeResponse(page, `/stock-transfers/${pending.body.id}/cancel`, 'PATCH');
+    await cancelled.getByRole('button', { name: 'Cancel transfer' }).click();
+    assert.equal((await cancellation).status(), 200);
+    await cancelled.getByText('Cancelled', { exact: true }).waitFor();
+    await screenshot(cancelled, 'transfer-cancelled-desktop');
+    assert.deepEqual(await branchStock(token), stockBefore);
+  });
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    await openDashboardPage(page, route);
+    const received = writeResponse(page, `/stock-transfers/${transfer.id}/receive`, 'PATCH');
+    await rowFor(page).getByRole('button', { name: 'Receive stock' }).tap();
+    assert.equal((await received).status(), 200);
+    await rowFor(page).getByText('Received', { exact: true }).waitFor();
+    await screenshot(rowFor(page), 'transfer-received-mobile');
+    assert.deepEqual(await branchStock(token), [stockBefore[0] - 4, stockBefore[1] - 2, stockBefore[2] + 4, stockBefore[3] + 2]);
+    const ledger = await call(`/stock-movements?search=${transfer.id}`, { token });
+    const entries = ledger.body.filter((movement) => movement.stockTransferId === transfer.id);
+    assert.equal(entries.length, 4);
+    for (const [item, quantity] of [[product, 4], [pastry, 2]]) {
+      assert(entries.some((entry) => entry.type === 'OUT' && entry.branchId === source.id && entry.quantity === quantity && entry.productId === item.id));
+      assert(entries.some((entry) => entry.type === 'IN' && entry.branchId === destination.id && entry.quantity === quantity && entry.productId === item.id));
+    }
+    await openDashboardPage(page, '/dashboard/stock-movements');
+    await page.getByText(`Transfer ${transfer.id.slice(0, 8)}`, { exact: true }).first().waitFor();
+    assert.equal(await page.getByText(`Transfer ${transfer.id.slice(0, 8)}`, { exact: true }).count(), 4);
+  });
+});
+
+test('manager sets branch reorder levels and staff can see the suggested replenishment', { timeout: 80_000 }, async () => {
+  const route = '/dashboard/inventory';
+  let product, branch;
+  const lowStock = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Low stock', exact: true }) });
+  const rowFor = (page) => lowStock(page).getByRole('row').filter({ hasText: product.name }).filter({ hasText: branch.name });
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    ({ branch, coffee: product } = await catalog(token));
+    const [onHand] = await inventory(token, branch, product);
+    await openDashboardPage(page, route);
+    const editor = page.getByRole('form', { name: 'Reorder rules' });
+    await editor.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
+    await editor.getByRole('combobox', { name: 'Product', exact: true }).selectOption(product.id);
+    await editor.getByRole('spinbutton', { name: 'Minimum stock' }).fill(String(onHand));
+    await editor.getByRole('spinbutton', { name: 'Target stock' }).fill(String(onHand + 9));
+    const saved = writeResponse(page, '/inventory-stock/reorder-rules', 'PUT');
+    await editor.getByRole('button', { name: 'Save reorder rule' }).click();
+    assert.equal((await saved).status(), 200);
+    await editor.getByText('Reorder rule saved', { exact: true }).waitFor();
+    await rowFor(page).getByRole('cell', { name: '9', exact: true }).waitFor();
+    await screenshot(editor, 'reorder-rules-manager');
+    assert.deepEqual(await inventory(token, branch, product), [onHand]);
+  });
+
+  await withPage(mobile, async (page) => {
+    await signIn(page, 'staff');
+    await openDashboardPage(page, route);
+    await rowFor(page).getByText('9', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('form', { name: 'Reorder rules' }).count(), 0);
+    await screenshot(rowFor(page), 'reorder-needed-staff-mobile');
+  });
+});
+
+test('manager places a purchase order and staff receives it in two deliveries after a dropped response', { timeout: 90_000 }, async () => {
+  const route = '/dashboard/purchases';
+  const suffix = randomUUID().slice(0, 8);
+  const supplierName = `Demo Supplier ${suffix}`;
+  const orderNumber = `PO-${suffix}`;
+  let order, branch, coffee, pastry, initialStock;
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    ({ branch, coffee, pastry } = await catalog(token));
+    initialStock = await inventory(token, branch, coffee, pastry);
+    await openDashboardPage(page, route);
+    await page.getByRole('button', { name: 'Manage suppliers', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Stores', exact: true }).selectOption(branch.storeId);
+    await page.getByRole('textbox', { name: 'Supplier name' }).fill(supplierName);
+    await page.getByRole('textbox', { name: 'Email' }).fill('supplier@example.com');
+    const supplierResponse = writeResponse(page, '/suppliers', 'POST');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    assert.equal((await supplierResponse).status(), 201);
+    const supplier = await (await supplierResponse).json();
+    await page.getByRole('cell', { name: supplierName }).waitFor();
+    await screenshot(page, 'purchasing-manager-suppliers');
+
+    await page.getByRole('button', { name: 'Create purchase order', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
+    await page.getByRole('textbox', { name: 'Purchase order number' }).fill(orderNumber);
+    await page.getByRole('combobox', { name: 'Supplier', exact: true }).selectOption(supplier.id);
+    await page.getByRole('combobox', { name: 'Product', exact: true }).selectOption(coffee.id);
+    await page.getByRole('spinbutton', { name: 'Qty', exact: true }).fill('3');
+    await page.getByRole('spinbutton', { name: 'Unit cost', exact: true }).fill('15.25');
+    await page.getByRole('button', { name: 'Add product' }).click();
+    await page.getByRole('combobox', { name: 'Product', exact: true }).last().selectOption(pastry.id);
+    await page.getByRole('spinbutton', { name: 'Qty', exact: true }).last().fill('2');
+    await page.getByRole('spinbutton', { name: 'Unit cost', exact: true }).last().fill('5.50');
+    await screenshot(page, 'purchasing-manager-create-order');
+    const placed = writeResponse(page, '/purchase-orders', 'POST');
+    await page.getByRole('button', { name: 'Create purchase order', exact: true }).click();
+    assert.equal((await placed).status(), 201);
+    order = await (await placed).json();
+    assert.equal(order.totalAmount, '56.75');
+    await page.getByText('Purchase order created.', { exact: true }).waitFor();
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), initialStock);
+  });
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    await openDashboardPage(page, route);
+    assert.equal(await page.getByRole('button', { name: 'Create purchase order', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Manage suppliers', exact: true }).count(), 0);
+    await page.getByRole('button', { name: `Purchase order details ${orderNumber}` }).tap();
+    const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Purchase order details', exact: true }) });
+    await page.waitForFunction(() => {
+      const header = document.querySelector('header');
+      const panelTitle = [...document.querySelectorAll('main h2')].find((heading) => heading.textContent === 'Purchase order details');
+      return header && panelTitle && panelTitle.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+    });
+    const receiptPath = `/purchase-orders/${order.id}/receipts`;
+    const coffeeInput = panel.getByRole('spinbutton', { name: `Receive now ${coffee.name}`, exact: true });
+    const pastryInput = panel.getByRole('spinbutton', { name: `Receive now ${pastry.name}`, exact: true });
+    await coffeeInput.fill('1');
+    await pastryInput.fill('1');
+
+    let dropped;
+    await page.route(api + receiptPath, async (intercept) => {
+      dropped = intercept.request().postDataJSON();
+      assert.equal((await intercept.fetch()).status(), 201);
+      await intercept.abort('failed');
+    }, { times: 1 });
+    const record = panel.getByRole('button', { name: 'Record delivery' });
+    await record.tap();
+    await panel.getByText('The result could not be confirmed.', { exact: false }).waitFor();
+    assert.equal(await coffeeInput.isDisabled(), true);
+    const replay = writeResponse(page, receiptPath, 'POST');
+    await record.tap();
+    const replayed = await replay;
+    assert.equal(replayed.status(), 201);
+    assert.deepEqual(replayed.request().postDataJSON(), dropped);
+    const partial = await replayed.json();
+    assert.equal(partial.receipts.length, 1);
+    assert.equal(partial.remainingQuantity, 3);
+    await panel.getByText('Partially received', { exact: true }).waitFor();
+    await panel.getByText(dropped.receiptId, { exact: true }).waitFor();
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), [initialStock[0] + 1, initialStock[1] + 1]);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await screenshot(page, 'purchasing-staff-partial-mobile', { fullPage: true });
+
+    await coffeeInput.fill('2');
+    await pastryInput.fill('1');
+    const second = writeResponse(page, receiptPath, 'POST');
+    await record.tap();
+    assert.equal((await second).status(), 201);
+    await panel.getByText('Fully received', { exact: true }).waitFor();
+    assert.equal(await record.count(), 0);
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), [initialStock[0] + 3, initialStock[1] + 2]);
+    const ledger = await call(`/stock-movements?search=${dropped.receiptId}`, { token });
+    assert.equal(ledger.status, 200);
+    assert.equal(ledger.body.length, 2);
+    assert(ledger.body.every((movement) => movement.type === 'IN' && movement.purchaseReceiptId === dropped.receiptId));
+    await openDashboardPage(page, '/dashboard/stock-movements');
+    await page.getByText(`Delivery reference ${dropped.receiptId.slice(0, 8)}`, { exact: true }).first().waitFor();
+  });
+});
+
+test('staff submits a physical count and a manager reconciles differences or requests a recount', { timeout: 95_000 }, async () => {
+  let count, branch, coffee, pastry, beforeCount, countedCoffee;
+  const openCounts = async (page) => {
+    await openDashboardPage(page, '/dashboard/inventory');
+    await page.getByRole('link', { name: 'Stock counts', exact: true }).click();
+    await page.waitForURL(`${site}/dashboard/inventory/counts`);
+    await page.getByRole('heading', { name: 'Stock counts', exact: true }).waitFor();
+  };
+  const details = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Stock count details', exact: true }) });
+  const selectCount = (page, id) => page.getByRole('button', { name: `Stock count details ${id.slice(0, 8)}`, exact: true }).click();
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    ({ branch, coffee, pastry } = await catalog(token));
+    beforeCount = await inventory(token, branch, coffee, pastry);
+    countedCoffee = beforeCount[0] > 0 ? beforeCount[0] - 1 : 1;
+    await openCounts(page);
+    await page.getByRole('button', { name: 'Start stock count' }).tap();
+    await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
+    await page.getByRole('checkbox', { name: `${coffee.name} ${coffee.sku}`, exact: true }).check();
+    await page.getByRole('checkbox', { name: `${pastry.name} ${pastry.sku}`, exact: true }).check();
+    const opened = writeResponse(page, '/stock-counts', 'POST');
+    await page.getByRole('button', { name: 'Start stock count' }).tap();
+    assert.equal((await opened).status(), 201);
+    count = await (await opened).json();
+
+    const panel = details(page);
+    await panel.getByRole('spinbutton', { name: `Counted quantity ${coffee.name} ${coffee.sku}` }).fill(String(countedCoffee));
+    await panel.getByRole('spinbutton', { name: `Counted quantity ${pastry.name} ${pastry.sku}` }).fill(String(beforeCount[1]));
+    assert.equal(await panel.getByText('Starting stock', { exact: true }).count(), 0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await screenshot(page, 'stock-count-staff-mobile', { fullPage: true });
+    const submitted = writeResponse(page, `/stock-counts/${count.id}/submit`, 'PATCH');
+    await panel.getByRole('button', { name: 'Submit count' }).tap();
+    assert.equal((await submitted).status(), 200);
+    await panel.getByText('Count submitted for review.').waitFor();
+    assert.equal(await panel.getByRole('radio', { name: 'Approve and adjust stock' }).count(), 0);
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), beforeCount);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  });
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    await openCounts(page);
+    await selectCount(page, count.id);
+    const panel = details(page);
+    const coffeeRow = panel.getByRole('row').filter({ hasText: coffee.name });
+    const difference = countedCoffee - beforeCount[0];
+    await coffeeRow.getByRole('cell').last().getByText(difference > 0 ? `+${difference}` : String(difference), { exact: true }).waitFor();
+    await panel.getByRole('radio', { name: 'Approve and adjust stock' }).check();
+    const reason = 'Shelf and backroom verified';
+    await panel.getByRole('textbox', { name: 'Review reason' }).fill(reason);
+    await screenshot(page, 'stock-count-manager-review');
+    const reconciled = writeResponse(page, `/stock-counts/${count.id}/review`, 'PATCH');
+    await panel.getByRole('button', { name: 'Save review' }).click();
+    assert.equal((await reconciled).status(), 200);
+    await panel.getByText('Reconciled', { exact: true }).waitFor();
+    await panel.getByText(reason, { exact: true }).waitFor();
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), [countedCoffee, beforeCount[1]]);
+    const ledger = await call(`/stock-movements?search=${count.id}`, { token });
+    assert.equal(ledger.body.length, 1);
+    assert.equal(ledger.body[0].type, 'ADJUSTMENT');
+    assert.equal(ledger.body[0].quantity, countedCoffee);
+    assert.equal(ledger.body[0].stockCountId, count.id);
+    await openDashboardPage(page, '/dashboard/stock-movements');
+    await page.getByText(`Stock count reference ${count.id.slice(0, 8)}`, { exact: true }).waitFor();
+
+    const stale = await call('/stock-counts', { token, method: 'POST', data: { branchId: branch.id, productIds: [coffee.id] } });
+    assert.equal(stale.status, 201);
+    const movement = await call('/stock-movements', { token, method: 'POST', data: { type: 'IN', branchId: branch.id, productId: coffee.id, quantity: 1 } });
+    assert.equal(movement.status, 201);
+    const submitted = await call(`/stock-counts/${stale.body.id}/submit`, { token, method: 'PATCH', data: { items: [{ productId: coffee.id, counted: countedCoffee }] } });
+    assert.equal(submitted.status, 200);
+    await openCounts(page);
+    await page.getByRole('combobox', { name: 'Status' }).selectOption('PENDING_REVIEW');
+    await selectCount(page, stale.body.id);
+    await panel.getByRole('radio', { name: 'Approve and adjust stock' }).check();
+    await panel.getByRole('textbox', { name: 'Review reason' }).fill('Additional stock arrived during the count');
+    await panel.getByRole('button', { name: 'Save review' }).click();
+    await panel.getByText('Stock changed after this count started.', { exact: false }).waitFor();
+    await panel.getByRole('radio', { name: 'Request a recount' }).check();
+    const recount = writeResponse(page, `/stock-counts/${stale.body.id}/review`, 'PATCH');
+    await panel.getByRole('button', { name: 'Save review' }).click();
+    assert.equal((await recount).status(), 200);
+    await panel.getByText('Recount required', { exact: true }).waitFor();
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), [countedCoffee + 1, beforeCount[1]]);
+  });
+});
+
+test('completed sales have a printable receipt with the saved prices and Thai labels', { timeout: 90_000 }, async () => {
+  const number = `RECEIPT-${randomUUID().slice(0, 8)}`;
+  let completed, draft, branch, coffee, pastry, managerToken, saleMovement;
+  const receiptPath = (id) => `${ordersRoute}/${id}/receipt`;
+  const printOptions = { format: 'A4', printBackground: true, margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' } };
+  const saveSample = async (filename, pdf) => {
+    const folder = process.env.STOREPILOT_BROWSER_ARTIFACTS;
+    if (!folder) return;
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, filename), pdf);
+  };
+
+  try {
+    await withPage(desktop, async (page) => {
+      ({ accessToken: managerToken } = await signIn(page, 'manager'));
+      ({ branch, coffee, pastry } = await catalog(managerToken));
+      const customers = await call('/customers', { token: managerToken });
+      assert.equal(customers.status, 200);
+      const customer = customers.body.find((item) => item.storeId === branch.storeId);
+      const create = async (status) => {
+        const result = await call('/sales-orders', { token: managerToken, method: 'POST', data: {
+          storeId: branch.storeId, branchId: branch.id, customerId: customer.id,
+          orderNumber: status === 'COMPLETED' ? number : `${number}-DRAFT`, status,
+          items: [{ productId: coffee.id, quantity: 2 }, { productId: pastry.id, quantity: 1 }],
+        } });
+        assert.equal(result.status, 201);
+        return result.body;
+      };
+      completed = await create('COMPLETED');
+      draft = await create('DRAFT');
+      const details = await call(`/sales-orders/${completed.id}`, { token: managerToken });
+      assert.equal(details.status, 200);
+      saleMovement = details.body.stockMovements.filter((item) => item.type === 'SALE').sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+      assert.equal(details.body.store.name, branch.store.name);
+
+      const changed = await call(`/products/${coffee.id}`, { token: managerToken, method: 'PATCH', data: { price: Number(coffee.price) + 42 } });
+      assert.equal(changed.status, 200);
+      await openDashboardPage(page, ordersRoute);
+      await orderButton(page, number).click();
+      await page.getByRole('dialog', { name: 'Order details' }).getByRole('link', { name: 'Open sales receipt' }).click();
+      await page.waitForURL(site + receiptPath(completed.id));
+      const sheet = page.getByRole('article');
+      await sheet.getByRole('heading', { name: 'Sales receipt', exact: true }).waitFor();
+      await sheet.getByText(branch.store.name, { exact: true }).waitFor();
+      await sheet.getByText(branch.name, { exact: true }).waitFor();
+      await sheet.getByText(number, { exact: true }).waitFor();
+      await sheet.getByText(customer.name, { exact: true }).waitFor();
+      assert.equal(await sheet.locator('time').getAttribute('datetime'), saleMovement.createdAt);
+      const coffeeRow = sheet.getByRole('row').filter({ hasText: coffee.name });
+      await coffeeRow.getByRole('cell', { name: `$${Number(coffee.price).toFixed(2)}`, exact: true }).waitFor();
+      await sheet.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Total', exact: true }) }).getByRole('cell', { name: `$${Number(completed.totalAmount).toFixed(2)}`, exact: true }).waitFor();
+      await page.evaluate(() => { window.print = () => { document.documentElement.dataset.printRequested = 'true'; }; });
+      await page.getByRole('button', { name: 'Print or save PDF' }).click();
+      assert.equal(await page.locator('html').getAttribute('data-print-requested'), 'true');
+      await page.emulateMedia({ media: 'print' });
+      assert.equal(await page.getByRole('navigation', { name: 'Receipt actions' }).count(), 0);
+      assert.match(await page.locator('html').evaluate((root) => getComputedStyle(root).colorScheme), /\blight\b/);
+      assert.equal(await sheet.evaluate((article) => getComputedStyle(article).backgroundColor), 'rgb(255, 255, 255)');
+      const pdf = await page.pdf(printOptions);
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+      assert(pdf.length > 5_000);
+      await saveSample('completed-sales-receipt-en.pdf', pdf);
+      await page.emulateMedia({ media: 'screen' });
+      await page.getByRole('link', { name: 'Sales orders', exact: true }).click();
+      await page.waitForURL(site + ordersRoute);
+      await orderButton(page, draft.orderNumber).click();
+      const draftPanel = page.getByRole('dialog', { name: 'Order details' });
+      await draftPanel.getByText('Draft', { exact: true }).waitFor();
+      assert.equal(await draftPanel.getByRole('link', { name: 'Open sales receipt' }).count(), 0);
+      await page.goto(site + receiptPath(draft.id));
+      await page.getByText('Receipt unavailable', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Print or save PDF' }).count(), 0);
+    });
+
+    await withPage(mobile, async (page) => {
+      await signIn(page, 'staff', 'th');
+      await page.goto(site + receiptPath(completed.id));
+      await page.getByRole('heading', { name: 'ใบเสร็จการขาย', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'พิมพ์หรือบันทึก PDF', exact: true }).waitFor();
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await screenshot(page, 'completed-sales-receipt-th-mobile', { fullPage: true });
+      await saveSample('completed-sales-receipt-th.pdf', await page.pdf(printOptions));
+    });
+
+    await withPage(desktop, async (page) => {
+      await page.goto(site + receiptPath(completed.id));
+      await page.waitForURL(`${site}/login`);
+      assert.equal(await page.getByText(number, { exact: true }).count(), 0);
+    });
+  } finally {
+    if (managerToken && coffee) {
+      const restored = await call(`/products/${coffee.id}`, { token: managerToken, method: 'PATCH', data: { price: Number(coffee.price) } });
+      assert.equal(restored.status, 200);
+    }
+  }
+});
+
+test('manager refunds selected quantities, retries a lost response safely, and exports the actual amount', { timeout: 90_000 }, async () => {
+  const orderNumber = `PARTIAL-${randomUUID().slice(0, 8)}`;
+  let order, branch, coffee, pastry, originalStock;
+  const panelFor = (page) => page.getByRole('dialog', { name: 'Order details' });
+  const selectRefund = (page) => panelFor(page).getByRole('button', { name: 'Refund selected items', exact: true });
+  const format = (value) => `$${Number(value).toFixed(2)}`;
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    ({ branch, coffee, pastry } = await catalog(token));
+    originalStock = await inventory(token, branch, coffee, pastry);
+    const placed = await call('/sales-orders', { token, method: 'POST', data: {
+      storeId: branch.storeId, branchId: branch.id, orderNumber,
+      items: [{ productId: coffee.id, quantity: 3 }, { productId: pastry.id, quantity: 1 }],
+    } });
+    assert.equal(placed.status, 201);
+    order = placed.body;
+    await openDashboardPage(page, ordersRoute);
+    await orderButton(page, orderNumber).tap();
+    await selectRefund(page).tap();
+    const form = panelFor(page).getByRole('form', { name: 'Refund selected items' });
+    const coffeeQty = form.getByRole('spinbutton', { name: `Qty to refund ${coffee.name} ${format(coffee.price)}`, exact: true });
+    await coffeeQty.fill('1');
+    await form.getByText(format(coffee.price), { exact: true }).last().waitFor();
+    await screenshot(page, 'partial-refund-manager-mobile');
+
+    const path = `/sales-orders/${order.id}/refunds`;
+    let recorded;
+    await page.route(api + path, async (route) => {
+      recorded = route.request().postDataJSON();
+      assert.equal((await route.fetch()).status(), 201);
+      await route.abort('failed');
+    }, { times: 1 });
+    await form.getByRole('button', { name: 'Record refund', exact: true }).tap();
+    await form.getByText('The refund result could not be confirmed.', { exact: false }).waitFor();
+    assert.equal(await coffeeQty.isDisabled(), true);
+    const refundResult = writeResponse(page, path, 'POST');
+    await form.getByRole('button', { name: 'Retry' }).tap();
+    const response = await refundResult;
+    assert.equal(response.status(), 201);
+    assert.deepEqual(response.request().postDataJSON(), recorded);
+    const updated = await response.json();
+    assert.equal(updated.refunds.length, 1);
+    assert.equal(Number(updated.refundedAmount), Number(coffee.price));
+    await panelFor(page).getByText('Partially refunded', { exact: true }).waitFor();
+    await panelFor(page).getByText(recorded.refundId, { exact: true }).waitFor();
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), [originalStock[0] - 2, originalStock[1] - 1]);
+    const ledger = await call(`/stock-movements?search=${recorded.refundId}`, { token });
+    assert.equal(ledger.status, 200);
+    assert.equal(ledger.body.length, 1);
+    assert.equal(ledger.body[0].salesRefundId, recorded.refundId);
+    assert.equal(ledger.body[0].quantity, 1);
+    await panelFor(page).getByRole('button', { name: 'Close', exact: true }).tap();
+
+    const search = queue(page).getByRole('searchbox', { name: 'Search orders' });
+    await search.fill(orderNumber);
+    await orderButton(page, orderNumber).waitFor();
+    await queue(page).getByRole('button', { name: 'Sales report CSV', exact: true }).tap();
+    const download = page.waitForEvent('download');
+    await queue(page).getByRole('form', { name: 'Sales report CSV' }).getByRole('button', { name: 'Export CSV', exact: true }).tap();
+    const csv = await readFile(await (await download).path(), 'utf8');
+    assert(csv.split('\r\n').some((row) => row.includes(orderNumber) && row.endsWith(`,"${Number(coffee.price).toFixed(2)}"`)));
+  });
+
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'staff');
+    await openDashboardPage(page, ordersRoute);
+    await orderButton(page, orderNumber).click();
+    await panelFor(page).getByText('Partially refunded', { exact: true }).waitFor();
+    assert.equal(await selectRefund(page).count(), 0);
+  });
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    await openDashboardPage(page, ordersRoute);
+    const row = orderRow(page, orderNumber);
+    await row.getByRole('button', { name: 'Record refund' }).click();
+    const confirmation = page.getByRole('alertdialog', { name: 'Confirm refund' });
+    await confirmation.getByText(format(Number(order.totalAmount) - Number(coffee.price)), { exact: true }).waitFor();
+    await confirmation.getByRole('button', { name: 'Record refund', exact: true }).click();
+    await row.getByText('Refunded', { exact: true }).waitFor();
+    assert.deepEqual(await inventory(token, branch, coffee, pastry), originalStock);
+  });
+});
+
+test('manager saves a repeat-customer segment and staff opens the itemized purchase history', { timeout: 85_000 }, async () => {
+  const suffix = randomUUID().slice(0, 8);
+  const customerName = `Repeat Buyer ${suffix}`;
+  const prospectName = `Prospect ${suffix}`;
+  const segmentName = `Repeat customers ${suffix}`;
+  const orderNumber = `CUSTOMER-HISTORY-${suffix}`;
+  const route = '/dashboard/customers';
+  const directory = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Customer list', exact: true }) });
+  const historyButton = (page) => directory(page).getByRole('button', { name: `Purchase history ${customerName}`, exact: true });
+  let segment, product, expectedSpend;
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch, coffee } = await catalog(token);
+    product = coffee;
+    const buy = async (name) => {
+      const result = await call('/customers', { token, method: 'POST', data: { name, storeId: branch.storeId } });
+      assert.equal(result.status, 201);
+      return result.body;
+    };
+    const customer = await buy(customerName);
+    await buy(prospectName);
+    for (const [number, quantity] of [[`${orderNumber}-1`, 1], [orderNumber, 2]]) {
+      const sale = await call('/sales-orders', { token, method: 'POST', data: {
+        orderNumber: number, customerId: customer.id, storeId: branch.storeId, branchId: branch.id,
+        items: [{ productId: coffee.id, quantity }],
+      } });
+      assert.equal(sale.status, 201);
+      if (quantity === 2) {
+        const refund = await call(`/sales-orders/${sale.body.id}/refunds`, { token, method: 'POST', data: {
+          refundId: randomUUID(), items: [{ salesOrderItemId: sale.body.items[0].id, quantity: 1 }],
+        } });
+        assert.equal(refund.status, 201);
+      }
+    }
+    expectedSpend = `$${(Number(coffee.price) * 2).toFixed(2)}`;
+    const requests = [];
+    page.on('request', (request) => {
+      if (request.method() === 'GET' && !request.isNavigationRequest() && request.frame().url() === site + route) requests.push(new URL(request.url()).pathname);
+    });
+    await page.goto(site + route);
+    await historyButton(page).waitFor();
+    assert(requests.includes('/api/customers/directory'));
+    assert(!requests.includes('/api/sales-orders'));
+
+    await page.getByRole('button', { name: 'Add segment', exact: true }).click();
+    const form = page.getByRole('form', { name: 'Add segment', exact: true });
+    await form.getByRole('textbox', { name: 'Segment name' }).fill(segmentName);
+    await form.getByRole('combobox', { name: 'Store' }).selectOption(branch.storeId);
+    await form.getByRole('spinbutton', { name: 'Minimum purchases' }).fill('2');
+    await form.getByRole('spinbutton', { name: 'Minimum net spend' }).fill(String(Number(coffee.price) * 2));
+    const saved = writeResponse(page, '/customers/segments', 'POST');
+    await form.getByRole('button', { name: 'Save segment' }).click();
+    assert.equal((await saved).status(), 201);
+    segment = await (await saved).json();
+    await page.getByRole('button', { name: `Apply segment ${segmentName}`, exact: true }).click();
+    await historyButton(page).waitFor();
+    assert.equal(await directory(page).getByText(prospectName, { exact: true }).count(), 0);
+    assert.equal(await directory(page).getByRole('combobox', { name: 'Segment' }).inputValue(), segment.id);
+    assert.equal(await directory(page).getByRole('combobox', { name: 'Store' }).inputValue(), branch.storeId);
+    assert(await historyButton(page).evaluate((button) => {
+      const scroller = button.closest('table')?.parentElement;
+      return scroller && scroller.scrollWidth <= scroller.clientWidth + 1;
+    }));
+    await screenshot(page, 'customer-segment-manager');
+  });
+
+  await withPage(mobile, async (page) => {
+    await signIn(page, 'staff');
+    await openDashboardPage(page, route);
+    assert.equal(await page.getByRole('button', { name: 'Add segment', exact: true }).count(), 0);
+    await directory(page).getByRole('combobox', { name: 'Segment' }).selectOption(segment.id);
+    await historyButton(page).tap();
+    const history = page.getByRole('dialog', { name: 'Purchase history' });
+    await history.getByText(customerName, { exact: true }).waitFor();
+    await history.getByText(expectedSpend, { exact: true }).first().waitFor();
+    const row = history.getByRole('row').filter({ has: page.getByText(orderNumber, { exact: true }) });
+    await row.getByText('Partially refunded', { exact: true }).waitFor();
+    await row.locator('summary').tap();
+    await row.getByText(product.name, { exact: true }).waitFor();
+    await row.getByText('Units refunded 1', { exact: true }).waitFor();
+    assert(await history.evaluate((panel) => panel.scrollWidth <= panel.clientWidth));
+    await screenshot(history, 'customer-purchase-history-mobile');
+    const triggerId = await historyButton(page).getAttribute('id');
+    await history.getByRole('button', { name: 'Close' }).tap();
+    await page.waitForFunction((id) => document.activeElement?.id === id, triggerId);
+  });
+});
+
+test('branch performance changes with Bangkok dates and compares branch sales and stock on desktop and mobile', { timeout: 90_000 }, async () => {
+  const route = '/dashboard/branch-performance';
+  const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const amount = (value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value));
+  const comparison = (page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Branch comparison', exact: true }) });
+  let branch, result;
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const catalogItems = await catalog(token);
+    branch = catalogItems.branch;
+    const { coffee } = catalogItems;
+    const order = await call('/sales-orders', { token, method: 'POST', data: {
+      orderNumber: `PERFORMANCE-${randomUUID().slice(0, 8)}`, storeId: branch.storeId, branchId: branch.id,
+      items: [{ productId: coffee.id, quantity: 2 }],
+    } });
+    assert.equal(order.status, 201);
+    const refund = await call(`/sales-orders/${order.body.id}/refunds`, { token, method: 'POST', data: {
+      refundId: randomUUID(), items: [{ salesOrderItemId: order.body.items[0].id, quantity: 1 }],
+    } });
+    assert.equal(refund.status, 201);
+    const responseFor = (date) => page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/api/statistics/branch-performance' && url.searchParams.get('startDate') === date && url.searchParams.get('endDate') === date && url.searchParams.get('storeId') === branch.storeId;
+    });
+    await openDashboardPage(page, route);
+    const period = page.getByRole('form', { name: 'Reporting period' });
+    const startInput = period.getByLabel('Start date');
+    const endInput = period.getByLabel('End date');
+    const formStore = period.getByRole('combobox', { name: 'Store' });
+    await formStore.selectOption(branch.storeId);
+    await endInput.fill('2001-01-01');
+    await period.getByRole('alert').waitFor();
+    assert(await period.getByRole('button', { name: 'Apply dates' }).isDisabled());
+    await startInput.fill('2001-01-01');
+    const past = responseFor('2001-01-01');
+    await period.getByRole('button', { name: 'Apply dates' }).click();
+    const pastResult = await (await past).json();
+    assert(pastResult.branches.length > 1);
+    assert(pastResult.branches.every((row) => row.completedOrders === 0 && Number(row.netSales) === 0 && row.knownStockUnits === 0));
+
+    await startInput.fill(today);
+    await endInput.fill(today);
+    const current = responseFor(today);
+    await period.getByRole('button', { name: 'Apply dates' }).click();
+    const response = await current;
+    assert.equal(response.status(), 200);
+    result = (await response.json()).branches.find((item) => item.id === branch.id);
+    assert(result.completedOrders > 0);
+    assert(Number(result.refunds) >= Number(coffee.price));
+    const onHand = (await call(`/inventory-stock?branchId=${branch.id}`, { token })).body.reduce((sum, item) => sum + item.quantity, 0);
+    assert.equal(result.knownStockUnits, onHand);
+    assert.equal(result.unknownStockProducts, 0);
+    const branchRow = comparison(page).getByRole('row').filter({ hasText: branch.name });
+    await branchRow.getByText(amount(result.netSales), { exact: true }).first().waitFor();
+    await branchRow.getByText(onHand.toLocaleString(), { exact: true }).first().waitFor();
+    await page.getByRole('heading', { name: 'Net sales by branch' }).waitFor();
+    await screenshot(page, 'branch-performance-desktop');
+  });
+
+  await withPage(mobile, async (page) => {
+    await signIn(page, 'staff');
+    await openDashboardPage(page, route);
+    await comparison(page).getByRole('row').filter({ hasText: branch.name }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await screenshot(page, 'branch-performance-mobile', { fullPage: true });
+  });
+});
+
+test('owners search activity on desktop and Thai mobile while staff cannot open it', { timeout: 90_000 }, async () => {
+  const orderNumber = `HISTORY-${randomUUID().slice(0, 8)}`;
+  await withPage(desktop, async (page) => {
+    const { accessToken: token, user } = await signIn(page, 'owner');
+    const { branch, coffee } = await catalog(token);
+    const sale = await call('/sales-orders', { token, method: 'POST', data: {
+      orderNumber, storeId: branch.storeId, branchId: branch.id,
+      items: [{ productId: coffee.id, quantity: 2 }],
+    } });
+    assert.equal(sale.status, 201);
+    const refund = await call(`/sales-orders/${sale.body.id}/refunds`, { token, method: 'POST', data: {
+      refundId: randomUUID(), items: [{ salesOrderItemId: sale.body.items[0].id, quantity: 1 }],
+    } });
+    assert.equal(refund.status, 201);
+    await openDashboardPage(page, activityRoute);
+    await page.getByRole('link', { name: 'Activity history', exact: true }).first().waitFor();
+    const form = page.getByRole('form', { name: 'Activity filters' });
+    const timeline = page.getByRole('list', { name: 'Activity timeline' });
+    const search = form.getByRole('searchbox', { name: 'Search activity' });
+    const apply = form.getByRole('button', { name: 'Apply filters', exact: true });
+    await search.fill(orderNumber.toLowerCase());
+    await apply.click();
+    await timeline.getByText('Sale completed', { exact: true }).waitFor();
+    await timeline.getByText('Refund issued', { exact: true }).waitFor();
+    assert.equal(await timeline.getByRole('listitem').count(), 2);
+    assert.equal(await timeline.getByText(user.name, { exact: true }).count(), 2);
+    assert.equal(await timeline.locator('time[datetime]').count(), 2);
+    await screenshot(page, 'owner-activity-desktop');
+
+    await form.getByRole('combobox', { name: 'Activity type' }).selectOption('REFUNDS');
+    await apply.click();
+    await timeline.getByText('Refund issued', { exact: true }).waitFor();
+    assert.equal(await timeline.getByRole('listitem').count(), 1);
+    await search.fill('no owner activity matches this search');
+    await apply.click();
+    await page.getByText('No activity found', { exact: true }).waitFor();
+    await page.route('**/api/activity?*', async (route) => {
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Service unavailable' }) });
+    });
+    await form.getByRole('button', { name: 'Clear filters', exact: true }).click();
+    await page.getByRole('button', { name: 'Retry' }).waitFor();
+    assert.equal(await page.getByText('No activity found', { exact: true }).count(), 0);
+    await page.unroute('**/api/activity?*');
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await timeline.getByRole('listitem').first().waitFor();
+  });
+
+  await withPage(mobile, async (page) => {
+    await signIn(page, 'owner', 'th');
+    await openDashboardPage(page, activityRoute);
+    const filters = page.getByRole('form', { name: 'ตัวกรองกิจกรรม' });
+    await filters.getByRole('searchbox').fill(orderNumber);
+    await filters.getByRole('button', { name: 'ใช้ตัวกรอง' }).tap();
+    const timeline = page.getByRole('list', { name: 'รายการกิจกรรม' });
+    await timeline.getByText('คืนเงินแล้ว', { exact: true }).waitFor();
+    assert.equal(await timeline.getByRole('listitem').count(), 2);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await screenshot(page, 'owner-activity-mobile', { fullPage: true });
+  });
+
+  await withPage(mobile, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    let activityRequests = 0;
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/activity') activityRequests++;
+    });
+    await page.goto(site + activityRoute);
+    await page.getByText('Activity history is available to store owners.', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Activity history', exact: true }).count(), 0);
+    assert.equal(activityRequests, 0);
+    assert.equal((await call('/activity', { token })).status, 403);
+  });
+});
+
+test('manager runs CSV bulk product import, opens and closes a cash shift with Z-Report, and views active sessions', { timeout: 90_000 }, async () => {
+  const suffix = randomUUID().slice(0, 8);
+  const sku = `CSV-${suffix}`;
+
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/products');
+    const importSection = page.locator('section').filter({ has: page.locator('textarea') }).first();
+    await importSection.locator('select').selectOption({ index: 1 });
+    const csvBox = importSection.locator('textarea').first();
+    await csvBox.fill(`sku,name,price,cost,category,openingStock\n${sku},Browser Espresso ${suffix},95,40,Coffee,5`);
+    await importSection.getByRole('button', { name: 'Preview (Dry-Run)', exact: true }).click();
+    await importSection.getByText('Valid rows: 1', { exact: false }).waitFor();
+    await importSection.getByRole('button', { name: 'Confirm import', exact: true }).click();
+    await importSection.getByText('Products imported successfully', { exact: false }).waitFor();
+
+    await openDashboardPage(page, '/dashboard/cash-shifts');
+    await page.getByRole('button', { name: 'Open cash shift', exact: true }).click();
+    await page.getByText('Cash shift opened', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close shift', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Close shift', exact: true }).last().click();
+    await page.getByText('Cash shift closed and reconciled', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Z-Report', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Print report', exact: true }).waitFor();
+
+    await openDashboardPage(page, '/dashboard/settings');
+    await page.getByRole('heading', { name: 'Active sessions', exact: true }).waitFor();
+  });
+});
+
+
+test('cashier uses F2 quick-scan, applies promo code and loyalty points, submits with Ctrl+Enter, and views receipt barcode', { timeout: 90_000 }, async () => {
+  const orderNumber = `POS-${randomUUID().slice(0, 8)}`;
+
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch, coffee } = await catalog(token);
+    const customers = await call('/customers', { token });
+    assert.equal(customers.status, 200);
+    const lina = customers.body.find((c) => c.name === 'Lina Wholesale') ?? customers.body[0];
+
+    await openDashboardPage(page, ordersRoute);
+    const form = page.getByRole('form', { name: 'Create order' });
+    await form.getByLabel('Order').fill(orderNumber);
+    await form.getByLabel('Branch').selectOption(branch.id);
+    await form.getByLabel('Customer').selectOption(lina.id);
+
+    // Use F2 shortcut to focus Quick-Scan and scan coffee SKU twice (+quantity)
+    await page.keyboard.press('F2');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+
+    await form.getByLabel('Promo code').fill('WELCOME10');
+    await form.getByLabel('Redeem points').fill('5');
+
+    // Submit with Ctrl+Enter
+    await page.keyboard.press('Control+Enter');
+    await form.getByText('Order created', { exact: false }).waitFor();
+
+    // Open details -> receipt and assert Code 39 SVG barcode renders
+    await orderButton(page, orderNumber).click();
+    await page.getByRole('dialog', { name: 'Order details' }).getByRole('link', { name: 'Open sales receipt' }).click();
+    const barcode = page.locator(`svg[role="img"][aria-label*="Order barcode: ${orderNumber.toUpperCase()}"]`);
+    await barcode.waitFor();
+    assert((await barcode.locator('rect').count()) > 20);
+  });
+});
+
+
+test('owner reviews Executive P&L, Operational Alerts bell, Expenses, Gift Cards, Webhooks, and Ctrl+K palette', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard');
+    await page.getByText('Executive P&L & Payment Mix', { exact: true }).waitFor();
+
+    // Operational Alerts bell
+    await page.getByRole('button', { name: 'Operational alerts', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Operational alerts' }).waitFor();
+
+    // Global Command Palette via Ctrl+K -> jump to Expenses
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Quick navigation' });
+    await palette.waitFor();
+    await palette.getByRole('searchbox').fill('expenses');
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/dashboard/expenses');
+    await page.getByRole('heading', { level: 1, name: 'Expenses', exact: true }).waitFor();
+
+    // Gift Cards page
+    await openDashboardPage(page, '/dashboard/gift-cards');
+    await page.getByRole('heading', { level: 1, name: 'Gift cards & credit', exact: true }).waitFor();
+
+    // Settings Webhooks panel
+    await openDashboardPage(page, '/dashboard/settings');
+    await page.getByText('Outbound Webhooks (HMAC-SHA256)', { exact: true }).waitFor();
+  });
+});

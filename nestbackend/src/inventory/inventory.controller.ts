@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -19,8 +20,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
+import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
 import { InventoryService } from './inventory.service';
 
@@ -45,8 +48,36 @@ export class InventoryController {
   }
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.inventoryService.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.inventoryService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @Get('reorder-rules')
+  @ApiOperation({ summary: 'List branch and product replenishment rules' })
+  reorderRules(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.inventoryService.findReorderRules({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Put('reorder-rules')
+  @ApiOperation({
+    summary: 'Set a minimum and target for an active product at a branch',
+  })
+  saveReorderRule(@Body() dto: SaveReorderRuleDto) {
+    return this.inventoryService.saveReorderRule(dto);
   }
 
   @Get(':id')

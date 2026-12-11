@@ -85,4 +85,26 @@ describe('StockMovementsService', () => {
   it('rejects deletion because stock movements are immutable', () => {
     expect(() => service.remove('movement-1')).toThrow(BadRequestException);
   });
+
+  it('lists stock movements with filters and finds a single movement', async () => {
+    const movement = { id: 'm-1', quantity: 5 };
+    const mockPrisma = prisma as unknown as {
+      stockMovement: { findMany: jest.Mock; findUniqueOrThrow: jest.Mock };
+    };
+    mockPrisma.stockMovement = {
+      findMany: jest.fn().mockResolvedValue([movement]),
+      findUniqueOrThrow: jest.fn().mockResolvedValue(movement),
+    };
+
+    await expect(
+      service.findAll({
+        branchId: 'b-1',
+        storeId: 's-1',
+        search: 'Latte',
+        page: 1,
+        limit: 10,
+      }),
+    ).resolves.toEqual([movement]);
+    await expect(service.findOne('m-1')).resolves.toBe(movement);
+  });
 });

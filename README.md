@@ -29,16 +29,37 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Next.js App Router dashboard with responsive app chrome
 - Thai/English language switching, defaulting to Thai
 - Light, dark, and system theme modes persisted in `localStorage`
-- Role-aware UI for `OWNER`, `MANAGER`, and `STAFF`
-- Backend RBAC as the source of truth for protected actions
-- Owner user administration: promote, demote, ban, unban, and delete users
-- Products, stores, branches, inventory, stock movements, customers, and sales orders
+- Role-aware UI for `OWNER`, `MANAGER`, and `STAFF` with global store switcher (`StoreContextProvider`) and per-store dynamic ISO-4217 currency & IANA timezone formatting
+- Backend RBAC as the source of truth for protected actions, tenant store scoping, owner self-lockout protection, refresh token family reuse revocation, active device session management (`GET/DELETE /api/auth/sessions`), and route-level rate limiting
+- Owner user administration: create, promote, demote, assign store/branch, ban, unban, and delete users
+- Products & Catalog: SKU + store-unique `barcode`, product variants (`parentProductId` / `variantAttributes`), bundle kits (`isBundle` / `ProductBundleItem` with automatic component stock deduction), CSV bulk product & opening-stock import with dry-run preview (`POST /api/products/import`), CSV export, and printable shelf/barcode labels
+- POS & Sales Orders: keyboard-first checkout (`F2` scanner focus, `Ctrl+Enter` submit), barcode/SKU quick-scan, single & split-tender multi-payment methods (`CASH`, `CARD`, `QR`, `TRANSFER`), discounts, VAT/tax calculation, store-scoped Promo Codes (`PERCENTAGE` / `FIXED`), customer loyalty points redemption & automatic earning, and printable receipts with Code 39 order barcodes
+- Branch Cash Drawer Shifts (`/dashboard/cash-shifts`): open/close shifts, mid-shift `CASH_IN` / `CASH_OUT` / `SAFE_DROP` movements, automated expected-cash & variance reconciliation (cash portion on split tenders), and printable End-of-Day Z-Reports
+- Operating Expenses & Net Profit P&L (`/dashboard/expenses`): track branch/store expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`), surfaced alongside COGS and Gross Profit in Branch Performance
+- Purchasing & Costing: supplier archival, PO cancellation/short-close, partial/full receipts with automatic Weighted Average Cost (WAC) recalculation, one-click low-stock PO generation, and printable Purchase Orders & Stock Transfer packing slips with Code 39 barcodes
+- Analytics, Alerts & Reporting: live Operational Alerts bell (`GET /api/statistics/alerts`), Branch Performance with COGS, Gross Profit, Operating Expenses, and Net Profit (evaluated in each store's IANA `Store.timezone`), plus formula-safe UTF-8 CSV exports across Sales Orders, Products, Customers, Purchases, Expenses, Inventory, Branch Performance, Cash Shifts, and Owner Activity logs
+- Observability & Quality Gates: structured JSON request logging with `X-Request-Id`, enriched `/api/health`, owner API error log lookup (`X-Error-Id`), OpenAPI schema contract check (`npm run openapi:check`), PostgreSQL backup/restore script (`scripts/backup-staging.ps1` with `-Staging`), non-root hardened Dockerfiles with `HEALTHCHECK`, Jest + Node LCOV coverage (`sonar-project.properties`), and `jscpd` duplication gate (`npm run lint:cpd`)
+- The customer directory shows net spend and completed purchase counts after refunds. Each customer has paginated purchase history with items and refunded amounts. Owners and managers can save store-specific segments using minimum completed purchases and net spend. Segment membership updates with sales and refunds.
+- The Sales Orders queue searches by order number or customer name and can filter by branch and status through `GET /api/sales-orders` (`search`, `branchId`, `status`)
+- The queue loads 20 orders per page, and `GET /api/sales-orders/summary` supplies the overall sales cards independently of those filters.
+- Sales CSV exports use the queue search, branch and status plus an inclusive Bangkok order-creation date range. They include all matching pages, original totals and cumulative amounts refunded on each sale.
+- Refund and delete dialogs show the order number and inventory impact before submitting the action.
+- Owners and managers can refund selected quantities from a completed sale. Refunds use the saved line totals and return exactly the selected units to branch stock. The sale remains completed until all units are refunded. Order details and stock movements show the refund reference.
+- Completed sales have a printable receipt in order details. Use the receipt's print action to print it or save it as a PDF from the browser.
+- Owners and managers can edit draft quantities and add items from the order details panel. Owners can remove saved items. `PATCH /api/sales-orders/:id/draft-items` saves the revised lines and total together, and stock moves when the draft is approved.
 - Inventory balance changes write an adjustment to the stock movement ledger with the acting user
+- Inventory shows low stock by product and branch. Owners and managers can set a minimum and a higher target, including for a product with no recorded balance. A balance at or below the minimum appears in the queue with the units needed to reach the target. Existing balances without a custom rule use a minimum of 10 and a target of 11.
+- Inventory → Stock counts lets staff submit physical counts for selected branch products. Owners and managers review the differences and record a reason before reconciling stock or requesting a recount.
+- Purchasing lets owners and managers maintain suppliers and place purchase orders. Staff can record deliveries in parts, see quantities still due, and use the delivery reference to look up stock movements.
+- Request a stock transfer with one or more products between active branches of the same store from Inventory. Owners and managers approve or cancel before receipt, and signed-in staff can record receipt. Receipt updates all balances and writes linked OUT and IN entries in one transaction. Approval and receipt both check available stock.
 - Stock movements use explicit product and branch selection. Owners and managers can approve orders and record refunds in the dashboard, with the acting user recorded in the ledger
 - Owners can archive products and branches while keeping existing balances, movement history, and order refunds available
 - Seeded business statistics from January 2025 through June 2026
 - Dashboard graphs for KPI cards, category mix, stacked activity, donut share, and ranked days
+- Branch performance compares completed order counts, gross and net sales, refunds, cancellations, and end-of-period stock for an inclusive Bangkok date range. Refunds and cancellations count on the day they were recorded. For legacy orders the report uses the available movement date or order timestamp. Incomplete stock history is shown with its known subtotal and the number of affected products.
+- Activity history gives owners a searchable timeline of sales order changes, refunds, stock transfers, stock adjustments, and user role changes. Entries retain the actor, affected records, and timestamp after a user or order is removed. Filter by activity type and Bangkok dates. The migration backfills retained operational records with evidence of the action. Role and order edits enter the timeline from the date the migration is deployed.
 - Standard API errors: `{ statusCode, code, message, path, timestamp }`
+- Server-side API error history in a JSON Lines file
 - Swagger API documentation
 - Optional Nginx reverse proxy profile for production-style routing
 
@@ -46,9 +67,11 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 
 ```text
 StorePilot/
-  nextjsfrontend/       Next.js dashboard UI
-  nestbackend/          NestJS API, Prisma schema, migrations, seed data
+  nextjsfrontend/       Next.js 16 dashboard UI + unit/Playwright tests
+  nestbackend/          NestJS 11 API, Prisma 7.7.0 schema, migrations, seed, unit/E2E tests
   nginx/                Optional reverse proxy config
+  scripts/              Operational scripts (PostgreSQL backup/restore)
+  sonar-project.properties  SonarQube / SonarCloud configuration (backend + frontend LCOV)
   docker-compose.yml    PostgreSQL, backend, frontend, optional Nginx
 ```
 
@@ -117,10 +140,15 @@ Important local values:
 POSTGRES_PORT=5433
 BACKEND_PORT=3001
 FRONTEND_PORT=3000
+FRONTEND_ORIGIN=http://localhost:3000
 NEXT_PUBLIC_API_URL=http://localhost:3001/api
+ENABLE_SWAGGER=true
+API_THROTTLE_LIMIT=120
+AUTH_THROTTLE_LIMIT=15
+API_ERROR_LOG_MAX_BYTES=5242880
 ```
 
-For running the Nest backend outside Docker, use `nestbackend/.env` with:
+For running the Nest backend outside Docker, copy `nestbackend/.env.example` to `nestbackend/.env` with:
 
 ```env
 DATABASE_URL=postgresql://storepilot:storepilot@localhost:5433/storepilot?schema=public
@@ -132,7 +160,7 @@ Prisma is pinned to `7.7.0` because Prisma `7.8.0` was quarantined by Windows De
 
 ## Demo Accounts
 
-After seeding, all demo users use password `password123`.
+The default seed gives all demo users the password `password123`.
 
 | Role | Email | Access |
 | --- | --- | --- |
@@ -148,8 +176,22 @@ The frontend hides unavailable controls for clarity, but backend RBAC remains th
 npm.cmd run db:generate
 npm.cmd run db:migrate
 npm.cmd run db:seed
+npm.cmd run lint:cpd
+npm.cmd run openapi:export
+npm.cmd run openapi:check
+npm.cmd run test:frontend:cov
+npm.cmd --workspace nestbackend run test:cov
 npm.cmd --workspace nestbackend run build
 npm.cmd --workspace nextjsfrontend run build
+```
+
+Backup or restore PostgreSQL running in Docker Compose (add `-Staging` for `compose.staging.yml`):
+
+```powershell
+.\scripts\backup-staging.ps1 -Action backup
+.\scripts\backup-staging.ps1 -Action backup -Staging
+.\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\storepilot-YYYYMMDD-HHMMSS.sql
+.\scripts\verify-backup-restore.ps1
 ```
 
 Run focused backend tests:
@@ -171,12 +213,26 @@ npm.cmd run db:deploy
 npm.cmd --workspace nestbackend run test:e2e -- --runInBand
 ```
 
-## Continuous Integration
+## Continuous Integration & Quality Gates
 
 The [pull request workflow](.github/workflows/ci.yml) uses Node 22 and a disposable
 PostgreSQL 16 service. It installs dependencies from the root lockfile, applies the
-checked-in migrations, and runs `npm run verify` and the full HTTP test suite.
-The tests create their own fixtures, so CI does not run the demo seed.
+checked-in migrations, and runs `npm run verify`, backend coverage thresholds (`test:cov`),
+frontend LCOV coverage (`test:frontend:cov`), code duplication check (`lint:cpd` `< 3%`),
+the full PostgreSQL HTTP E2E suite, and Chromium browser scenarios for Owner, Manager, and Staff.
+[sonar-project.properties](sonar-project.properties) wires both `nestbackend/coverage/lcov.info`
+and `nextjsfrontend/coverage/lcov.info` for SonarQube / SonarCloud analysis.
+
+To run the browser tests locally, point `STOREPILOT_BROWSER_DATABASE_URL` at a migrated,
+demo-seeded database whose name ends in `_test`. Use `npm.cmd run verify` to build the app
+and `npx.cmd playwright install chromium` to install the browser. Then run
+`npm.cmd run test:browser` with ports 3001 and 3100 free. Set
+`STOREPILOT_BROWSER_ARTIFACTS` to an output directory to save screenshots from the review.
+
+Authenticated dashboard GET requests reuse successful results for 30 seconds within the
+active access-token session and share identical in-flight requests. Sales order mutations
+invalidate the order cache and also invalidate inventory, movement, and statistics reads
+when stock changes.
 
 ## Docker Compose
 
@@ -206,24 +262,79 @@ Nginx listens on `http://localhost:8080` by default:
 
 Nginx is only a reverse proxy. It does not mask or rewrite API 400-series errors.
 
+### Private staging demo
+
+The staging Compose project uses its own PostgreSQL volume. Its Nginx proxy listens on loopback and serves the app and API on the same origin.
+
+Set `STAGING_DB_PASSWORD` to a random hex string, `STAGING_JWT_SECRET` to a separate random secret, and `STAGING_ORIGIN` to the preview's browser origin in the ignored `.env.staging` file. Set `STOREPILOT_DEMO_PASSWORD` in the current PowerShell session before seeding.
+
+```powershell
+docker compose --env-file .env.staging -f compose.staging.yml up -d --build --wait
+docker compose --env-file .env.staging -f compose.staging.yml exec -T -e STOREPILOT_DEMO_PASSWORD backend node dist/prisma/seed.js
+tailscale serve --bg http://127.0.0.1:3180
+```
+
+If the tailnet has HTTPS certificates disabled, use `tailscale serve --bg --http=80 http://127.0.0.1:3180` and set `STAGING_ORIGIN` to the resulting HTTP origin. Open the URL from a device signed in to the same tailnet. Seed only when initializing or intentionally resetting the demo database. Seeding replaces existing demo records.
+
+## API error log
+
+The API appends one JSON object per error handled by its global exception filter.
+The `X-Error-Id` response header carries the same ID. Users can copy it from the error message so an admin can find the matching log entry.
+Each entry contains a unique `id` (UUID), UTC `timestamp`, error `code`, `statusCode`,
+HTTP `method`, matched `route`, and authenticated `userId`. Requests without an
+authenticated user have a `null` user ID. Unmatched requests have a `null` route.
+The log records route templates and omits query strings, request headers, and bodies.
+
+Local development and Docker Compose both write to `nestbackend/logs/api-errors.jsonl`
+on the host. For a backend run outside Compose, `API_ERROR_LOG_FILE` can set a different
+path. The file is created on the first error and rotates automatically when its size exceeds
+`API_ERROR_LOG_MAX_BYTES` (default `5242880` bytes / 5 MB). Read it from the server
+filesystem or via `GET /api/activity/errors` as an Owner.
+
+```powershell
+Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
+```
+
 ## API Areas
 
-- `/api/auth`
+- `/api/auth` (including `PATCH /api/auth/password`, `POST /api/auth/logout-all`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`, and `HttpOnly` refresh cookies)
 - `/api/users`
 - `/api/stores`
 - `/api/branches`
 - `/api/categories`
-- `/api/products`
+- `/api/products` (including `barcode` support and `POST /api/products/import` for CSV bulk import with dry-run preview)
+- `/api/promo-codes` (`GET`, `POST`, `POST /api/promo-codes/validate`, `PATCH`, `DELETE`) for store-scoped percentage and fixed coupon rules
+- `/api/cash-shifts` (`GET /api/cash-shifts`, `POST /api/cash-shifts/open`, `POST /api/cash-shifts/:id/movements`, `PATCH /api/cash-shifts/:id/close`, `GET /api/cash-shifts/:id/z-report`) for branch cash drawer shifts, safe drops, and End-of-Day Z-Reports
+- `/api/expenses` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`) for store/branch operating expense tracking (with `startDate`/`endDate` store-timezone filtering and `ActivityEvent` audit logging)
+- `/api/gift-cards` (`GET`, `POST`, `POST /redeem`, `POST /:id/adjust`) for store gift cards and refund store-credit ledgers
+- `/api/webhooks` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`, `GET /:id/deliveries`, `POST /deliveries/:deliveryId/retry`) for owner-managed HMAC-SHA256 signed outbound webhooks (auto-dispatched on `SALE_COMPLETED`, `CASH_SHIFT_CLOSED`, `LOW_STOCK`, and `DAILY_DIGEST`)
+- `/api/notifications` (`GET /daily-digest`, `POST /daily-digest/send`) for owner daily P&L and operational alert summaries
 - `/api/inventory-stock`
+- `/api/inventory-stock/reorder-rules` for reading reorder rules and saving a rule via `PUT` as an Owner or Manager
+- `/api/stock-counts` lists counts and opens a starting snapshot. Use `GET /api/stock-counts/:id` for details and `PATCH /api/stock-counts/:id/submit` for counted quantities. Owners and managers use `PATCH /api/stock-counts/:id/review` with `RECONCILE` or `RECOUNT` and a reason.
 - `/api/stock-movements`
 - `/api/statistics`
-- `/api/customers`
+- `/api/statistics/alerts` returns live operational alerts (low stock, pending transfers/stock counts, and non-zero cash shift variances).
+- `/api/statistics/executive-summary` returns store Net Sales, COGS, Gross Profit, Operating Expenses, Net Profit, and payment-method mix.
+- `/api/statistics/branch-performance` accepts `startDate`, `endDate`, and optional `storeId` (returns COGS, Gross Profit, Operating Expenses, and Net Profit in the store's timezone).
+- Owner-only `GET /api/activity` accepts `category` (`SALES`, `REFUNDS`, `TRANSFERS`, `ADJUSTMENTS`, `PURCHASES`, `COUNTS`, `CATALOG`, `ROLES`, or `SHIFTS`), `search`, optional `startDate` and `endDate` (evaluated in the store timezone), `storeId`, `branchId`, and pagination. It returns newest-first `events` and `hasMore`. `GET /api/activity/errors` lets owners look up rotated `api-errors.jsonl` records by `X-Error-Id`.
+- `/api/customers` (including `GET/POST /api/customers/:id/points` for customer loyalty points ledger and `POST /api/customers/import` for dry-run/commit bulk CSV import)
+- `/api/customers/directory` supports `search`, `storeId`, `segmentId`, and pagination. `/api/customers/:id/purchases` lists completed and refunded purchase history.
+- `/api/customers/segments` lists saved segments. Owners and managers can create segments, replace their rules via `PUT /api/customers/segments/:id`, and delete segments.
 - `/api/sales-orders`
+- `/api/sales-orders/report` with required `startDate` and `endDate` and optional `branchId`, `status`, `search`, and `storeId`
+- `POST /api/sales-orders/:id/refunds` records `{ refundId, items: [{ salesOrderItemId, quantity }] }` for an owner or manager. Reuse the same refund ID and quantities when retrying. The full-refund action refunds any remaining units.
+- `/api/stock-transfers` for listing and requesting transfers, with `PATCH /api/stock-transfers/:id/approve`, `PATCH /api/stock-transfers/:id/receive`, and `PATCH /api/stock-transfers/:id/cancel`
+- `/api/suppliers` for listing store suppliers. Owners and managers can add suppliers and update their contact details; owners can archive suppliers (`DELETE /api/suppliers/:id`) once open purchase orders are closed.
+- `/api/purchase-orders` for listing and viewing purchases. Owners and managers can place orders with a supplier and products from the branch store, or cancel/short-close open orders via `PATCH /api/purchase-orders/:id/cancel`. Filter by `view=awaiting`, `view=received`, or `view=cancelled`, branch, or supplier/order search.
+- `POST /api/purchase-orders/:id/receipts` records partial or full deliveries. Reuse the same `receiptId` and items when retrying a delivery. Each received quantity adds stock and creates an `IN` ledger entry linked to the receipt.
 - `/api/sales-order-items`
-- `/api/health`
+- `/api/health` (returns DB status, latency, uptime, RSS memory MB, and Node version; every API response also sets `X-Request-Id`)
 
 ### Inventory history
 
+- A reconciled stock count writes an absolute `ADJUSTMENT` with its reference and reason for each discrepancy. If any counted product has a stock movement after the starting snapshot, reconciliation returns `STALE_STOCK_COUNT` and the reviewer can request a recount.
 - `POST`, `PATCH`, and `DELETE /api/inventory-stock` record an absolute `ADJUSTMENT` for the opening balance, new balance, or zero on removal.
 - `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded.
+- Branches and products with outstanding purchase quantities must receive them before archival. A branch with purchase history stays linked to its store.
 - A store with protected inventory or sales history returns `409` when deleted.
