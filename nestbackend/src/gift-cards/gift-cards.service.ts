@@ -19,6 +19,7 @@ import {
   AdjustGiftCardDto,
   CreateGiftCardDto,
   RedeemGiftCardDto,
+  TopUpGiftCardDto,
 } from './dto/gift-card.dto';
 
 @Injectable()
@@ -166,6 +167,42 @@ export class GiftCardsService {
             : GiftCardTransactionType.ADJUSTMENT,
           amount: delta,
           note: dto.note?.trim() || 'Balance adjustment',
+        },
+      });
+      return updated;
+    });
+  }
+
+  async topUp(id: string, dto: TopUpGiftCardDto, user?: CurrentUser) {
+    const amount = new Decimal(dto.amount).toDecimalPlaces(2);
+    if (amount.lessThanOrEqualTo(0)) {
+      throw new BadRequestException('Top-up amount must be positive');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const card = await tx.giftCard.findUnique({ where: { id } });
+      if (!card) {
+        throw new NotFoundException(`Gift card ${id} not found`);
+      }
+      assertStoreAccess(user, card.storeId);
+      if (!card.isActive) {
+        throw new BadRequestException('Cannot top up an inactive gift card');
+      }
+      if (card.expiresAt && new Date() > card.expiresAt) {
+        throw new BadRequestException('Cannot top up an expired gift card');
+      }
+      const nextBalance = new Decimal(card.balance)
+        .add(amount)
+        .toDecimalPlaces(2);
+      const updated = await tx.giftCard.update({
+        where: { id: card.id },
+        data: { balance: nextBalance },
+      });
+      await tx.giftCardTransaction.create({
+        data: {
+          giftCardId: card.id,
+          type: GiftCardTransactionType.ISSUE,
+          amount,
+          note: dto.note?.trim() || 'Gift card top-up',
         },
       });
       return updated;

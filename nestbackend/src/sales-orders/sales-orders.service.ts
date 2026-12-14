@@ -512,7 +512,7 @@ export class SalesOrdersService {
 
   async findPublicReceipt(token: string) {
     const cleanToken = token.trim();
-    if (!cleanToken || cleanToken.length < 12) {
+    if (!/^[A-Za-z0-9_-]{12,64}$/.test(cleanToken)) {
       throw new NotFoundException('Receipt not found');
     }
     const order = await this.prisma.salesOrder.findUnique({
@@ -580,7 +580,15 @@ export class SalesOrdersService {
           message: 'Only completed sales can be refunded',
         });
 
-      return this.recordRefund(tx, order, actorId, dto.refundId, dto.items);
+      return this.recordRefund(
+        tx,
+        order,
+        actorId,
+        dto.refundId,
+        dto.items,
+        undefined,
+        dto.refundToGiftCard ? { giftCardCode: dto.giftCardCode } : undefined,
+      );
     });
   }
 
@@ -598,6 +606,7 @@ export class SalesOrdersService {
     refundId: string,
     requested?: CreateSalesRefundDto['items'],
     customerId?: string,
+    storeCredit?: { giftCardCode?: string },
   ) {
     const refund = planSalesRefund(order.items, requested);
     const claim = await tx.salesRefund.createMany({
@@ -636,7 +645,18 @@ export class SalesOrdersService {
       productReturnCount: refund.units,
     });
 
-    return tx.salesOrder.update({
+    let issuedGiftCardCode: string | undefined;
+    if (storeCredit) {
+      issuedGiftCardCode = await this.issueRefundGiftCard(
+        tx,
+        order,
+        refundId,
+        refund.amount,
+        storeCredit.giftCardCode,
+      );
+    }
+
+    const updatedOrder = await tx.salesOrder.update({
       where: { id: order.id },
       data: {
         customerId,
@@ -653,6 +673,70 @@ export class SalesOrdersService {
       },
       include: orderDetailInclude,
     });
+    return issuedGiftCardCode
+      ? { ...updatedOrder, issuedGiftCardCode }
+      : updatedOrder;
+  }
+
+  private async issueRefundGiftCard(
+    tx: Prisma.TransactionClient,
+    order: SaleWithItems,
+    refundId: string,
+    amount: Decimal,
+    rawCode?: string,
+  ): Promise<string> {
+    const trimmed = rawCode?.trim().toUpperCase();
+    if (trimmed) {
+      const existing = await tx.giftCard.findUnique({
+        where: { storeId_code: { storeId: order.storeId, code: trimmed } },
+      });
+      if (!existing) {
+        throw new NotFoundException(`Gift card ${trimmed} not found`);
+      }
+      if (!existing.isActive) {
+        throw new BadRequestException('Gift card is inactive');
+      }
+      const nextBalance = new Decimal(existing.balance)
+        .add(amount)
+        .toDecimalPlaces(2);
+      await tx.giftCard.update({
+        where: { id: existing.id },
+        data: { balance: nextBalance },
+      });
+      await tx.giftCardTransaction.create({
+        data: {
+          giftCardId: existing.id,
+          salesOrderId: order.id,
+          type: GiftCardTransactionType.REFUND_CREDIT,
+          amount,
+          note: `Store credit refund for ${order.orderNumber}`,
+        },
+      });
+      return existing.code;
+    }
+
+    const mintedCode = `SC-${order.orderNumber
+      .replace(/[^A-Z0-9]/gi, '')
+      .slice(-8)
+      .toUpperCase()}-${refundId.slice(0, 6).toUpperCase()}`;
+    await tx.giftCard.create({
+      data: {
+        storeId: order.storeId,
+        code: mintedCode,
+        initialBalance: amount,
+        balance: amount,
+        customerId: order.customerId ?? null,
+        transactions: {
+          create: {
+            salesOrderId: order.id,
+            type: GiftCardTransactionType.REFUND_CREDIT,
+            amount,
+            note: `Store credit refund for ${order.orderNumber}`,
+          },
+        },
+      },
+    });
+    return mintedCode;
   }
 
   private async reverseRemainingSale(

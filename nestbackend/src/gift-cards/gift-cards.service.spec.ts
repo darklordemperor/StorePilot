@@ -153,5 +153,36 @@ describe('GiftCardsService', () => {
         manager,
       ),
     ).toEqual({ id: 'gc-1', balance: '30.00' });
+
+    tx.giftCard.findUnique.mockResolvedValueOnce({
+      id: 'gc-1',
+      storeId: 's-1',
+      isActive: false,
+      balance: '30',
+    });
+    await expect(
+      service.topUp('gc-1', { amount: 25 }, manager),
+    ).rejects.toThrow(BadRequestException);
+
+    tx.giftCard.findUnique.mockResolvedValueOnce({
+      id: 'gc-1',
+      storeId: 's-1',
+      isActive: true,
+      expiresAt: null,
+      balance: '30',
+    });
+    tx.giftCard.update.mockResolvedValueOnce({ id: 'gc-1', balance: '55.00' });
+    expect(
+      await service.topUp('gc-1', { amount: 25, note: 'Cash top-up' }, manager),
+    ).toEqual({ id: 'gc-1', balance: '55.00' });
+    expect(tx.giftCardTransaction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          giftCardId: 'gc-1',
+          type: 'ISSUE',
+          note: 'Cash top-up',
+        }) as unknown,
+      }),
+    );
   });
 });

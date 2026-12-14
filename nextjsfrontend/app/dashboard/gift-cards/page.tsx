@@ -29,6 +29,7 @@ export default function GiftCardsPage() {
 
   const [code, setCode] = useState("");
   const [initialBalance, setInitialBalance] = useState("50");
+  const [topUpAmounts, setTopUpAmounts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<ApiError | string>("");
 
@@ -56,10 +57,12 @@ export default function GiftCardsPage() {
 
   async function handleTopUp(id: string) {
     if (!auth?.accessToken || saving) return;
+    const amount = Number(topUpAmounts[id] ?? "25");
+    if (!Number.isFinite(amount) || amount <= 0) return;
     setSaving(true);
     setActionError("");
     try {
-      await api.adjustGiftCard(auth.accessToken, id, { amount: 10, note: "Store credit top-up" });
+      await api.topUpGiftCard(auth.accessToken, id, { amount, note: "Gift card top-up" });
       clearResourceCache("/gift-cards");
       cards.reload();
     } catch (err) {
@@ -98,15 +101,27 @@ export default function GiftCardsPage() {
                 formatDateTime(card.createdAt),
                 ...(canEdit
                   ? [
-                      <button
-                        key="topup"
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleTopUp(card.id)}
-                        className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-primary hover:bg-selected/40 disabled:opacity-50"
-                      >
-                        <Gift size={14} aria-hidden="true" /> +10
-                      </button>,
+                      <div key="topup" className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          aria-label={`${t("topUpGiftCard")} ${card.code}`}
+                          value={topUpAmounts[card.id] ?? "25"}
+                          onChange={(e) =>
+                            setTopUpAmounts((current) => ({ ...current, [card.id]: e.target.value }))
+                          }
+                          className="h-9 w-20 rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
+                        />
+                        <button
+                          type="button"
+                          disabled={saving || !card.isActive}
+                          onClick={() => handleTopUp(card.id)}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-md border border-control-border bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-surface-muted disabled:opacity-50"
+                        >
+                          <Gift size={14} aria-hidden="true" /> {t("topUpGiftCard")}
+                        </button>
+                      </div>,
                     ]
                   : []),
               ])}

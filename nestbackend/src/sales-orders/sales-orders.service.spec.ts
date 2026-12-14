@@ -1019,6 +1019,9 @@ describe('SalesOrdersService', () => {
 
     await expect(service.findPublicReceipt('short')).rejects.toThrow();
     await expect(
+      service.findPublicReceipt('bad!token$chars@12345'),
+    ).rejects.toThrow();
+    await expect(
       service.findPublicReceipt('missing-token-123456'),
     ).rejects.toThrow();
     await expect(
@@ -1027,5 +1030,66 @@ describe('SalesOrdersService', () => {
     await expect(
       service.findPublicReceipt('valid-token-12345678'),
     ).resolves.toEqual(expect.objectContaining({ orderNumber: 'SO-PUB-1' }));
+  });
+
+  it('issues store-credit gift card atomically when refundToGiftCard is enabled', async () => {
+    const refundOrder = {
+      id: 'order-sc-1',
+      orderNumber: 'SO-5001',
+      status: SalesOrderStatus.COMPLETED,
+      storeId: 'store-1',
+      branchId: 'branch-1',
+      customerId: 'cust-1',
+      totalAmount: new Decimal('20.00'),
+      refundedAmount: new Decimal('0.00'),
+      items: [
+        {
+          id: 'item-1',
+          productId: 'prod-1',
+          quantity: 2,
+          refundedQuantity: 0,
+          unitPrice: new Decimal('10.00'),
+          lineTotal: new Decimal('20.00'),
+        },
+      ],
+    };
+    tx.$queryRaw = jest.fn().mockResolvedValue([{ id: refundOrder.id }]);
+    tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(refundOrder);
+    tx.salesRefund = {
+      findUnique: jest.fn().mockResolvedValueOnce(null),
+      createMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+    };
+    tx.salesRefundLine = {
+      createMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+    };
+    const createGiftCard = jest.fn().mockResolvedValue({ id: 'gc-new' });
+    tx.giftCard.create = createGiftCard;
+    tx.salesOrder.update.mockResolvedValueOnce({
+      ...refundOrder,
+      status: SalesOrderStatus.REFUNDED,
+      refundedAmount: new Decimal('20.00'),
+    });
+
+    const res = await service.refund(
+      refundOrder.id,
+      {
+        refundId: '11111111-1111-4111-8111-111111111111',
+        items: [{ salesOrderItemId: 'item-1', quantity: 2 }],
+        refundToGiftCard: true,
+      },
+      'user-1',
+    );
+    expect(createGiftCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          storeId: 'store-1',
+          code: 'SC-SO5001-111111',
+          customerId: 'cust-1',
+        }) as unknown,
+      }),
+    );
+    expect(res).toEqual(
+      expect.objectContaining({ issuedGiftCardCode: 'SC-SO5001-111111' }),
+    );
   });
 });

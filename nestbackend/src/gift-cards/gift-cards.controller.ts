@@ -22,6 +22,7 @@ import {
   AdjustGiftCardDto,
   CreateGiftCardDto,
   RedeemGiftCardDto,
+  TopUpGiftCardDto,
 } from './dto/gift-card.dto';
 import { GiftCardsService } from './gift-cards.service';
 
@@ -71,5 +72,15 @@ export class GiftCardsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.giftCardsService.adjust(id, dto, user);
+  }
+
+  @Post(':id/top-up')
+  @Roles(Role.OWNER, Role.MANAGER)
+  topUp(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TopUpGiftCardDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.giftCardsService.topUp(id, dto, user);
   }
 }

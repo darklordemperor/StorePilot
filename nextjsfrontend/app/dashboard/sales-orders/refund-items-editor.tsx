@@ -26,6 +26,8 @@ export function RefundItemsEditor({
   const { auth } = useAuth();
   const { t } = usePreferences();
   const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [refundToGiftCard, setRefundToGiftCard] = useState(false);
+  const [giftCardCode, setGiftCardCode] = useState("");
   const [pending, setPending] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -56,7 +58,10 @@ export function RefundItemsEditor({
     try {
       const request = attempt.current ?? { id: createClientReference(), items };
       attempt.current = request;
-      const updated = await api.refundSalesOrder(auth.accessToken, order.id, request.id, request.items);
+      const updated = await api.refundSalesOrder(auth.accessToken, order.id, request.id, request.items, {
+        refundToGiftCard,
+        giftCardCode: giftCardCode.trim() || undefined,
+      });
       attempt.current = null;
       onSaved(updated);
     } catch (failure) {
@@ -119,6 +124,28 @@ export function RefundItemsEditor({
           <dt>{t("estimatedRefundAmount")}</dt>
           <dd>{formatCurrency(estimateInCents / 100)}</dd>
         </dl>
+        <div className="space-y-2 rounded-md border border-ui-border bg-surface-muted/40 p-3 text-sm">
+          <label className="inline-flex items-center gap-2 font-semibold text-foreground">
+            <input
+              type="checkbox"
+              checked={refundToGiftCard}
+              onChange={(e) => setRefundToGiftCard(e.target.checked)}
+              disabled={pending}
+            />
+            {t("refundToGiftCard")}
+          </label>
+          {refundToGiftCard ? (
+            <input
+              type="text"
+              value={giftCardCode}
+              onChange={(e) => setGiftCardCode(e.target.value)}
+              placeholder={t("refundGiftCardCodePlaceholder")}
+              maxLength={40}
+              disabled={pending}
+              className={`${orderFieldClass} mt-1 uppercase`}
+            />
+          ) : null}
+        </div>
         <RequestErrorNotice
           error={error}
           message={

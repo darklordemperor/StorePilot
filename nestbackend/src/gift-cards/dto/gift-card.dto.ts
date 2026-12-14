@@ -77,3 +77,17 @@ export class AdjustGiftCardDto {
   @MaxLength(200)
   note?: string;
 }
+
+export class TopUpGiftCardDto {
+  @ApiProperty({ minimum: 0.01, example: 25 })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  amount: number;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  note?: string;
+}
