@@ -47,5 +47,18 @@ describe('NotificationsService', () => {
       'DAILY_DIGEST',
       expect.objectContaining({ storeId: 'store-1' }),
     );
+
+    const prisma = {
+      store: { findMany: jest.fn().mockResolvedValue([{ id: 'store-1' }]) },
+    };
+    const scheduled = new NotificationsService(
+      statisticsService as never,
+      webhooksService as never,
+      prisma as never,
+    );
+    expect(await scheduled.runScheduledDigest()).toEqual({
+      dispatchedStores: 1,
+    });
+    scheduled.onModuleDestroy();
   });
 });
