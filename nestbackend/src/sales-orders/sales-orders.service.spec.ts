@@ -1005,4 +1005,27 @@ describe('SalesOrdersService', () => {
       ).rejects.toThrow();
     }
   });
+
+  it('serves completed public receipts by signed token and hides drafts or invalid tokens', async () => {
+    prisma.salesOrder.findUnique = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: SalesOrderStatus.DRAFT })
+      .mockResolvedValueOnce({
+        orderNumber: 'SO-PUB-1',
+        status: SalesOrderStatus.COMPLETED,
+        totalAmount: 25,
+      });
+
+    await expect(service.findPublicReceipt('short')).rejects.toThrow();
+    await expect(
+      service.findPublicReceipt('missing-token-123456'),
+    ).rejects.toThrow();
+    await expect(
+      service.findPublicReceipt('draft-token-12345678'),
+    ).rejects.toThrow();
+    await expect(
+      service.findPublicReceipt('valid-token-12345678'),
+    ).resolves.toEqual(expect.objectContaining({ orderNumber: 'SO-PUB-1' }));
+  });
 });

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -250,6 +250,7 @@ export class SalesOrdersService {
         const salesOrder = await tx.salesOrder.create({
           data: {
             orderNumber: dto.orderNumber,
+            receiptToken: randomBytes(18).toString('base64url'),
             status,
             subtotal,
             discountAmount,
@@ -507,6 +508,41 @@ export class SalesOrdersService {
       where: { id },
       include: orderDetailInclude,
     });
+  }
+
+  async findPublicReceipt(token: string) {
+    const cleanToken = token.trim();
+    if (!cleanToken || cleanToken.length < 12) {
+      throw new NotFoundException('Receipt not found');
+    }
+    const order = await this.prisma.salesOrder.findUnique({
+      where: { receiptToken: cleanToken },
+      select: {
+        orderNumber: true,
+        status: true,
+        subtotal: true,
+        discountAmount: true,
+        taxAmount: true,
+        totalAmount: true,
+        refundedAmount: true,
+        paymentMethod: true,
+        createdAt: true,
+        store: { select: { name: true, currency: true, timezone: true } },
+        branch: { select: { name: true, address: true } },
+        items: {
+          select: {
+            quantity: true,
+            unitPrice: true,
+            lineTotal: true,
+            product: { select: { name: true, sku: true } },
+          },
+        },
+      },
+    });
+    if (!order || order.status === SalesOrderStatus.DRAFT) {
+      throw new NotFoundException('Receipt not found');
+    }
+    return order;
   }
 
   refund(id: string, dto: CreateSalesRefundDto, actorId: string) {

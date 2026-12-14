@@ -211,6 +211,17 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
         </tfoot>
       </table>
       <Code39Barcode value={order.orderNumber} label={t("salesReceiptBarcode")} />
+      {order.receiptToken ? (
+        <div className="mt-4 border-t border-ui-border pt-3 text-center text-xs text-foreground-secondary">
+          <div className="font-semibold">{t("publicReceiptLink")}</div>
+          <Link
+            href={`/receipt/${order.receiptToken}`}
+            className="mt-1 inline-block break-all font-mono text-primary underline"
+          >
+            /receipt/{order.receiptToken}
+          </Link>
+        </div>
+      ) : null}
     </article>
   );
 }
