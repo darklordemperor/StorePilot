@@ -52,6 +52,8 @@ export class StatisticsController {
     );
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
   @Get('inventory-valuation')
   inventoryValuation(
     @Query('storeId') storeId: string | undefined,
@@ -70,11 +72,15 @@ export class StatisticsController {
   staffPerformance(
     @Query('storeId') storeId: string | undefined,
     @Query('commissionRate') commissionRate: string | undefined,
+    @Query('startDate') startDate: string | undefined,
+    @Query('endDate') endDate: string | undefined,
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.statisticsService.staffPerformance(
       resolveTenantStoreId(user, storeId),
       commissionRate ? Number(commissionRate) : 2,
+      startDate,
+      endDate,
     );
   }
 

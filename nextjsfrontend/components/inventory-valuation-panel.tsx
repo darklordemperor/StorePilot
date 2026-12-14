@@ -15,18 +15,28 @@ export function InventoryValuationPanel() {
   const { t } = usePreferences();
   const { activeStoreId } = useStoreContext();
   const [days, setDays] = useState(30);
+  const [deadStockOnly, setDeadStockOnly] = useState(false);
   const load = useCallback(
     (token: string) => api.inventoryValuation(token, { storeId: activeStoreId || undefined, deadStockDays: days }),
     [activeStoreId, days],
   );
   const resource = useApiResource(load);
   const data = resource.data;
+  const visibleItems = (data?.items ?? []).filter((item) => !deadStockOnly || item.isDeadStock);
 
   return (
     <Section
       title={t("inventoryValuationTitle")}
       aside={
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex h-9 items-center gap-1.5 rounded-md border border-control-border bg-surface px-2.5 text-xs font-semibold text-foreground">
+            <input
+              type="checkbox"
+              checked={deadStockOnly}
+              onChange={(e) => setDeadStockOnly(e.target.checked)}
+            />
+            {t("deadStockOnly")}
+          </label>
           <select
             aria-label={t("deadStockCount")}
             value={days}
@@ -72,10 +82,10 @@ export function InventoryValuationPanel() {
             <StatCard label={t("deadStockCount")} value={String(data.deadStockCount)} change={`${data.deadStockDays}d`} tone="amber" />
             <StatCard label={t("deadStockCount")} value={formatCurrency(data.deadStockCostValue)} change="Cost tied up" tone="amber" />
           </div>
-          {data.items.length > 0 ? (
+          {visibleItems.length > 0 ? (
             <DataTable
               columns={[t("sku"), t("name"), t("quantity"), t("totalCostValue"), t("totalRetailValue"), t("status")]}
-              rows={data.items.slice(0, 15).map((item) => [
+              rows={visibleItems.slice(0, 15).map((item) => [
                 <span key="sku" className="font-mono text-xs">{item.sku}</span>,
                 item.name,
                 item.quantity,

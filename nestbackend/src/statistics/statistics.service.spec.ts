@@ -429,7 +429,23 @@ describe('StatisticsService', () => {
         },
       ]);
 
-      const perf = await service.staffPerformance('s-1', 5);
+      const perf = await service.staffPerformance(
+        's-1',
+        5,
+        '2026-07-01',
+        '2026-07-31',
+      );
+      expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            storeId: 's-1',
+            createdAt: {
+              gte: new Date('2026-07-01T00:00:00.000Z'),
+              lt: new Date('2026-08-01T00:00:00.000Z'),
+            },
+          }) as unknown,
+        }),
+      );
       expect(perf.commissionRate).toBe(5);
       expect(perf.leaderboard[0].userId).toBe('u-2');
       expect(perf.leaderboard[0].estimatedCommission).toBe(25);

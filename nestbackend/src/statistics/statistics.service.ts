@@ -518,11 +518,25 @@ export class StatisticsService {
     };
   }
 
-  async staffPerformance(storeId?: string, rawRate = 2) {
+  async staffPerformance(
+    storeId?: string,
+    rawRate = 2,
+    startDate?: string,
+    endDate?: string,
+  ) {
     const commissionRate = Math.min(
       50,
       Math.max(0, Number.isFinite(rawRate) ? rawRate : 2),
     );
+    const createdAt: { gte?: Date; lt?: Date } = {};
+    if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      createdAt.gte = new Date(`${startDate}T00:00:00.000Z`);
+    }
+    if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+      const nextDay = new Date(`${endDate}T00:00:00.000Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      createdAt.lt = nextDay;
+    }
     const orders = await this.prisma.salesOrder.findMany({
       where: {
         status: {
@@ -530,6 +544,7 @@ export class StatisticsService {
         },
         userId: { not: null },
         ...(storeId ? { storeId } : {}),
+        ...(createdAt.gte || createdAt.lt ? { createdAt } : {}),
       },
       select: {
         userId: true,

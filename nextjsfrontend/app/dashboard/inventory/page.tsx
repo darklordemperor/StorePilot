@@ -145,9 +145,11 @@ export default function InventoryPage() {
         <StockTransferQueue inventory={data} onReceived={() => { clearResourceCache("/inventory-stock", "/stock-movements"); reload(); }} />
       </div>
 
-      <div className="mt-6">
-        <InventoryValuationPanel />
-      </div>
+      {canManage(auth?.user.role) ? (
+        <div className="mt-6">
+          <InventoryValuationPanel />
+        </div>
+      ) : null}
     </DashboardShell>
   );
 }
