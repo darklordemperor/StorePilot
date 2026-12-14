@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -79,4 +80,10 @@ export class UpdateProductDto {
   @ValidateNested({ each: true })
   @Type(() => BundleComponentInputDto)
   bundleComponents?: BundleComponentInputDto[];
+
+  @ApiPropertyOptional({ example: 'Supplier cost increase' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  priceChangeReason?: string;
 }

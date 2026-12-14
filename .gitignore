@@ -34,3 +34,4 @@ Thumbs.db
 # Test artifacts & local database backups
 output/
 backups/
+nestbackend/uploads/

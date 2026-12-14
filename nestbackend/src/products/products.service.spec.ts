@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PrismaService } from '../prisma/prisma.service';
 import { ProductsService } from './products.service';
 
@@ -169,35 +172,82 @@ describe('ProductsService variants and bundles', () => {
     ).resolves.toEqual({ id: 'bundle-1', isBundle: true });
   });
 
-  it('validates and saves product images via uploadImage', async () => {
+  it('validates and saves product images to disk via uploadImage', async () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'storepilot-img-'));
+    const previousDir = process.env.PRODUCT_UPLOAD_DIR;
+    process.env.PRODUCT_UPLOAD_DIR = tempRoot;
+    try {
+      const prisma = {
+        product: {
+          update: jest
+            .fn()
+            .mockImplementation(({ data }: { data: { imageUrl: string } }) =>
+              Promise.resolve({ id: 'p-1', imageUrl: data.imageUrl }),
+            ),
+        },
+      };
+      const service = new ProductsService(prisma as unknown as PrismaService);
+
+      await expect(
+        service.uploadImage('p-1', 'https://cdn.example.com/item.png'),
+      ).resolves.toEqual({
+        id: 'p-1',
+        imageUrl: 'https://cdn.example.com/item.png',
+      });
+
+      const uploaded = await service.uploadImage(
+        'p-1',
+        'data:image/png;base64,iVBORw0KGgo=',
+      );
+      expect(uploaded).toEqual({
+        id: 'p-1',
+        imageUrl: '/api/products/images/p-1.png',
+      });
+      expect(existsSync(join(tempRoot, 'products', 'p-1.png'))).toBe(true);
+
+      await expect(
+        service.uploadImage('p-1', 'javascript:alert(1)'),
+      ).rejects.toThrow('Product image must be an https:// URL');
+
+      const huge = `data:image/png;base64,${'A'.repeat(3_000_000)}`;
+      await expect(service.uploadImage('p-1', huge)).rejects.toThrow(
+        'Product image must not exceed 2 MB',
+      );
+    } finally {
+      if (previousDir === undefined) delete process.env.PRODUCT_UPLOAD_DIR;
+      else process.env.PRODUCT_UPLOAD_DIR = previousDir;
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces tenant store scoping on priceHistory and uploadImage', async () => {
     const prisma = {
       product: {
-        update: jest.fn().mockResolvedValue({
-          id: 'p-1',
-          imageUrl: 'https://cdn.example.com/item.png',
-        }),
+        findUnique: jest.fn().mockResolvedValue({ storeId: 'store-other' }),
+        update: jest.fn(),
+      },
+      productPriceHistory: {
+        findMany: jest.fn(),
       },
     };
     const service = new ProductsService(prisma as unknown as PrismaService);
+    const manager = {
+      userId: 'u-1',
+      email: 'm@local',
+      role: 'MANAGER',
+      storeId: 'store-1',
+    } as never;
 
-    await expect(
-      service.uploadImage('p-1', 'https://cdn.example.com/item.png'),
-    ).resolves.toEqual({
-      id: 'p-1',
-      imageUrl: 'https://cdn.example.com/item.png',
-    });
-
-    await expect(
-      service.uploadImage('p-1', 'data:image/png;base64,iVBORw0KGgo='),
-    ).resolves.toBeDefined();
-
-    expect(() => service.uploadImage('p-1', 'javascript:alert(1)')).toThrow(
-      'Product image must be an https:// URL',
+    await expect(service.priceHistory('p-1', manager)).rejects.toThrow(
+      'You do not have access to this store record',
     );
+    await expect(
+      service.uploadImage('p-1', 'https://cdn.example.com/a.png', manager),
+    ).rejects.toThrow('You do not have access to this store record');
 
-    const huge = `data:image/png;base64,${'A'.repeat(3_000_000)}`;
-    expect(() => service.uploadImage('p-1', huge)).toThrow(
-      'Product image must not exceed 2 MB',
+    prisma.product.findUnique.mockResolvedValueOnce(null);
+    await expect(service.priceHistory('missing-id', manager)).rejects.toThrow(
+      'Product not found',
     );
   });
 
@@ -214,7 +264,11 @@ describe('ProductsService variants and bundles', () => {
     };
     const service = new ProductsService(prisma as unknown as PrismaService);
 
-    await service.update('p-1', { price: 12, cost: 5 }, 'u-1');
+    await service.update(
+      'p-1',
+      { price: 12, cost: 5, priceChangeReason: 'Supplier hike' },
+      'u-1',
+    );
     expect(prisma.productPriceHistory.create).toHaveBeenCalledWith({
       data: {
         productId: 'p-1',
@@ -222,12 +276,66 @@ describe('ProductsService variants and bundles', () => {
         newPrice: 12,
         oldCost: 4,
         newCost: 5,
-        reason: 'Manual catalog update',
+        reason: 'Supplier hike',
         actorId: 'u-1',
       },
     });
     expect(await service.priceHistory('p-1')).toEqual([
       { id: 'ph-1', newPrice: 12 },
     ]);
+  });
+
+  it('bulk adjusts active product prices and writes price history entries', async () => {
+    const tx = {
+      product: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'p-1', price: 100, cost: 40 },
+          { id: 'p-2', price: 0, cost: 0 },
+        ]),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      productPriceHistory: {
+        create: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const prisma = {
+      $transaction: (op: (client: typeof tx) => unknown) => op(tx),
+    };
+    const service = new ProductsService(prisma as unknown as PrismaService);
+
+    const res = await service.bulkUpdatePrice(
+      {
+        storeId: 's-1',
+        mode: 'PERCENTAGE',
+        delta: 10,
+        reason: 'Q4 price review',
+      },
+      'u-1',
+    );
+    expect(res).toEqual({ updatedCount: 1, skippedCount: 1 });
+    expect(tx.product.update).toHaveBeenCalledWith({
+      where: { id: 'p-1' },
+      data: { price: 110 },
+    });
+    expect(tx.productPriceHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productId: 'p-1',
+          oldPrice: 100,
+          newPrice: 110,
+          reason: 'Q4 price review',
+          actorId: 'u-1',
+        }) as unknown,
+      }),
+    );
+
+    await expect(
+      service.bulkUpdatePrice({
+        storeId: 's-1',
+        mode: 'FIXED',
+        delta: 0,
+        reason: 'No-op',
+      }),
+    ).rejects.toThrow('Price delta must be a non-zero number');
   });
 });

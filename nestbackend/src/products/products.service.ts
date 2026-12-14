@@ -1,11 +1,17 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { recordCatalogArchiveActivity } from '../activity/record-activity';
+import type { CurrentUser } from '../auth/current-user.decorator';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { assertStoreAccess } from '../common/tenant-scope';
+import { resolveProductUploadDir } from './product-images.controller';
 import {
   PaginationQueryDto,
   resolvePaginationSkip,
@@ -13,6 +19,7 @@ import {
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { BulkPriceUpdateDto } from './dto/bulk-price-update.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ImportProductsDto } from './dto/import-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -83,7 +90,7 @@ export class ProductsService {
     });
   }
 
-  uploadImage(id: string, dataUrl: string) {
+  async uploadImage(id: string, dataUrl: string, user?: CurrentUser) {
     const trimmed = dataUrl.trim();
     const isHttps =
       /^https:\/\/[^\s]+$/i.test(trimmed) && trimmed.length <= 2048;
@@ -94,19 +101,51 @@ export class ProductsService {
         'Product image must be an https:// URL or base64 PNG/JPEG/WebP data URL',
       );
     }
+    if (user && 'findUnique' in this.prisma.product) {
+      const existing = await this.prisma.product.findUnique({
+        where: { id },
+        select: { storeId: true },
+      });
+      if (!existing) {
+        throw new NotFoundException('Product not found');
+      }
+      assertStoreAccess(user, existing.storeId);
+    }
+    let storedUrl = trimmed;
     if (dataMatch) {
       const approxBytes = Math.floor((dataMatch[2].length * 3) / 4);
       if (approxBytes > 2 * 1024 * 1024) {
         throw new BadRequestException('Product image must not exceed 2 MB');
       }
+      const buffer = Buffer.from(dataMatch[2], 'base64');
+      if (buffer.length > 2 * 1024 * 1024) {
+        throw new BadRequestException('Product image must not exceed 2 MB');
+      }
+      const ext = dataMatch[1] === 'jpeg' ? 'jpg' : dataMatch[1];
+      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
+      const filename = `${safeId}.${ext}`;
+      const uploadDir = resolveProductUploadDir();
+      mkdirSync(uploadDir, { recursive: true });
+      writeFileSync(join(uploadDir, filename), buffer);
+      storedUrl = `/api/products/images/${filename}`;
     }
     return this.prisma.product.update({
       where: { id, archivedAt: null },
-      data: { imageUrl: trimmed },
+      data: { imageUrl: storedUrl },
     });
   }
 
-  priceHistory(id: string) {
+  async priceHistory(id: string, user?: CurrentUser) {
+    if (user && 'findUnique' in this.prisma.product) {
+      const product = await this.prisma.product.findUnique({
+        where: { id },
+        select: { storeId: true },
+      });
+      if (!product) {
+        throw new NotFoundException('Product not found');
+      }
+      assertStoreAccess(user, product.storeId);
+    }
     return this.prisma.productPriceHistory.findMany({
       where: { productId: id },
       orderBy: { createdAt: 'desc' },
@@ -116,7 +155,7 @@ export class ProductsService {
   }
 
   async update(id: string, dto: UpdateProductDto, actorId?: string) {
-    const { bundleComponents, ...data } = dto;
+    const { bundleComponents, priceChangeReason, ...data } = dto;
     if (bundleComponents?.some((c) => c.componentProductId === id)) {
       throw new BadRequestException('A bundle cannot include itself');
     }
@@ -160,13 +199,63 @@ export class ProductsService {
             newPrice,
             oldCost,
             newCost,
-            reason: 'Manual catalog update',
+            reason: priceChangeReason?.trim() || 'Manual catalog update',
             actorId: actorId ?? null,
           },
         });
       }
     }
     return updated;
+  }
+
+  async bulkUpdatePrice(dto: BulkPriceUpdateDto, actorId?: string) {
+    const reason = dto.reason.trim();
+    if (!Number.isFinite(dto.delta) || dto.delta === 0) {
+      throw new BadRequestException('Price delta must be a non-zero number');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const targets = await tx.product.findMany({
+        where: {
+          storeId: dto.storeId,
+          archivedAt: null,
+          isActive: true,
+          ...(dto.categoryId ? { categoryId: dto.categoryId } : {}),
+        },
+        select: { id: true, price: true, cost: true },
+      });
+      let updatedCount = 0;
+      let skippedCount = 0;
+      for (const product of targets) {
+        const oldPrice = Number(product.price);
+        const oldCost = Number(product.cost);
+        const rawNext =
+          dto.mode === 'PERCENTAGE'
+            ? oldPrice * (1 + dto.delta / 100)
+            : oldPrice + dto.delta;
+        const newPrice = Math.max(0, Math.round(rawNext * 100) / 100);
+        if (newPrice === oldPrice) {
+          skippedCount += 1;
+          continue;
+        }
+        await tx.product.update({
+          where: { id: product.id },
+          data: { price: newPrice },
+        });
+        await tx.productPriceHistory.create({
+          data: {
+            productId: product.id,
+            oldPrice,
+            newPrice,
+            oldCost,
+            newCost: oldCost,
+            reason,
+            actorId: actorId ?? null,
+          },
+        });
+        updatedCount += 1;
+      }
+      return { updatedCount, skippedCount };
+    });
   }
 
   remove(id: string, actorId?: string) {

@@ -25,6 +25,7 @@ import {
   resolveTenantStoreId,
 } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
+import { BulkPriceUpdateDto } from './dto/bulk-price-update.dto';
 import {
   CreateProductDto,
   UploadProductImageDto,
@@ -63,6 +64,20 @@ export class ProductsController {
     return this.productsService.importCatalog(dto, user.userId);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Post('bulk-price')
+  @ApiOperation({
+    summary: 'Bulk adjust active product prices and record price history',
+  })
+  bulkUpdatePrice(
+    @Body() dto: BulkPriceUpdateDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    assertStoreAccess(user, dto.storeId);
+    return this.productsService.bulkUpdatePrice(dto, user.userId);
+  }
+
   @Get()
   findAll(
     @Query() query: PaginationQueryDto,
@@ -79,10 +94,15 @@ export class ProductsController {
     return this.productsService.findOne(id);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
   @Get(':id/price-history')
   @ApiOperation({ summary: 'List price and cost change history for a product' })
-  priceHistory(@Param('id', ParseUUIDPipe) id: string) {
-    return this.productsService.priceHistory(id);
+  priceHistory(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.productsService.priceHistory(id, user);
   }
 
   @UseGuards(RolesGuard)
@@ -95,8 +115,9 @@ export class ProductsController {
   uploadImage(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UploadProductImageDto,
+    @CurrentUser() user: CurrentUserType,
   ) {
-    return this.productsService.uploadImage(id, dto.dataUrl);
+    return this.productsService.uploadImage(id, dto.dataUrl, user);
   }
 
   @UseGuards(RolesGuard)

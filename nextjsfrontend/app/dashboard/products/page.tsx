@@ -8,7 +8,7 @@ import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, resolveProductImageUrl } from "@/lib/api";
 import type { Branch, InventoryStock, Product, Store, Supplier, UpdateProductInput } from "@/lib/api";
 import { useStoreContext } from "@/components/store-context-provider";
 import { ProductCsvImport } from "./product-csv-import";
@@ -86,6 +86,7 @@ export default function ProductsPage() {
   const [success, setSuccess] = useState<"productAdded" | "productUpdated" | null>(null);
   const [imageFile, setImageFile] = useState<{ name: string; dataUrl: string } | null>(null);
   const [imageFileError, setImageFileError] = useState("");
+  const [priceChangeReason, setPriceChangeReason] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const productName = useRef<HTMLInputElement>(null);
   const form = editing?.form ?? createForm;
@@ -100,6 +101,11 @@ export default function ProductsPage() {
       form.preferredSupplierId === editing.original.preferredSupplierId ? undefined : form.preferredSupplierId || undefined,
     price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
     cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
+    priceChangeReason:
+      (Number(form.price) !== Number(editing.original.price) || Number(form.cost) !== Number(editing.original.cost)) &&
+      priceChangeReason.trim()
+        ? priceChangeReason.trim()
+        : undefined,
     variantAttributes:
       form.variantSize === editing.original.variantSize && form.variantColor === editing.original.variantColor
         ? undefined
@@ -157,6 +163,7 @@ export default function ProductsPage() {
       setSuccess(null);
       setActionError("");
       setEditing({ productId: product.id, original: values, form: values });
+      setPriceChangeReason("");
       clearImageFile();
     }
     focusFormField(productName.current);
@@ -307,7 +314,7 @@ export default function ProductsPage() {
                   {product.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={product.imageUrl}
+                      src={resolveProductImageUrl(product.imageUrl) ?? product.imageUrl}
                       alt={product.name}
                       className="h-8 w-8 shrink-0 rounded border border-ui-border object-cover"
                     />
@@ -511,6 +518,14 @@ export default function ProductsPage() {
                     ) : null}
                   </>
                 ) : null}
+                {editing ? (
+                  <Field
+                    label={t("priceChangeReason")}
+                    placeholder="Supplier cost / seasonal promo"
+                    value={priceChangeReason}
+                    onChange={(event) => setPriceChangeReason(event.target.value)}
+                  />
+                ) : null}
               </fieldset>
               <RequestErrorNotice error={actionError} />
               {success ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(success)}</p> : null}
@@ -563,6 +578,19 @@ export default function ProductsPage() {
 
       {canEdit && auth?.accessToken && storeId ? (
         <div className="mt-6">
+          <BulkPriceAdjustmentCard
+            accessToken={auth.accessToken}
+            storeId={storeId}
+            onUpdated={() => {
+              clearResourceCache("/products");
+              reload();
+            }}
+          />
+        </div>
+      ) : null}
+
+      {canEdit && auth?.accessToken && storeId ? (
+        <div className="mt-6">
           <ProductCsvImport
             accessToken={auth.accessToken}
             storeId={storeId}
@@ -610,5 +638,92 @@ function ProductPriceHistoryBox({ productId }: { productId: string }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+function BulkPriceAdjustmentCard({
+  accessToken,
+  storeId,
+  onUpdated,
+}: {
+  accessToken: string;
+  storeId: string;
+  onUpdated: () => void;
+}) {
+  const { t } = usePreferences();
+  const [mode, setMode] = useState<"PERCENTAGE" | "FIXED">("PERCENTAGE");
+  const [delta, setDelta] = useState("5");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | string>("");
+  const [result, setResult] = useState<string>("");
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const numericDelta = Number(delta);
+    if (!Number.isFinite(numericDelta) || numericDelta === 0 || reason.trim().length < 2) return;
+    setBusy(true);
+    setError("");
+    setResult("");
+    try {
+      const res = await api.bulkUpdateProductPrice(accessToken, {
+        storeId,
+        mode,
+        delta: numericDelta,
+        reason: reason.trim(),
+      });
+      setResult(`${t("bulkPriceUpdated")}: ${res.updatedCount}`);
+      setReason("");
+      onUpdated();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section title={t("bulkPriceTitle")}>
+      <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-[160px_140px_1fr_auto] md:items-end">
+        <label className="block text-sm font-semibold">
+          Mode
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as "PERCENTAGE" | "FIXED")}
+            className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2.5 text-sm text-foreground"
+          >
+            <option value="PERCENTAGE">%</option>
+            <option value="FIXED">+/-</option>
+          </select>
+        </label>
+        <Field
+          label={mode === "PERCENTAGE" ? "Delta (%)" : "Delta"}
+          type="number"
+          step="0.01"
+          value={delta}
+          onChange={(e) => setDelta(e.target.value)}
+          required
+        />
+        <Field
+          label={t("priceChangeReason")}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          required
+        />
+        <button
+          type="submit"
+          disabled={busy || reason.trim().length < 2}
+          className="ui-primary-depth h-10 rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground enabled:hover:bg-primary-hover disabled:opacity-60"
+        >
+          {busy ? t("loading") : t("bulkPriceApply")}
+        </button>
+      </form>
+      <RequestErrorNotice error={error} className="mt-3" />
+      {result ? (
+        <p role="status" className="mt-3 rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">
+          {result}
+        </p>
+      ) : null}
+    </Section>
   );
 }
