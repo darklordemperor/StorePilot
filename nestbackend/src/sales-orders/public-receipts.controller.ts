@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Header, Param } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { SalesOrdersService } from './sales-orders.service';
@@ -8,7 +8,8 @@ import { SalesOrdersService } from './sales-orders.service';
 export class PublicReceiptsController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
 
-  @Throttle({ default: { ttl: 60_000, limit: 60 } })
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @Header('Cache-Control', 'private, no-store')
   @Get(':token')
   @ApiOperation({
     summary:

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Code39Barcode } from "@/components/code39-barcode";
 import { PageAction } from "@/components/dashboard-ui";
@@ -51,6 +51,7 @@ export function SalesReceipt({ id }: { id: string }) {
 
 function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
   const { language, t } = usePreferences();
+  const [copiedLink, setCopiedLink] = useState(false);
   const title = t("salesReceipt");
   const merchant = order.store?.name;
   const soldAt =
@@ -214,12 +215,27 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
       {order.receiptToken ? (
         <div className="mt-4 border-t border-ui-border pt-3 text-center text-xs text-foreground-secondary">
           <div className="font-semibold">{t("publicReceiptLink")}</div>
-          <Link
-            href={`/receipt/${order.receiptToken}`}
-            className="mt-1 inline-block break-all font-mono text-primary underline"
-          >
-            /receipt/{order.receiptToken}
-          </Link>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+            <Link
+              href={`/receipt/${order.receiptToken}`}
+              className="inline-block break-all font-mono text-primary underline"
+            >
+              /receipt/{order.receiptToken}
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                const url = `${window.location.origin}/receipt/${order.receiptToken}`;
+                void navigator.clipboard?.writeText(url).then(() => {
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2000);
+                });
+              }}
+              className={`${styles.controls} rounded border border-control-border bg-surface px-2 py-0.5 text-[11px] font-semibold text-primary hover:bg-surface-muted`}
+            >
+              {copiedLink ? t("copied") : t("copyReceiptLink")}
+            </button>
+          </div>
         </div>
       ) : null}
     </article>
