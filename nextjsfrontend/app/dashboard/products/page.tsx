@@ -9,7 +9,7 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
-import type { Branch, InventoryStock, Product, Store, UpdateProductInput } from "@/lib/api";
+import type { Branch, InventoryStock, Product, Store, Supplier, UpdateProductInput } from "@/lib/api";
 import { useStoreContext } from "@/components/store-context-provider";
 import { ProductCsvImport } from "./product-csv-import";
 import { downloadCsv } from "@/lib/csv";
@@ -23,13 +23,18 @@ type ProductsPayload = {
   inventory: InventoryStock[];
   stores: Store[];
   branches: Branch[];
+  suppliers: Supplier[];
 };
+
+const maxImageBytes = 2 * 1024 * 1024;
+const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 const emptyForm = {
   name: "",
   sku: "",
   barcode: "",
   imageUrl: "",
+  preferredSupplierId: "",
   price: "",
   cost: "",
   parentProductId: "",
@@ -47,13 +52,14 @@ export default function ProductsPage() {
   const loadProducts = useCallback(
     async (token: string): Promise<ProductsPayload> => {
       const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
-      const [products, inventory, stores, branches] = await Promise.all([
+      const [products, inventory, stores, branches, suppliers] = await Promise.all([
         api.products(token, scope),
         api.inventory(token, scope),
         api.stores(token),
         api.branches(token),
+        api.suppliers(token, scope),
       ]);
-      return { products, inventory, stores, branches };
+      return { products, inventory, stores, branches, suppliers };
     },
     [activeStoreId],
   );
@@ -68,6 +74,7 @@ export default function ProductsPage() {
   const inventory = data?.inventory ?? [];
   const stores = data?.stores ?? [];
   const branches = data?.branches ?? [];
+  const suppliers = (data?.suppliers ?? []).filter((supplier) => !supplier.archivedAt);
   const canEdit = canManage(auth?.user.role);
   const canArchive = canDeleteOwnerOnly(auth?.user.role);
   const [createForm, setCreateForm] = useState(emptyForm);
@@ -77,6 +84,9 @@ export default function ProductsPage() {
   const [isArchiving, setIsArchiving] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const [success, setSuccess] = useState<"productAdded" | "productUpdated" | null>(null);
+  const [imageFile, setImageFile] = useState<{ name: string; dataUrl: string } | null>(null);
+  const [imageFileError, setImageFileError] = useState("");
+  const imageInput = useRef<HTMLInputElement>(null);
   const productName = useRef<HTMLInputElement>(null);
   const form = editing?.form ?? createForm;
   const storeId = activeStoreId || stores[0]?.id;
@@ -86,6 +96,8 @@ export default function ProductsPage() {
     sku: form.sku === editing.original.sku ? undefined : form.sku,
     barcode: form.barcode === editing.original.barcode ? undefined : form.barcode || undefined,
     imageUrl: form.imageUrl === editing.original.imageUrl ? undefined : form.imageUrl.trim() || undefined,
+    preferredSupplierId:
+      form.preferredSupplierId === editing.original.preferredSupplierId ? undefined : form.preferredSupplierId || undefined,
     price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
     cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
     variantAttributes:
@@ -96,7 +108,25 @@ export default function ProductsPage() {
             ...(form.variantColor.trim() ? { color: form.variantColor.trim() } : {}),
           },
   } : null;
-  const hasChanges = changes !== null && Object.values(changes).some((value) => value !== undefined);
+  const hasFieldChanges = changes !== null && Object.values(changes).some((value) => value !== undefined);
+  const hasChanges = hasFieldChanges || imageFile !== null;
+
+  function clearImageFile() {
+    setImageFile(null);
+    setImageFileError("");
+    if (imageInput.current) imageInput.current.value = "";
+  }
+
+  function pickImageFile(file: File | undefined) {
+    setImageFileError("");
+    if (!file) return setImageFile(null);
+    if (!allowedImageTypes.has(file.type)) return setImageFileError(t("productImageInvalidType"));
+    if (file.size > maxImageBytes) return setImageFileError(t("productImageTooLarge"));
+    const reader = new FileReader();
+    reader.onload = () => setImageFile({ name: file.name, dataUrl: String(reader.result) });
+    reader.onerror = () => setImageFileError(t("requestFailed"));
+    reader.readAsDataURL(file);
+  }
 
   function changeField<K extends keyof ProductForm>(field: K, value: ProductForm[K]) {
     if (editing) {
@@ -115,6 +145,7 @@ export default function ProductsPage() {
         sku: product.sku,
         barcode: product.barcode ?? "",
         imageUrl: product.imageUrl ?? "",
+        preferredSupplierId: product.preferredSupplierId ?? "",
         price: Number(product.price).toFixed(2),
         cost: Number(product.cost).toFixed(2),
         parentProductId: product.parentProductId ?? "",
@@ -126,12 +157,14 @@ export default function ProductsPage() {
       setSuccess(null);
       setActionError("");
       setEditing({ productId: product.id, original: values, form: values });
+      clearImageFile();
     }
     focusFormField(productName.current);
   }
 
   function cancelEditing() {
     setEditing(null);
+    clearImageFile();
     setActionError("");
     focusFormField(productName.current);
   }
@@ -150,18 +183,21 @@ export default function ProductsPage() {
 
     try {
       if (editing && changes) {
-        await api.updateProduct(auth.accessToken, editing.productId, changes);
+        if (hasFieldChanges) await api.updateProduct(auth.accessToken, editing.productId, changes);
+        if (imageFile) await api.uploadProductImage(auth.accessToken, editing.productId, imageFile.dataUrl);
+        clearImageFile();
         setEditing(null);
         setSuccess("productUpdated");
       } else if (storeId) {
         const variantAttributes: Record<string, string> = {};
         if (form.variantSize.trim()) variantAttributes.size = form.variantSize.trim();
         if (form.variantColor.trim()) variantAttributes.color = form.variantColor.trim();
-        await api.createProduct(auth.accessToken, {
+        const created = await api.createProduct(auth.accessToken, {
           name: form.name,
           sku: form.sku,
           barcode: form.barcode.trim() || undefined,
           imageUrl: form.imageUrl.trim() || undefined,
+          preferredSupplierId: form.preferredSupplierId || undefined,
           price: Number(form.price),
           cost: form.cost ? Number(form.cost) : undefined,
           storeId,
@@ -178,6 +214,8 @@ export default function ProductsPage() {
                 }))
             : undefined,
         });
+        if (imageFile) await api.uploadProductImage(auth.accessToken, created.id, imageFile.dataUrl);
+        clearImageFile();
         setCreateForm(emptyForm);
         setSuccess("productAdded");
       }
@@ -328,6 +366,44 @@ export default function ProductsPage() {
                   {t("productImageUrl")}
                   <input value={form.imageUrl} onChange={(event) => changeField("imageUrl", event.target.value)} placeholder="https://..." className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
                 </label>
+                <div className="space-y-2">
+                  <label className="block text-sm font-semibold text-foreground-secondary">
+                    {t("productImageUpload")}
+                    <input
+                      ref={imageInput}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={(event) => pickImageFile(event.target.files?.[0])}
+                      className="mt-2 block w-full rounded-md border border-dashed border-control-border bg-surface p-2 text-xs text-foreground file:mr-2 file:rounded file:border-0 file:bg-surface-muted file:px-2.5 file:py-1 file:text-xs file:font-semibold"
+                    />
+                  </label>
+                  {imageFile ? (
+                    <div className="flex items-center gap-2 rounded-md border border-ui-border bg-surface-muted/60 p-2 text-xs">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={imageFile.dataUrl} alt={imageFile.name} className="h-9 w-9 rounded object-cover" />
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">{imageFile.name}</span>
+                      <button type="button" onClick={clearImageFile} className="font-semibold text-danger hover:underline">
+                        {t("cancel")}
+                      </button>
+                    </div>
+                  ) : null}
+                  {imageFileError ? <p className="text-xs font-medium text-danger">{imageFileError}</p> : null}
+                </div>
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("preferredSupplier")}
+                  <select
+                    value={form.preferredSupplierId}
+                    onChange={(event) => changeField("preferredSupplierId", event.target.value)}
+                    className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground"
+                  >
+                    <option value="">—</option>
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.leadTimeDays ?? 3}d)
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="block text-sm font-semibold text-foreground-secondary">
                   {t("price")}
                   <input required type="number" step="0.01" min="0" value={form.price} onChange={(event) => changeField("price", event.target.value)} placeholder="14.50" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
@@ -447,6 +523,7 @@ export default function ProductsPage() {
                 ) : null}
               </div>
             </form>
+            {editing ? <ProductPriceHistoryBox productId={editing.productId} /> : null}
           </Section>
         ) : (
           <Section title={t("productDetails")}>
@@ -507,5 +584,31 @@ export default function ProductsPage() {
         </Section>
       </div> : null}
     </DashboardShell>
+  );
+}
+
+function ProductPriceHistoryBox({ productId }: { productId: string }) {
+  const { t } = usePreferences();
+  const load = useCallback((token: string) => api.productPriceHistory(token, productId), [productId]);
+  const { data } = useApiResource(load);
+  if (!data?.length) return null;
+  return (
+    <div className="mt-5 border-t border-ui-border pt-4">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-foreground-secondary">
+        {t("priceHistoryTitle")}
+      </h3>
+      <ul className="mt-2 space-y-2 text-xs">
+        {data.slice(0, 6).map((entry) => (
+          <li key={entry.id} className="rounded-md border border-ui-border/70 bg-surface-muted/50 px-2.5 py-1.5">
+            <div className="font-semibold text-foreground">
+              {formatCurrency(entry.oldPrice)} → {formatCurrency(entry.newPrice)} · Cost {formatCurrency(entry.oldCost)} → {formatCurrency(entry.newCost)}
+            </div>
+            <div className="text-foreground-secondary">
+              {entry.reason || "Update"} · {new Date(entry.createdAt).toLocaleDateString()}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

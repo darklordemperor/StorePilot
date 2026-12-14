@@ -5,6 +5,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { recordCatalogArchiveActivity } from '../activity/record-activity';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import {
   PaginationQueryDto,
   resolvePaginationSkip,
@@ -105,12 +106,33 @@ export class ProductsService {
     });
   }
 
-  update(id: string, dto: UpdateProductDto) {
+  priceHistory(id: string) {
+    return this.prisma.productPriceHistory.findMany({
+      where: { productId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      include: { actor: { select: PUBLIC_USER_SELECT } },
+    });
+  }
+
+  async update(id: string, dto: UpdateProductDto, actorId?: string) {
     const { bundleComponents, ...data } = dto;
     if (bundleComponents?.some((c) => c.componentProductId === id)) {
       throw new BadRequestException('A bundle cannot include itself');
     }
-    return this.prisma.product.update({
+    const trackPricing =
+      (dto.price !== undefined || dto.cost !== undefined) &&
+      'findUnique' in this.prisma.product &&
+      'productPriceHistory' in this.prisma &&
+      Boolean(this.prisma.productPriceHistory);
+    const previous = trackPricing
+      ? await this.prisma.product.findUnique({
+          where: { id },
+          select: { price: true, cost: true },
+        })
+      : null;
+
+    const updated = await this.prisma.product.update({
       where: { id, archivedAt: null },
       data: {
         ...data,
@@ -124,6 +146,27 @@ export class ProductsService {
           : {}),
       },
     });
+
+    if (previous) {
+      const oldPrice = Number(previous.price);
+      const newPrice = Number(updated.price ?? oldPrice);
+      const oldCost = Number(previous.cost);
+      const newCost = Number(updated.cost ?? oldCost);
+      if (oldPrice !== newPrice || oldCost !== newCost) {
+        await this.prisma.productPriceHistory.create({
+          data: {
+            productId: id,
+            oldPrice,
+            newPrice,
+            oldCost,
+            newCost,
+            reason: 'Manual catalog update',
+            actorId: actorId ?? null,
+          },
+        });
+      }
+    }
+    return updated;
   }
 
   remove(id: string, actorId?: string) {

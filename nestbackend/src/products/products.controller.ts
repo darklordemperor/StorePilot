@@ -79,6 +79,12 @@ export class ProductsController {
     return this.productsService.findOne(id);
   }
 
+  @Get(':id/price-history')
+  @ApiOperation({ summary: 'List price and cost change history for a product' })
+  priceHistory(@Param('id', ParseUUIDPipe) id: string) {
+    return this.productsService.priceHistory(id);
+  }
+
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Post(':id/image')
@@ -99,8 +105,9 @@ export class ProductsController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductDto,
+    @CurrentUser() user?: CurrentUserType,
   ) {
-    return this.productsService.update(id, dto);
+    return this.productsService.update(id, dto, user?.userId);
   }
 
   @UseGuards(RolesGuard)

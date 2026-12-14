@@ -156,11 +156,11 @@ describe('ProductsService variants and bundles', () => {
       }),
     ).resolves.toEqual({ id: 'bundle-1', isBundle: true });
 
-    expect(() =>
+    await expect(
       service.update('bundle-1', {
         bundleComponents: [{ componentProductId: 'bundle-1', quantity: 1 }],
       }),
-    ).toThrow('A bundle cannot include itself');
+    ).rejects.toThrow('A bundle cannot include itself');
 
     await expect(
       service.update('bundle-1', {
@@ -199,5 +199,35 @@ describe('ProductsService variants and bundles', () => {
     expect(() => service.uploadImage('p-1', huge)).toThrow(
       'Product image must not exceed 2 MB',
     );
+  });
+
+  it('records and lists price history when product price or cost changes', async () => {
+    const prisma = {
+      product: {
+        findUnique: jest.fn().mockResolvedValue({ price: 10, cost: 4 }),
+        update: jest.fn().mockResolvedValue({ id: 'p-1', price: 12, cost: 5 }),
+      },
+      productPriceHistory: {
+        create: jest.fn().mockResolvedValue({ id: 'ph-1' }),
+        findMany: jest.fn().mockResolvedValue([{ id: 'ph-1', newPrice: 12 }]),
+      },
+    };
+    const service = new ProductsService(prisma as unknown as PrismaService);
+
+    await service.update('p-1', { price: 12, cost: 5 }, 'u-1');
+    expect(prisma.productPriceHistory.create).toHaveBeenCalledWith({
+      data: {
+        productId: 'p-1',
+        oldPrice: 10,
+        newPrice: 12,
+        oldCost: 4,
+        newCost: 5,
+        reason: 'Manual catalog update',
+        actorId: 'u-1',
+      },
+    });
+    expect(await service.priceHistory('p-1')).toEqual([
+      { id: 'ph-1', newPrice: 12 },
+    ]);
   });
 });
