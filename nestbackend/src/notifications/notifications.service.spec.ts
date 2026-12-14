@@ -50,6 +50,23 @@ describe('NotificationsService', () => {
 
     const prisma = {
       store: { findMany: jest.fn().mockResolvedValue([{ id: 'store-1' }]) },
+      dailyDigestConfig: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({
+          storeId: 'store-1',
+          enabled: true,
+          intervalHours: 12,
+          lastSentAt: null,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      dailyDigestLog: {
+        create: jest.fn().mockResolvedValue({ id: 'log-1' }),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'log-1', status: 'SENT' }]),
+      },
     };
     const scheduled = new NotificationsService(
       statisticsService as never,
@@ -59,6 +76,20 @@ describe('NotificationsService', () => {
     expect(await scheduled.runScheduledDigest()).toEqual({
       dispatchedStores: 1,
     });
+    expect(prisma.dailyDigestLog.create).toHaveBeenCalledTimes(1);
+    expect(await scheduled.getDigestConfig('store-1')).toEqual(
+      expect.objectContaining({ enabled: false, intervalHours: 24 }),
+    );
+    expect(
+      await scheduled.updateDigestConfig({
+        storeId: 'store-1',
+        enabled: true,
+        intervalHours: 12,
+      }),
+    ).toEqual(expect.objectContaining({ enabled: true, intervalHours: 12 }));
+    expect(await scheduled.listDigestLogs('store-1')).toEqual([
+      { id: 'log-1', status: 'SENT' },
+    ]);
     scheduled.onModuleDestroy();
   });
 });

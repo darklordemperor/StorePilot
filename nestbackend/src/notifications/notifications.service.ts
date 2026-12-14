@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import type { UpdateDailyDigestConfigDto } from './dto/update-daily-digest-config.dto';
 
 @Injectable()
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
@@ -50,11 +51,89 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     if (!this.prisma?.store?.findMany) {
       return { dispatchedStores: 0 };
     }
+    const configured =
+      'dailyDigestConfig' in this.prisma &&
+      this.prisma.dailyDigestConfig?.findMany
+        ? await this.prisma.dailyDigestConfig.findMany({
+            where: { enabled: true },
+            select: { storeId: true, intervalHours: true, lastSentAt: true },
+          })
+        : [];
+    if (configured.length > 0) {
+      const now = Date.now();
+      let dispatched = 0;
+      for (const cfg of configured) {
+        const dueAt = cfg.lastSentAt
+          ? cfg.lastSentAt.getTime() + cfg.intervalHours * 3_600_000
+          : 0;
+        if (now >= dueAt) {
+          await this.sendDailyDigest(cfg.storeId);
+          dispatched += 1;
+        }
+      }
+      return { dispatchedStores: dispatched };
+    }
     const stores = await this.prisma.store.findMany({ select: { id: true } });
     for (const store of stores) {
       await this.sendDailyDigest(store.id);
     }
     return { dispatchedStores: stores.length };
+  }
+
+  async getDigestConfig(storeId?: string) {
+    if (!storeId || !this.prisma?.dailyDigestConfig?.findUnique) {
+      return {
+        storeId: storeId ?? null,
+        enabled: false,
+        intervalHours: 24,
+        lastSentAt: null,
+      };
+    }
+    const existing = await this.prisma.dailyDigestConfig.findUnique({
+      where: { storeId },
+    });
+    return (
+      existing ?? {
+        storeId,
+        enabled: false,
+        intervalHours: 24,
+        lastSentAt: null,
+      }
+    );
+  }
+
+  updateDigestConfig(dto: UpdateDailyDigestConfigDto) {
+    if (!this.prisma?.dailyDigestConfig?.upsert) {
+      return {
+        storeId: dto.storeId,
+        enabled: dto.enabled,
+        intervalHours: dto.intervalHours,
+        lastSentAt: null,
+      };
+    }
+    return this.prisma.dailyDigestConfig.upsert({
+      where: { storeId: dto.storeId },
+      create: {
+        storeId: dto.storeId,
+        enabled: dto.enabled,
+        intervalHours: dto.intervalHours,
+      },
+      update: {
+        enabled: dto.enabled,
+        intervalHours: dto.intervalHours,
+      },
+    });
+  }
+
+  listDigestLogs(storeId?: string) {
+    if (!this.prisma?.dailyDigestLog?.findMany) {
+      return [];
+    }
+    return this.prisma.dailyDigestLog.findMany({
+      where: storeId ? { storeId } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
   }
 
   async buildDailyDigest(storeId?: string) {
@@ -90,9 +169,29 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const deliveries = storeId
       ? await this.webhooksService.dispatch(storeId, 'DAILY_DIGEST', digest)
       : [];
+    const transport = process.env.SMTP_HOST ? 'smtp' : 'log+webhook';
+    if (this.prisma?.dailyDigestLog?.create) {
+      await this.prisma.dailyDigestLog.create({
+        data: {
+          storeId: storeId ?? null,
+          transport,
+          webhookDeliveries: deliveries.length,
+          netSales: digest.summary.netSales,
+          netProfit: digest.summary.netProfit,
+          alertTotal: digest.alerts.total,
+          status: 'SENT',
+        },
+      });
+    }
+    if (storeId && this.prisma?.dailyDigestConfig?.updateMany) {
+      await this.prisma.dailyDigestConfig.updateMany({
+        where: { storeId },
+        data: { lastSentAt: new Date() },
+      });
+    }
     return {
       sent: true,
-      transport: process.env.SMTP_HOST ? 'smtp' : 'log+webhook',
+      transport,
       webhookDeliveries: deliveries.length,
       digest,
     };

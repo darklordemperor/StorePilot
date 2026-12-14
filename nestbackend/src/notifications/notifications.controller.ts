@@ -1,5 +1,13 @@
-import { Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -7,8 +15,12 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { resolveTenantStoreId } from '../common/tenant-scope';
+import {
+  assertStoreAccess,
+  resolveTenantStoreId,
+} from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
+import { UpdateDailyDigestConfigDto } from './dto/update-daily-digest-config.dto';
 import { NotificationsService } from './notifications.service';
 
 @ApiTags('notifications')
@@ -35,6 +47,42 @@ export class NotificationsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.notificationsService.sendDailyDigest(
+      resolveTenantStoreId(user, storeId),
+    );
+  }
+
+  @Get('daily-digest/config')
+  @ApiOperation({
+    summary: 'Get persisted daily digest schedule configuration',
+  })
+  getConfig(
+    @Query('storeId') storeId: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.notificationsService.getDigestConfig(
+      resolveTenantStoreId(user, storeId),
+    );
+  }
+
+  @Patch('daily-digest/config')
+  @ApiOperation({
+    summary: 'Update daily digest schedule configuration for a store',
+  })
+  updateConfig(
+    @Body() dto: UpdateDailyDigestConfigDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    assertStoreAccess(user, dto.storeId);
+    return this.notificationsService.updateDigestConfig(dto);
+  }
+
+  @Get('daily-digest/logs')
+  @ApiOperation({ summary: 'List recent daily digest delivery logs' })
+  listLogs(
+    @Query('storeId') storeId: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.notificationsService.listDigestLogs(
       resolveTenantStoreId(user, storeId),
     );
   }
