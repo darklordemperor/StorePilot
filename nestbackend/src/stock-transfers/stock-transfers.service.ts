@@ -2,8 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { EventsService } from '../events/events.service';
 import type { Prisma } from '../generated/prisma/client';
 import { StockTransferStatus } from '../generated/prisma/enums';
 import {
@@ -17,8 +19,8 @@ import {
 } from './dto/create-stock-transfer.dto';
 
 const transferDisplay = {
-  sourceBranch: { select: { id: true, name: true } },
-  destinationBranch: { select: { id: true, name: true } },
+  sourceBranch: { select: { id: true, name: true, storeId: true } },
+  destinationBranch: { select: { id: true, name: true, storeId: true } },
   items: {
     orderBy: { productId: 'asc' },
     include: { product: { select: { id: true, name: true, sku: true } } },
@@ -51,6 +53,7 @@ export class StockTransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventory: InventoryDomainService,
+    @Optional() private readonly eventsService?: EventsService,
   ) {}
 
   async findAll(query: PaginationQueryDto) {
@@ -173,7 +176,15 @@ export class StockTransfersService {
         if (target === 'APPROVED') await this.requireSourceStock(tx, transfer);
         else await this.inventory.transferStock(tx, transfer, actorId);
       }
-      return presentTransfer(transfer);
+      const presented = presentTransfer(transfer);
+      if (target === 'APPROVED' && transfer.sourceBranch?.storeId) {
+        this.eventsService?.emit(
+          transfer.sourceBranch.storeId,
+          'TRANSFER_APPROVED',
+          { transferId: transfer.id },
+        );
+      }
+      return presented;
     });
   }
 

@@ -14,6 +14,7 @@ export function AlertsBell() {
   const { auth } = useAuth();
   const { activeStoreId } = useStoreContext();
   const [open, setOpen] = useState(false);
+  const [liveConnected, setLiveConnected] = useState(false);
   const load = useCallback(
     (token: string) => api.operationalAlerts(token, activeStoreId || undefined),
     [activeStoreId],
@@ -34,6 +35,7 @@ export function AlertsBell() {
           signal: controller.signal,
         });
         if (!response.ok || !response.body) return;
+        setLiveConnected(true);
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         while (!controller.signal.aborted) {
@@ -43,19 +45,23 @@ export function AlertsBell() {
           if (
             chunk.includes("SALE_COMPLETED") ||
             chunk.includes("CASH_SHIFT_CLOSED") ||
-            chunk.includes("LOW_STOCK")
+            chunk.includes("LOW_STOCK") ||
+            chunk.includes("TRANSFER_APPROVED")
           ) {
             clearResourceCache("/statistics/alerts");
             reload();
           }
         }
       } catch {
-        // Ignore abort / offline errors; normal navigation reloads alerts.
+        setLiveConnected(false);
       }
     }
 
     void listen();
-    return () => controller.abort();
+    return () => {
+      setLiveConnected(false);
+      controller.abort();
+    };
   }, [auth?.accessToken, activeStoreId, reload]);
 
   return (
@@ -68,6 +74,12 @@ export function AlertsBell() {
         className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ui-border bg-surface text-foreground-secondary shadow-ui-control hover:bg-surface-muted"
       >
         <Bell size={18} aria-hidden="true" />
+        {liveConnected ? (
+          <span
+            aria-label="Live"
+            className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-emerald-500"
+          />
+        ) : null}
         {total > 0 ? (
           <span className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">
             {total > 99 ? "99+" : total}

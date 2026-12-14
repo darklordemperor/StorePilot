@@ -5,6 +5,7 @@ export type StoreLiveEventType =
   | 'SALE_COMPLETED'
   | 'CASH_SHIFT_CLOSED'
   | 'LOW_STOCK'
+  | 'TRANSFER_APPROVED'
   | 'HEARTBEAT';
 
 export interface StoreLiveEvent {

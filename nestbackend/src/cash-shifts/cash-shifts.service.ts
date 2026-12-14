@@ -21,6 +21,7 @@ import {
   SalesOrderStatus,
 } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { EventsService } from '../events/events.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import {
   AddCashShiftMovementDto,
@@ -44,6 +45,7 @@ export class CashShiftsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly webhooksService?: WebhooksService,
+    @Optional() private readonly eventsService?: EventsService,
   ) {}
 
   async findAll(query: CashShiftQueryDto, user?: CurrentUser) {
@@ -205,6 +207,11 @@ export class CashShiftsService {
         return updated;
       })
       .then((updated) => {
+        this.eventsService?.emit(updated.branch.storeId, 'CASH_SHIFT_CLOSED', {
+          shiftId: updated.id,
+          branchId: updated.branchId,
+          variance: updated.variance,
+        });
         void this.webhooksService
           ?.dispatch(updated.branch.storeId, 'CASH_SHIFT_CLOSED', {
             shiftId: updated.id,
