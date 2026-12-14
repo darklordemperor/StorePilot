@@ -368,6 +368,13 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+  uploadProductImage(accessToken: string, id: string, dataUrl: string) {
+    return request<Product>(`/products/${id}/image`, {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({ dataUrl }),
+    });
+  },
   archiveProduct(accessToken: string, id: string) {
     return request<Product>(`/products/${id}`, {
       method: "DELETE",
@@ -461,6 +468,19 @@ export const api = {
   },
   giftCards(accessToken: string, query?: PaginationQuery) {
     return request<GiftCard[]>(`/gift-cards${toQueryString(query)}`, { accessToken });
+  },
+  lookupGiftCard(accessToken: string, storeId: string, code: string) {
+    return request<{
+      id: string;
+      code: string;
+      balance: string;
+      isActive: boolean;
+      expiresAt: string | null;
+      isExpired: boolean;
+    }>(
+      `/gift-cards/lookup?storeId=${encodeURIComponent(storeId)}&code=${encodeURIComponent(code)}`,
+      { accessToken, cacheRead: false },
+    );
   },
   createGiftCard(accessToken: string, input: CreateGiftCardInput) {
     return request<GiftCard>("/gift-cards", { method: "POST", accessToken, body: JSON.stringify(input) });
@@ -593,6 +613,37 @@ export const api = {
       `/statistics/consolidated-pnl?baseCurrency=${encodeURIComponent(baseCurrency)}`,
       { accessToken, cacheRead: false },
     );
+  },
+  inventoryValuation(accessToken: string, query?: { storeId?: string; deadStockDays?: number }) {
+    const params = new URLSearchParams();
+    if (query?.storeId) params.set("storeId", query.storeId);
+    if (query?.deadStockDays) params.set("deadStockDays", String(query.deadStockDays));
+    const qs = params.toString();
+    return request<InventoryValuationResponse>(`/statistics/inventory-valuation${qs ? `?${qs}` : ""}`, {
+      accessToken,
+      cacheRead: false,
+    });
+  },
+  staffPerformance(accessToken: string, query?: { storeId?: string; commissionRate?: number }) {
+    const params = new URLSearchParams();
+    if (query?.storeId) params.set("storeId", query.storeId);
+    if (query?.commissionRate !== undefined) params.set("commissionRate", String(query.commissionRate));
+    const qs = params.toString();
+    return request<StaffPerformanceResponse>(`/statistics/staff-performance${qs ? `?${qs}` : ""}`, {
+      accessToken,
+      cacheRead: false,
+    });
+  },
+  productPriceHistory(accessToken: string, productId: string) {
+    return request<ProductPriceHistoryEntry[]>(`/products/${productId}/price-history`, {
+      accessToken,
+      cacheRead: false,
+    });
+  },
+  publicReceipt(token: string) {
+    return request<PublicReceiptResponse>(`/public/receipts/${encodeURIComponent(token)}`, {
+      cacheRead: false,
+    });
   },
 };
 
@@ -744,7 +795,7 @@ export type PurchaseOrder = {
   orderNumber: string;
   status: "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
   branch: Pick<Branch, "id" | "name" | "storeId">;
-  supplier: Pick<Supplier, "id" | "name">;
+  supplier: Pick<Supplier, "id" | "name"> & { leadTimeDays?: number };
   remainingQuantity: number;
   totalAmount: string;
   cancelledAt?: string | null;
@@ -815,6 +866,7 @@ export type PaymentMethod = "CASH" | "CARD" | "QR" | "TRANSFER" | "GIFT_CARD";
 export type SalesOrder = {
   id: string;
   orderNumber: string;
+  receiptToken?: string | null;
   status: "DRAFT" | "COMPLETED" | "CANCELLED" | "REFUNDED";
   subtotal?: string | number;
   discountAmount?: string | number;
@@ -1319,6 +1371,80 @@ export type ConsolidatedPnlResponse = {
     netProfit: number;
   };
   stores: ConsolidatedPnlStoreRow[];
+};
+
+export type InventoryValuationItem = {
+  productId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unitCost: number;
+  unitPrice: number;
+  costValue: number;
+  retailValue: number;
+  potentialMargin: number;
+  isDeadStock: boolean;
+};
+
+export type InventoryValuationResponse = {
+  deadStockDays: number;
+  totalUnits: number;
+  totalCostValue: number;
+  totalRetailValue: number;
+  deadStockCount: number;
+  deadStockCostValue: number;
+  items: InventoryValuationItem[];
+};
+
+export type StaffPerformanceRow = {
+  userId: string;
+  name: string;
+  email: string;
+  role: string;
+  orderCount: number;
+  grossSales: number;
+  refunds: number;
+  netSales: number;
+  averageBasket: number;
+  refundRatePct: number;
+  estimatedCommission: number;
+};
+
+export type StaffPerformanceResponse = {
+  commissionRate: number;
+  leaderboard: StaffPerformanceRow[];
+};
+
+export type ProductPriceHistoryEntry = {
+  id: string;
+  productId: string;
+  oldPrice: string;
+  newPrice: string;
+  oldCost: string;
+  newCost: string;
+  reason: string | null;
+  createdAt: string;
+  actor: AuthResponse["user"] | null;
+};
+
+export type PublicReceiptResponse = {
+  orderNumber: string;
+  status: SalesOrder["status"];
+  subtotal: string;
+  discountAmount: string;
+  taxAmount: string;
+  totalAmount: string;
+  refundedAmount: string;
+  paymentMethod: PaymentMethod;
+  createdAt: string;
+  store: { name: string; currency: string; timezone: string };
+  branch: { name: string; address: string | null };
+  items: Array<{
+    quantity: number;
+    unitPrice: string;
+    lineTotal: string;
+    product: { name: string; sku: string };
+  }>;
 };
 
 export type StatisticsResponse = {
