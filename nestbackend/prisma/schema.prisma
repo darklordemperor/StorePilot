@@ -227,10 +227,12 @@ model Store {
   suppliers        Supplier[]
   promoCodes       PromoCode[]
   expenses         Expense[]
-  giftCards        GiftCard[]
-  webhookEndpoints WebhookEndpoint[]
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
+  giftCards         GiftCard[]
+  webhookEndpoints  WebhookEndpoint[]
+  dailyDigestConfig DailyDigestConfig?
+  dailyDigestLogs   DailyDigestLog[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 }
 
 model Branch {
@@ -883,4 +885,29 @@ model ProductPriceHistory {
   actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([productId, createdAt])
+}
+
+model DailyDigestConfig {
+  id            String    @id @default(uuid())
+  storeId       String    @unique
+  enabled       Boolean   @default(false)
+  intervalHours Int       @default(24)
+  lastSentAt    DateTime? @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  store         Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+}
+
+model DailyDigestLog {
+  id                String   @id @default(uuid())
+  storeId           String?
+  transport         String
+  webhookDeliveries Int      @default(0)
+  netSales          Decimal  @default(0) @db.Decimal(18, 2)
+  netProfit         Decimal  @default(0) @db.Decimal(18, 2)
+  alertTotal        Int      @default(0)
+  status            String   @default("SENT")
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  store             Store?   @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, createdAt])
 }

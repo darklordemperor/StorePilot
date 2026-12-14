@@ -29,6 +29,8 @@ async function main() {
   const passwordHash = await bcrypt.hash(demoPassword, 12);
 
   await prisma.activityEvent.deleteMany();
+  await prisma.dailyDigestLog.deleteMany();
+  await prisma.dailyDigestConfig.deleteMany();
   await prisma.productPriceHistory.deleteMany();
   await prisma.currencyRate.deleteMany();
   await prisma.refreshToken.deleteMany();
@@ -207,6 +209,7 @@ async function main() {
   const order = await prisma.salesOrder.create({
     data: {
       orderNumber: 'SO-1001',
+      receiptToken: 'demo_so1001_receipt_token',
       status: SalesOrderStatus.COMPLETED,
       totalAmount: 33.75,
       storeId: store.id,
@@ -235,6 +238,7 @@ async function main() {
   const draft = await prisma.salesOrder.create({
     data: {
       orderNumber: 'SO-1002',
+      receiptToken: 'demo_so1002_receipt_token',
       status: SalesOrderStatus.DRAFT,
       totalAmount: 12.8,
       storeId: store.id,
