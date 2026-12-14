@@ -4,6 +4,7 @@ import { encodeCode39 } from "../lib/barcode.ts";
 import { createClientReference } from "../lib/client-reference.ts";
 import { encodeCsv } from "../lib/csv.ts";
 import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
+import { invalidationPathsForLiveEvent } from "../lib/live-events.ts";
 import { clearResourceCache, readResource } from "../lib/resource-cache.ts";
 
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -81,4 +82,12 @@ test("formatYmdInTimeZone and formatIsoDateTimeInTimeZone format dates in store 
     formatIsoDateTimeInTimeZone("2026-06-14T18:30:05.000Z", "Bad/Zone"),
     "2026-06-14 18:30:05",
   );
+});
+
+test("invalidationPathsForLiveEvent maps SSE event types to resource cache prefixes", () => {
+  assert.ok(invalidationPathsForLiveEvent("SALE_COMPLETED").includes("/sales-orders"));
+  assert.ok(invalidationPathsForLiveEvent("CASH_SHIFT_CLOSED").includes("/cash-shifts"));
+  assert.ok(invalidationPathsForLiveEvent("LOW_STOCK").includes("/inventory-stock"));
+  assert.ok(invalidationPathsForLiveEvent("TRANSFER_APPROVED").includes("/stock-transfers"));
+  assert.deepEqual(invalidationPathsForLiveEvent("HEARTBEAT"), []);
 });

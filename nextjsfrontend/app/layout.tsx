@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppPreferencesProvider } from "@/components/app-preferences-provider";
 import { AuthProvider } from "@/components/auth-provider";
+import { LiveEventsProvider } from "@/components/live-events-provider";
 import { StoreContextProvider } from "@/components/store-context-provider";
 import "./globals.css";
 
@@ -33,7 +34,9 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <AppPreferencesProvider>
           <AuthProvider>
-            <StoreContextProvider>{children}</StoreContextProvider>
+            <StoreContextProvider>
+              <LiveEventsProvider>{children}</LiveEventsProvider>
+            </StoreContextProvider>
           </AuthProvider>
         </AppPreferencesProvider>
       </body>
