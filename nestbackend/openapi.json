@@ -1708,6 +1708,42 @@
         ]
       }
     },
+    "/api/gift-cards/lookup": {
+      "get": {
+        "operationId": "GiftCardsController_lookup",
+        "parameters": [
+          {
+            "name": "storeId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "gift-cards"
+        ]
+      }
+    },
     "/api/gift-cards/redeem": {
       "post": {
         "operationId": "GiftCardsController_redeem",
@@ -1854,6 +1890,44 @@
     "/api/statistics/consolidated-pnl": {
       "get": {
         "operationId": "StatisticsController_consolidatedPnl",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/statistics/inventory-valuation": {
+      "get": {
+        "operationId": "StatisticsController_inventoryValuation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
+    "/api/statistics/staff-performance": {
+      "get": {
+        "operationId": "StatisticsController_staffPerformance",
         "parameters": [],
         "responses": {
           "200": {
@@ -2325,6 +2399,35 @@
           }
         ],
         "summary": "Archive a product and preserve its inventory history",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/products/{id}/price-history": {
+      "get": {
+        "operationId": "ProductsController_priceHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List price and cost change history for a product",
         "tags": [
           "products"
         ]
@@ -4904,6 +5007,30 @@
         "summary": "Save draft line items and recalculate the order total",
         "tags": [
           "sales-orders"
+        ]
+      }
+    },
+    "/api/public/receipts/{token}": {
+      "get": {
+        "operationId": "PublicReceiptsController_findByToken",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "View a customer-facing digital receipt by signed verification token",
+        "tags": [
+          "public-receipts"
         ]
       }
     },
