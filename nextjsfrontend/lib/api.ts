@@ -4,6 +4,14 @@ import { readResource } from "./resource-cache";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 export const API_BASE_URL = API_URL;
 
+export function resolveProductImageUrl(imageUrl?: string | null): string | null {
+  if (!imageUrl) return null;
+  if (imageUrl.startsWith("/api/")) {
+    return `${API_BASE_URL.replace(/\/api\/?$/, "")}${imageUrl}`;
+  }
+  return imageUrl;
+}
+
 type ApiOptions = RequestInit & {
   accessToken?: string;
   cacheRead?: boolean;
@@ -375,6 +383,22 @@ export const api = {
       body: JSON.stringify({ dataUrl }),
     });
   },
+  bulkUpdateProductPrice(
+    accessToken: string,
+    input: {
+      storeId: string;
+      categoryId?: string;
+      mode: "PERCENTAGE" | "FIXED";
+      delta: number;
+      reason: string;
+    },
+  ) {
+    return request<{ updatedCount: number; skippedCount: number }>("/products/bulk-price", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
   archiveProduct(accessToken: string, id: string) {
     return request<Product>(`/products/${id}`, {
       method: "DELETE",
@@ -428,8 +452,23 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
-  refundSalesOrder(accessToken: string, id: string, refundId: string, items: SalesRefundQuantity[]) {
-    return request<SalesOrderDetail>(`/sales-orders/${id}/refunds`, { method: "POST", accessToken, body: JSON.stringify({ refundId, items }) });
+  refundSalesOrder(
+    accessToken: string,
+    id: string,
+    refundId: string,
+    items: SalesRefundQuantity[],
+    options?: { refundToGiftCard?: boolean; giftCardCode?: string },
+  ) {
+    return request<SalesOrderDetail & { issuedGiftCardCode?: string }>(`/sales-orders/${id}/refunds`, {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({
+        refundId,
+        items,
+        ...(options?.refundToGiftCard ? { refundToGiftCard: true } : {}),
+        ...(options?.giftCardCode ? { giftCardCode: options.giftCardCode } : {}),
+      }),
+    });
   },
   updateDraftItems(accessToken: string, id: string, input: UpdateDraftItemsInput) {
     return request<SalesOrderDetail>(`/sales-orders/${id}/draft-items`, {
@@ -490,6 +529,9 @@ export const api = {
   },
   adjustGiftCard(accessToken: string, id: string, input: { amount: number; note?: string }) {
     return request<GiftCard>(`/gift-cards/${id}/adjust`, { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  topUpGiftCard(accessToken: string, id: string, input: { amount: number; note?: string }) {
+    return request<GiftCard>(`/gift-cards/${id}/top-up`, { method: "POST", accessToken, body: JSON.stringify(input) });
   },
   webhooks(accessToken: string, query?: PaginationQuery) {
     return request<WebhookEndpoint[]>(`/webhooks${toQueryString(query)}`, { accessToken });
@@ -586,11 +628,35 @@ export const api = {
     });
   },
   sendDailyDigest(accessToken: string, storeId?: string) {
-    return request<SendDailyDigestResponse>("/notifications/daily-digest/send", {
-      method: "POST",
+    return request<SendDailyDigestResponse>(
+      `/notifications/daily-digest/send${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`,
+      {
+        method: "POST",
+        accessToken,
+      },
+    );
+  },
+  dailyDigestConfig(accessToken: string, storeId?: string) {
+    return request<DailyDigestConfig>(
+      `/notifications/daily-digest/config${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`,
+      { accessToken, cacheRead: false },
+    );
+  },
+  updateDailyDigestConfig(
+    accessToken: string,
+    input: { storeId: string; enabled: boolean; intervalHours: number },
+  ) {
+    return request<DailyDigestConfig>("/notifications/daily-digest/config", {
+      method: "PATCH",
       accessToken,
-      body: JSON.stringify({ storeId: storeId || undefined }),
+      body: JSON.stringify(input),
     });
+  },
+  dailyDigestLogs(accessToken: string, storeId?: string) {
+    return request<DailyDigestLog[]>(
+      `/notifications/daily-digest/logs${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`,
+      { accessToken, cacheRead: false },
+    );
   },
   generateLowStockPos(accessToken: string, input: { branchId: string; fallbackSupplierId?: string }) {
     return request<{ createdCount: number; skippedCount: number; orders: PurchaseOrder[] }>(
@@ -624,10 +690,15 @@ export const api = {
       cacheRead: false,
     });
   },
-  staffPerformance(accessToken: string, query?: { storeId?: string; commissionRate?: number }) {
+  staffPerformance(
+    accessToken: string,
+    query?: { storeId?: string; commissionRate?: number; startDate?: string; endDate?: string },
+  ) {
     const params = new URLSearchParams();
     if (query?.storeId) params.set("storeId", query.storeId);
     if (query?.commissionRate !== undefined) params.set("commissionRate", String(query.commissionRate));
+    if (query?.startDate) params.set("startDate", query.startDate);
+    if (query?.endDate) params.set("endDate", query.endDate);
     const qs = params.toString();
     return request<StaffPerformanceResponse>(`/statistics/staff-performance${qs ? `?${qs}` : ""}`, {
       accessToken,
@@ -979,7 +1050,7 @@ export type UpdateProductInput = Partial<
     CreateProductInput,
     "name" | "sku" | "barcode" | "imageUrl" | "preferredSupplierId" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
   >
->;
+> & { priceChangeReason?: string };
 
 export type CreateBranchInput = {
   name: string;
@@ -1338,6 +1409,26 @@ export type SendDailyDigestResponse = {
   transport: string;
   webhookDeliveries: number;
   digest: DailyDigestResponse;
+};
+
+export type DailyDigestConfig = {
+  id?: string;
+  storeId: string | null;
+  enabled: boolean;
+  intervalHours: number;
+  lastSentAt: string | null;
+};
+
+export type DailyDigestLog = {
+  id: string;
+  storeId: string | null;
+  transport: string;
+  webhookDeliveries: number;
+  netSales: string;
+  netProfit: string;
+  alertTotal: number;
+  status: string;
+  createdAt: string;
 };
 
 export type CurrencyRate = {
