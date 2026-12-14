@@ -29,6 +29,7 @@ async function main() {
   const passwordHash = await bcrypt.hash(demoPassword, 12);
 
   await prisma.activityEvent.deleteMany();
+  await prisma.productPriceHistory.deleteMany();
   await prisma.currencyRate.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.businessStatistic.deleteMany();
