@@ -39,6 +39,35 @@ export class GiftCardsService {
     });
   }
 
+  async lookup(storeId: string, rawCode: string, user?: CurrentUser) {
+    assertStoreAccess(user, storeId);
+    const code = rawCode.trim().toUpperCase();
+    if (!code) {
+      throw new BadRequestException('Gift card code is required');
+    }
+    const card = await this.prisma.giftCard.findUnique({
+      where: { storeId_code: { storeId, code } },
+      select: {
+        id: true,
+        code: true,
+        balance: true,
+        isActive: true,
+        expiresAt: true,
+      },
+    });
+    if (!card) {
+      throw new NotFoundException(`Gift card ${code} not found`);
+    }
+    return {
+      id: card.id,
+      code: card.code,
+      balance: new Decimal(card.balance).toFixed(2),
+      isActive: card.isActive,
+      expiresAt: card.expiresAt,
+      isExpired: Boolean(card.expiresAt && new Date() > card.expiresAt),
+    };
+  }
+
   async create(dto: CreateGiftCardDto, user?: CurrentUser) {
     assertStoreAccess(user, dto.storeId);
     const code = dto.code.trim().toUpperCase();

@@ -2,10 +2,12 @@
 
 import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import {
+  api,
   ApiError,
   type Branch,
   type CreateSalesOrderInput,
@@ -65,6 +67,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   onCreate: (input: CreateSalesOrderInput) => Promise<void>;
 }) {
   const { t } = usePreferences();
+  const { auth } = useAuth();
   const { defaultBranchId } = useStoreContext();
   const branchHint = useId();
   const scanInputRef = useRef<HTMLInputElement>(null);
@@ -74,6 +77,12 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   const [scanMessage, setScanMessage] = useState("");
   const [error, setError] = useState<ApiError | string>("");
   const [created, setCreated] = useState(false);
+  const [giftCardPreview, setGiftCardPreview] = useState<{
+    balance: string;
+    isActive: boolean;
+    isExpired: boolean;
+  } | null>(null);
+  const [giftCardLookupError, setGiftCardLookupError] = useState("");
   const effectiveBranchId = form.branchId || defaultBranchId;
   const branch = (effectiveBranchId ? branches.find((item) => item.id === effectiveBranchId) : undefined) ?? branches[0];
   const storeProducts = products.filter((product) => product.storeId === branch?.storeId);
@@ -176,6 +185,35 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   }
 
   useEffect(() => {
+    const needsGiftCard =
+      form.paymentMethod === "GIFT_CARD" ||
+      (form.splitPayment && form.secondaryPaymentMethod === "GIFT_CARD");
+    const code = form.giftCardCode.trim();
+    if (!needsGiftCard || !code || !branch?.storeId || !auth?.accessToken) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.lookupGiftCard(auth.accessToken, branch.storeId, code);
+        if (!cancelled) {
+          setGiftCardPreview(res);
+          setGiftCardLookupError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setGiftCardPreview(null);
+          setGiftCardLookupError(err instanceof ApiError ? err.message : t("requestFailed"));
+        }
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [auth?.accessToken, branch?.storeId, form.giftCardCode, form.paymentMethod, form.splitPayment, form.secondaryPaymentMethod, t]);
+
+  useEffect(() => {
     function handleShortcut(event: globalThis.KeyboardEvent) {
       if (event.key === "F2") {
         event.preventDefault();
@@ -256,16 +294,38 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
             {t("splitPayment")}
           </label>
           {form.paymentMethod === "GIFT_CARD" || (form.splitPayment && form.secondaryPaymentMethod === "GIFT_CARD") ? (
-            <label className="block text-sm font-semibold text-foreground-secondary">
-              {t("giftCardCode")}
-              <input
-                type="text"
-                value={form.giftCardCode}
-                onChange={(event) => setForm((current) => ({ ...current, giftCardCode: event.target.value.toUpperCase() }))}
-                placeholder="GC-VIP-100"
-                className={`${orderFieldClass} font-mono placeholder:text-foreground-muted`}
-              />
-            </label>
+            <div className="space-y-1">
+              <label className="block text-sm font-semibold text-foreground-secondary">
+                {t("giftCardCode")}
+                <input
+                  type="text"
+                  value={form.giftCardCode}
+                  onChange={(event) => {
+                    const nextCode = event.target.value.toUpperCase();
+                    setForm((current) => ({ ...current, giftCardCode: nextCode }));
+                    if (!nextCode.trim()) {
+                      setGiftCardPreview(null);
+                      setGiftCardLookupError("");
+                    }
+                  }}
+                  placeholder="GC-VIP-100"
+                  className={`${orderFieldClass} font-mono placeholder:text-foreground-muted`}
+                />
+              </label>
+              {giftCardPreview ? (
+                <p
+                  role="status"
+                  className={`text-xs font-semibold ${
+                    !giftCardPreview.isActive || giftCardPreview.isExpired ? "text-danger" : "text-success"
+                  }`}
+                >
+                  {t("giftCardBalance")}: {formatCurrency(giftCardPreview.balance)}
+                  {giftCardPreview.isExpired ? ` · ${t("expired")}` : !giftCardPreview.isActive ? ` · ${t("inactive")}` : ""}
+                </p>
+              ) : giftCardLookupError ? (
+                <p className="text-xs font-medium text-danger">{giftCardLookupError}</p>
+              ) : null}
+            </div>
           ) : null}
           {form.splitPayment ? (
             <div className="grid gap-3 sm:grid-cols-2">

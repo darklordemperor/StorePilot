@@ -41,6 +41,16 @@ export class GiftCardsController {
     return this.giftCardsService.findAll(query, user);
   }
 
+  @Get('lookup')
+  @Roles(Role.OWNER, Role.MANAGER, Role.STAFF)
+  lookup(
+    @Query('storeId', ParseUUIDPipe) storeId: string,
+    @Query('code') code: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.giftCardsService.lookup(storeId, code ?? '', user);
+  }
+
   @Post()
   @Roles(Role.OWNER, Role.MANAGER)
   create(@Body() dto: CreateGiftCardDto, @CurrentUser() user: CurrentUserType) {

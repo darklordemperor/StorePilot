@@ -38,6 +38,29 @@ describe('GiftCardsService', () => {
     tx.giftCard.findMany.mockResolvedValue([{ id: 'gc-1' }]);
     expect(await service.findAll({}, manager)).toEqual([{ id: 'gc-1' }]);
 
+    await expect(service.lookup('s-1', '  ', manager)).rejects.toThrow(
+      BadRequestException,
+    );
+    tx.giftCard.findUnique.mockResolvedValueOnce(null);
+    await expect(service.lookup('s-1', 'NOPE', manager)).rejects.toThrow(
+      NotFoundException,
+    );
+    tx.giftCard.findUnique.mockResolvedValueOnce({
+      id: 'gc-1',
+      code: 'GC-1',
+      balance: '42.5',
+      isActive: true,
+      expiresAt: null,
+    });
+    expect(await service.lookup('s-1', 'gc-1', manager)).toEqual({
+      id: 'gc-1',
+      code: 'GC-1',
+      balance: '42.50',
+      isActive: true,
+      expiresAt: null,
+      isExpired: false,
+    });
+
     await expect(
       service.create(
         { storeId: 's-1', code: '   ', initialBalance: 50 },
