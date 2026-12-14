@@ -1811,6 +1811,44 @@
         ]
       }
     },
+    "/api/gift-cards/{id}/top-up": {
+      "post": {
+        "operationId": "GiftCardsController_topUp",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopUpGiftCardDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "gift-cards"
+        ]
+      }
+    },
     "/api/notifications/daily-digest": {
       "get": {
         "operationId": "NotificationsController_previewDigest",
@@ -1844,6 +1882,74 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/daily-digest/config": {
+      "get": {
+        "operationId": "NotificationsController_getConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get persisted daily digest schedule configuration",
+        "tags": [
+          "notifications"
+        ]
+      },
+      "patch": {
+        "operationId": "NotificationsController_updateConfig",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDailyDigestConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update daily digest schedule configuration for a store",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/notifications/daily-digest/logs": {
+      "get": {
+        "operationId": "NotificationsController_listLogs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List recent daily digest delivery logs",
         "tags": [
           "notifications"
         ]
@@ -2182,6 +2288,30 @@
         ]
       }
     },
+    "/api/products/images/{filename}": {
+      "get": {
+        "operationId": "ProductImagesController_serveImage",
+        "parameters": [
+          {
+            "name": "filename",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Serve a stored product image file",
+        "tags": [
+          "products"
+        ]
+      }
+    },
     "/api/products": {
       "post": {
         "operationId": "ProductsController_create",
@@ -2308,6 +2438,36 @@
           }
         ],
         "summary": "Validate (dry-run) or bulk import products and opening stock",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/products/bulk-price": {
+      "post": {
+        "operationId": "ProductsController_bulkUpdatePrice",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkPriceUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bulk adjust active product prices and record price history",
         "tags": [
           "products"
         ]
@@ -5701,6 +5861,47 @@
           "amount"
         ]
       },
+      "TopUpGiftCardDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01,
+            "example": 25
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "UpdateDailyDigestConfigDto": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean",
+            "example": true
+          },
+          "intervalHours": {
+            "type": "number",
+            "example": 24,
+            "minimum": 1,
+            "maximum": 168
+          }
+        },
+        "required": [
+          "storeId",
+          "enabled",
+          "intervalHours"
+        ]
+      },
       "CreateCategoryDto": {
         "type": "object",
         "properties": {
@@ -5887,6 +6088,42 @@
           "rows"
         ]
       },
+      "BulkPriceUpdateDto": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "PERCENTAGE",
+              "FIXED"
+            ],
+            "example": "PERCENTAGE"
+          },
+          "delta": {
+            "type": "number",
+            "example": 5,
+            "description": "Percentage delta (e.g. 5 for +5%, -10 for -10%) or fixed amount delta"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Q4 seasonal price adjustment"
+          }
+        },
+        "required": [
+          "storeId",
+          "mode",
+          "delta",
+          "reason"
+        ]
+      },
       "UploadProductImageDto": {
         "type": "object",
         "properties": {
@@ -5945,6 +6182,10 @@
             "items": {
               "$ref": "#/components/schemas/BundleComponentInputDto"
             }
+          },
+          "priceChangeReason": {
+            "type": "string",
+            "example": "Supplier cost increase"
           }
         }
       },
@@ -6795,6 +7036,16 @@
             "items": {
               "$ref": "#/components/schemas/SalesRefundItemDto"
             }
+          },
+          "refundToGiftCard": {
+            "type": "boolean",
+            "description": "When true, issue the refund value onto a store gift card instead of cash."
+          },
+          "giftCardCode": {
+            "type": "string",
+            "example": "GC-2026-001",
+            "maxLength": 40,
+            "description": "Optional existing store gift card code to credit; if omitted a new code is minted."
           }
         },
         "required": [
