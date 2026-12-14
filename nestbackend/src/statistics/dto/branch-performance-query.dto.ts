@@ -9,7 +9,7 @@ export class BranchPerformanceQueryDto {
   })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
-  startDate: string;
+  startDate!: string;
 
   @ApiProperty({
     format: 'date',
@@ -18,7 +18,7 @@ export class BranchPerformanceQueryDto {
   })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
-  endDate: string;
+  endDate!: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

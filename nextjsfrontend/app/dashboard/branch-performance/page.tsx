@@ -3,14 +3,17 @@
 import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { StaffLeaderboardPanel } from "@/components/staff-leaderboard-panel";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { api, type BranchPerformanceQuery, type BranchPerformanceRow } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency, formatYmdInTimeZone } from "@/lib/dashboard-data";
+import { canManage } from "@/lib/roles";
 import { useApiResource } from "@/lib/use-api-resource";
 
 const fieldClass =
@@ -23,6 +26,7 @@ function currentMonth(timeZone: string): BranchPerformanceQuery {
 
 export default function BranchPerformancePage() {
   const { t } = usePreferences();
+  const { auth } = useAuth();
   const { activeStoreId, timezone } = useStoreContext();
   const stores = useApiResource(api.stores);
   const [today] = useState(() => formatYmdInTimeZone(Date.now(), timezone));
@@ -229,6 +233,11 @@ export default function BranchPerformancePage() {
             </div>
           </ResourceState>
         </div>
+        {canManage(auth?.user.role) ? (
+          <div className="mt-6">
+            <StaffLeaderboardPanel />
+          </div>
+        ) : null}
       </div>
     </DashboardShell>
   );

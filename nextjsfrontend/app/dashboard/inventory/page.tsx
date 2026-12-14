@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { InventoryValuationPanel } from "@/components/inventory-valuation-panel";
 import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -142,6 +143,10 @@ export default function InventoryPage() {
 
       <div id="stock-transfers" tabIndex={-1} className="mt-6 scroll-mt-48 lg:scroll-mt-24">
         <StockTransferQueue inventory={data} onReceived={() => { clearResourceCache("/inventory-stock", "/stock-movements"); reload(); }} />
+      </div>
+
+      <div className="mt-6">
+        <InventoryValuationPanel />
       </div>
     </DashboardShell>
   );

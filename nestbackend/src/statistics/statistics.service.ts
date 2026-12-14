@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SalesOrderStatus } from '../generated/prisma/enums';
 import { resolveFxRate } from '../fx-rates/fx-rates.service';
 import { getBranchPerformance } from './branch-performance';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
@@ -413,5 +414,181 @@ export class StatisticsService {
     };
 
     return { baseCurrency: targetCurrency, totals, stores: rows };
+  }
+
+  async inventoryValuation(storeId?: string, rawDays = 30) {
+    const deadStockDays = Math.min(
+      365,
+      Math.max(1, Number.isFinite(rawDays) ? Math.floor(rawDays) : 30),
+    );
+    const cutoff = new Date(Date.now() - deadStockDays * 86_400_000);
+    const [stocks, recentSales] = await Promise.all([
+      this.prisma.inventoryStock.findMany({
+        where: {
+          branch: {
+            archivedAt: null,
+            ...(storeId ? { storeId } : {}),
+          },
+          product: { archivedAt: null },
+        },
+        include: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              sku: true,
+              cost: true,
+              price: true,
+            },
+          },
+        },
+      }),
+      this.prisma.salesOrderItem.findMany({
+        where: {
+          salesOrder: {
+            status: SalesOrderStatus.COMPLETED,
+            createdAt: { gte: cutoff },
+            ...(storeId ? { storeId } : {}),
+          },
+        },
+        select: { productId: true, quantity: true },
+      }),
+    ]);
+
+    const soldSet = new Set(
+      recentSales.filter((s) => s.quantity > 0).map((s) => s.productId),
+    );
+    const byProduct = new Map<
+      string,
+      {
+        productId: string;
+        sku: string;
+        name: string;
+        quantity: number;
+        unitCost: number;
+        unitPrice: number;
+      }
+    >();
+    for (const row of stocks) {
+      const existing = byProduct.get(row.productId);
+      if (existing) {
+        existing.quantity += row.quantity;
+      } else {
+        byProduct.set(row.productId, {
+          productId: row.productId,
+          sku: row.product.sku,
+          name: row.product.name,
+          quantity: row.quantity,
+          unitCost: Number(row.product.cost ?? 0),
+          unitPrice: Number(row.product.price ?? 0),
+        });
+      }
+    }
+
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const items = Array.from(byProduct.values())
+      .map((item) => {
+        const costValue = round2(item.quantity * item.unitCost);
+        const retailValue = round2(item.quantity * item.unitPrice);
+        const isDeadStock = item.quantity > 0 && !soldSet.has(item.productId);
+        return {
+          ...item,
+          costValue,
+          retailValue,
+          potentialMargin: round2(retailValue - costValue),
+          isDeadStock,
+        };
+      })
+      .sort((a, b) => b.costValue - a.costValue);
+
+    return {
+      deadStockDays,
+      totalUnits: items.reduce((sum, i) => sum + i.quantity, 0),
+      totalCostValue: round2(items.reduce((sum, i) => sum + i.costValue, 0)),
+      totalRetailValue: round2(
+        items.reduce((sum, i) => sum + i.retailValue, 0),
+      ),
+      deadStockCount: items.filter((i) => i.isDeadStock).length,
+      deadStockCostValue: round2(
+        items
+          .filter((i) => i.isDeadStock)
+          .reduce((sum, i) => sum + i.costValue, 0),
+      ),
+      items,
+    };
+  }
+
+  async staffPerformance(storeId?: string, rawRate = 2) {
+    const commissionRate = Math.min(
+      50,
+      Math.max(0, Number.isFinite(rawRate) ? rawRate : 2),
+    );
+    const orders = await this.prisma.salesOrder.findMany({
+      where: {
+        status: {
+          in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.REFUNDED],
+        },
+        userId: { not: null },
+        ...(storeId ? { storeId } : {}),
+      },
+      select: {
+        userId: true,
+        totalAmount: true,
+        refundedAmount: true,
+        user: { select: { id: true, name: true, email: true, role: true } },
+      },
+    });
+
+    const grouped = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        email: string;
+        role: string;
+        orderCount: number;
+        grossSales: number;
+        refunds: number;
+      }
+    >();
+    for (const order of orders) {
+      if (!order.userId || !order.user) continue;
+      const entry = grouped.get(order.userId) ?? {
+        userId: order.user.id,
+        name: order.user.name || order.user.email,
+        email: order.user.email,
+        role: order.user.role,
+        orderCount: 0,
+        grossSales: 0,
+        refunds: 0,
+      };
+      entry.orderCount += 1;
+      entry.grossSales += Number(order.totalAmount);
+      entry.refunds += Number(order.refundedAmount);
+      grouped.set(order.userId, entry);
+    }
+
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const leaderboard = Array.from(grouped.values())
+      .map((row) => {
+        const netSales = round2(Math.max(0, row.grossSales - row.refunds));
+        const averageBasket =
+          row.orderCount > 0 ? round2(netSales / row.orderCount) : 0;
+        const refundRatePct =
+          row.grossSales > 0 ? round2((row.refunds / row.grossSales) * 100) : 0;
+        const estimatedCommission = round2(netSales * (commissionRate / 100));
+        return {
+          ...row,
+          grossSales: round2(row.grossSales),
+          refunds: round2(row.refunds),
+          netSales,
+          averageBasket,
+          refundRatePct,
+          estimatedCommission,
+        };
+      })
+      .sort((a, b) => b.netSales - a.netSales);
+
+    return { commissionRate, leaderboard };
   }
 }

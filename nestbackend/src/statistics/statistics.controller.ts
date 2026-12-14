@@ -5,7 +5,10 @@ import {
   type CurrentUser as CurrentUserType,
 } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { resolveTenantStoreId } from '../common/tenant-scope';
+import { Role } from '../generated/prisma/enums';
 import { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 import { StatisticsQueryDto } from './dto/statistics-query.dto';
 import { StatisticsService } from './statistics.service';
@@ -46,6 +49,32 @@ export class StatisticsController {
     return this.statisticsService.consolidatedPnl(
       baseCurrency,
       resolveTenantStoreId(user, storeId),
+    );
+  }
+
+  @Get('inventory-valuation')
+  inventoryValuation(
+    @Query('storeId') storeId: string | undefined,
+    @Query('deadStockDays') deadStockDays: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.inventoryValuation(
+      resolveTenantStoreId(user, storeId),
+      deadStockDays ? Number(deadStockDays) : 30,
+    );
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Get('staff-performance')
+  staffPerformance(
+    @Query('storeId') storeId: string | undefined,
+    @Query('commissionRate') commissionRate: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.staffPerformance(
+      resolveTenantStoreId(user, storeId),
+      commissionRate ? Number(commissionRate) : 2,
     );
   }
 

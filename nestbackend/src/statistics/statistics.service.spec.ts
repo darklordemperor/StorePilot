@@ -372,4 +372,69 @@ describe('StatisticsService', () => {
       expect(result.totals.netProfit).toBe(100);
     });
   });
+
+  describe('inventoryValuation and staffPerformance', () => {
+    it('computes inventory valuation and flags dead stock SKUs', async () => {
+      prisma.inventoryStock.findMany.mockResolvedValue([
+        {
+          productId: 'p-1',
+          quantity: 10,
+          product: {
+            id: 'p-1',
+            name: 'Coffee',
+            sku: 'CB-1',
+            cost: 4,
+            price: 10,
+          },
+        },
+        {
+          productId: 'p-2',
+          quantity: 5,
+          product: {
+            id: 'p-2',
+            name: 'Old Mug',
+            sku: 'MG-1',
+            cost: 6,
+            price: 15,
+          },
+        },
+      ]);
+      (prisma as Record<string, any>).salesOrderItem = {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ productId: 'p-1', quantity: 3 }]),
+      };
+
+      const val = await service.inventoryValuation('s-1', 30);
+      expect(val.totalUnits).toBe(15);
+      expect(val.totalCostValue).toBe(70);
+      expect(val.totalRetailValue).toBe(175);
+      expect(val.deadStockCount).toBe(1);
+      expect(val.deadStockCostValue).toBe(30);
+    });
+
+    it('aggregates staff sales leaderboard and estimated commissions', async () => {
+      prisma.salesOrder.findMany.mockResolvedValue([
+        {
+          userId: 'u-1',
+          totalAmount: '200.00',
+          refundedAmount: '20.00',
+          user: { id: 'u-1', name: 'Alice', email: 'a@local', role: 'STAFF' },
+        },
+        {
+          userId: 'u-2',
+          totalAmount: '500.00',
+          refundedAmount: '0.00',
+          user: { id: 'u-2', name: 'Bob', email: 'b@local', role: 'MANAGER' },
+        },
+      ]);
+
+      const perf = await service.staffPerformance('s-1', 5);
+      expect(perf.commissionRate).toBe(5);
+      expect(perf.leaderboard[0].userId).toBe('u-2');
+      expect(perf.leaderboard[0].estimatedCommission).toBe(25);
+      expect(perf.leaderboard[1].netSales).toBe(180);
+      expect(perf.leaderboard[1].refundRatePct).toBe(10);
+    });
+  });
 });
