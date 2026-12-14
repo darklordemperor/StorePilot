@@ -68,6 +68,7 @@ export function SupplierManager() {
           name: String(fields.get("name") ?? "").trim(),
           email: String(fields.get("email") ?? "").trim() || null,
           phone: String(fields.get("phone") ?? "").trim() || null,
+          leadTimeDays: Number(fields.get("leadTimeDays") ?? 3),
         },
         editing?.id,
       );
@@ -96,13 +97,14 @@ export function SupplierManager() {
         >
           <DataTable
             stackOnMobile
-            columns={[t("supplier"), t("stores"), t("email"), t("phone"), t("actions")]}
+            columns={[t("supplier"), t("stores"), t("leadTimeDays"), t("email"), t("phone"), t("actions")]}
             rows={(suppliers.data ?? []).map((supplier) => [
               <div key="name" className="flex flex-wrap items-center gap-2">
                 <span>{supplier.name}</span>
                 {supplier.archivedAt ? <Badge tone="slate">{t("archived")}</Badge> : null}
               </div>,
               storeNames.get(supplier.storeId) ?? "—",
+              `${supplier.leadTimeDays ?? 3}d`,
               supplier.email ?? "—",
               supplier.phone ?? "—",
               <div key="actions" className="flex flex-wrap gap-2">
@@ -193,6 +195,18 @@ export function SupplierManager() {
                   className={purchaseFieldClass}
                   defaultValue={editing?.phone ?? ""}
                   maxLength={50}
+                />
+              </label>
+              <label className="block text-sm font-semibold">
+                {t("leadTimeDays")}
+                <input
+                  type="number"
+                  name="leadTimeDays"
+                  min={0}
+                  max={365}
+                  step={1}
+                  className={purchaseFieldClass}
+                  defaultValue={editing?.leadTimeDays ?? 3}
                 />
               </label>
             </fieldset>

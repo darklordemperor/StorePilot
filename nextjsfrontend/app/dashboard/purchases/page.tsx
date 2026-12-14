@@ -280,7 +280,15 @@ function PurchaseOrderQueue({ revision, select }: { revision: number; select: (i
             order.branch.name,
             order.remainingQuantity,
             formatCurrency(order.totalAmount),
-            <PurchaseStatusBadge key="status" status={order.status} />,
+            <div key="status" className="flex flex-col items-start gap-1">
+              <PurchaseStatusBadge status={order.status} />
+              {(order.status === "ORDERED" || order.status === "PARTIALLY_RECEIVED") && order.supplier.leadTimeDays !== undefined ? (
+                <span className="text-[11px] font-medium text-foreground-secondary">
+                  {t("estimatedArrival")}:{" "}
+                  {new Date(Date.parse(order.createdAt) + order.supplier.leadTimeDays * 86_400_000).toLocaleDateString()}
+                </span>
+              ) : null}
+            </div>,
             <button
               key="details"
               type="button"

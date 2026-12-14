@@ -23,7 +23,7 @@ import {
 
 const summaryIncludes = {
   branch: { select: { id: true, name: true, storeId: true } },
-  supplier: { select: { id: true, name: true } },
+  supplier: { select: { id: true, name: true, leadTimeDays: true } },
   items: { select: { quantity: true, receivedQuantity: true, unitCost: true } },
 } satisfies Prisma.PurchaseOrderInclude;
 
