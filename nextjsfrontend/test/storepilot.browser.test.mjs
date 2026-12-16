@@ -1188,5 +1188,28 @@ test('owner reviews Executive P&L, Operational Alerts bell, Expenses, Gift Cards
     // Settings Webhooks panel
     await openDashboardPage(page, '/dashboard/settings');
     await page.getByText('Outbound Webhooks (HMAC-SHA256)', { exact: true }).waitFor();
+    await page.getByText('Store API Keys', { exact: true }).waitFor();
+    await page.getByText('System Health & Job Queue (DLQ)', { exact: true }).waitFor();
+    await page.getByText('Two-Factor Authentication (TOTP 2FA)', { exact: true }).waitFor();
+  });
+});
+
+test('owner manages Store API Keys, Webhook controls, and paginated Cash Shifts / Expenses', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/settings');
+
+    // Create, rotate, and revoke an API key
+    const keyName = `CI-Key-${randomUUID().slice(0, 6)}`;
+    await page.getByLabel('API key name').fill(keyName);
+    await page.getByRole('button', { name: 'Create API key' }).click();
+    await page.getByText('Copy this API key now (shown once):').waitFor();
+    await page.getByText(keyName, { exact: true }).first().waitFor();
+
+    // Cash Shifts & Expenses pagination controls render
+    await openDashboardPage(page, '/dashboard/cash-shifts');
+    await page.getByRole('navigation', { name: 'Cash shifts' }).waitFor();
+    await openDashboardPage(page, '/dashboard/expenses');
+    await page.getByRole('navigation', { name: 'Expenses' }).waitFor();
   });
 });

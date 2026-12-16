@@ -1,6 +1,6 @@
 # StorePilot — Current Progress & Handoff Summary
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-17_
 
 This document summarizes the completed UI, backend, database, security, and observability work so any new session can resume cleanly without re-reading chat history.
 
@@ -77,7 +77,14 @@ npm.cmd run openapi:check
 npm.cmd run lint:cpd
 ```
 
-## 4. Suggested Next Steps (For a New Chat)
+## 4. Phase 11 Completed Upgrades
 
-- All Phase 10 UI, backend scaling, key rotation, observability, and pagination polish items are complete and committed in logical sections.
-- Next optional enhancements: push branch / open PR, or add E2E Playwright coverage for the new API Keys & Webhook rotation panels.
+See [PHASE11_LOG.md](PHASE11_LOG.md) for the full 10-task breakdown:
+- Webhook pause/resume & inline event editing, plus streaming CSV export (`GET /api/sales-orders/report/stream`) in Sales Orders.
+- Pre-provisioned Grafana dashboard (`monitoring/dashboards/storepilot-overview.json`) and Prometheus alert rules (`monitoring/prometheus-alerts.yml`).
+- Owner System Health & DLQ management endpoints (`/api/health/system`, `/api/health/dlq/:id/retry`, `/api/health/cache/clear`) and Settings UI panel.
+- `X-API-Key` authentication & `@RequireApiKeyScopes(...)` enforcement across `sales-orders`, `inventory-stock`, `products`, `customers`, and `statistics/branch-performance`.
+- Cursor keyset pagination extended to `SalesOrdersService`, `StockMovementsService`, and `ProductsService`.
+- Optional `REDIS_URL` L2 distributed cache adapter (`redis-client.ts`) and S3/Cloudflare R2 SigV4 `MediaStorageAdapter` (`s3-storage.util.ts`).
+- RFC 6238 TOTP 2FA (`20261217000000_user_totp_2fa`) for `OWNER`/`MANAGER` accounts with Settings setup/disable UI and `/login` TOTP prompt.
+- Expanded unit tests and Playwright E2E coverage in `storepilot.browser.test.mjs`.
