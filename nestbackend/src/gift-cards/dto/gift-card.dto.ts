@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsNumber,
   IsOptional,
@@ -90,4 +91,10 @@ export class TopUpGiftCardDto {
   @IsString()
   @MaxLength(200)
   note?: string;
+}
+
+export class UpdateGiftCardStatusDto {
+  @ApiProperty({ example: false })
+  @IsBoolean()
+  isActive: boolean;
 }

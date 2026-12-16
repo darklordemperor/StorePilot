@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -53,6 +54,7 @@ export class CustomersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('import')
   importCustomers(
     @Body() dto: ImportCustomersDto,

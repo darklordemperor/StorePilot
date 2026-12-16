@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { CacheService } from '../common/scale/cache.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { resolveFxRate } from '../fx-rates/fx-rates.service';
@@ -29,10 +30,19 @@ export type MetricSyncDelta = {
 
 @Injectable()
 export class StatisticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly cache?: CacheService,
+  ) {}
 
   branchPerformance(query: BranchPerformanceQueryDto) {
-    return getBranchPerformance(this.prisma, query);
+    if (!this.cache) {
+      return getBranchPerformance(this.prisma, query);
+    }
+    const cacheKey = `stats:branch-performance:${query.storeId ?? 'all'}:${query.startDate}:${query.endDate}`;
+    return this.cache.getOrSet(cacheKey, 15_000, () =>
+      getBranchPerformance(this.prisma, query),
+    );
   }
 
   async operationalAlerts(storeId?: string) {

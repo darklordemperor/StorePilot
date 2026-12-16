@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import {
   BadRequestException,
   ConflictException,
@@ -1116,6 +1117,95 @@ export class SalesOrdersService {
       );
       return deleted;
     });
+  }
+
+  streamReportCsv(query: SalesOrderReportQueryDto): Readable {
+    const prisma = this.prisma;
+    const escapeCell = (raw: string | number | null | undefined): string => {
+      const text = raw === null || raw === undefined ? '' : String(raw);
+      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
+    async function* generateChunks(): AsyncGenerator<string> {
+      const timeZone = await resolveStoreTimezone(prisma, query.storeId);
+      const start = zonedDayStart(query.startDate, timeZone);
+      const end = zonedNextDayStart(query.endDate, timeZone);
+      const search = query.search?.trim();
+
+      const where: Prisma.SalesOrderWhereInput = {
+        storeId: query.storeId,
+        branchId: query.branchId,
+        status: query.status,
+        createdAt: { gte: start, lt: end },
+        ...(search
+          ? {
+              OR: [
+                { orderNumber: { contains: search, mode: 'insensitive' } },
+                {
+                  customer: {
+                    name: { contains: search, mode: 'insensitive' },
+                  },
+                },
+              ],
+            }
+          : {}),
+      };
+
+      yield '\uFEFF"Order Number","Status","Branch","Customer","Total Amount","Refunded Amount","Payment Method","Created At"\n';
+
+      const batchSize = 500;
+      let cursorId: string | undefined;
+
+      while (true) {
+        const rows = await prisma.salesOrder.findMany({
+          where,
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            totalAmount: true,
+            refundedAmount: true,
+            paymentMethod: true,
+            createdAt: true,
+            branch: { select: { name: true } },
+            customer: { select: { name: true } },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          cursor: cursorId ? { id: cursorId } : undefined,
+          skip: cursorId ? 1 : 0,
+          take: batchSize,
+        });
+
+        if (!rows.length) {
+          break;
+        }
+
+        const chunk = rows
+          .map((row) =>
+            [
+              escapeCell(row.orderNumber),
+              escapeCell(row.status),
+              escapeCell(row.branch?.name ?? ''),
+              escapeCell(row.customer?.name ?? ''),
+              escapeCell(row.totalAmount.toString()),
+              escapeCell(row.refundedAmount.toString()),
+              escapeCell(row.paymentMethod),
+              escapeCell(row.createdAt.toISOString()),
+            ].join(','),
+          )
+          .join('\n');
+
+        yield `${chunk}\n`;
+
+        if (rows.length < batchSize) {
+          break;
+        }
+        cursorId = rows[rows.length - 1].id;
+      }
+    }
+
+    return Readable.from(generateChunks());
   }
 
   private async expandBundleStockItems(

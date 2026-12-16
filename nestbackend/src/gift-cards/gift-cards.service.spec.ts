@@ -184,5 +184,16 @@ describe('GiftCardsService', () => {
         }) as unknown,
       }),
     );
+
+    tx.giftCard.findUnique.mockResolvedValueOnce({
+      id: 'gc-1',
+      storeId: 's-1',
+      isActive: true,
+    });
+    tx.giftCard.update.mockResolvedValueOnce({ id: 'gc-1', isActive: false });
+    expect(await service.setStatus('gc-1', false, manager)).toEqual({
+      id: 'gc-1',
+      isActive: false,
+    });
   });
 });

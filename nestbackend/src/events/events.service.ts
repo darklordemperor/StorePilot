@@ -1,5 +1,6 @@
-import { Injectable, MessageEvent } from '@nestjs/common';
+import { Injectable, MessageEvent, Optional } from '@nestjs/common';
 import { Observable, Subject, filter, map, merge, interval } from 'rxjs';
+import { CacheService } from '../common/scale/cache.service';
 
 export type StoreLiveEventType =
   | 'SALE_COMPLETED'
@@ -19,11 +20,14 @@ export interface StoreLiveEvent {
 export class EventsService {
   private readonly subject = new Subject<StoreLiveEvent>();
 
+  constructor(@Optional() private readonly cacheService?: CacheService) {}
+
   emit(
     storeId: string,
     type: Exclude<StoreLiveEventType, 'HEARTBEAT'>,
     payload: Record<string, unknown> = {},
   ) {
+    this.cacheService?.invalidatePrefix('stats:');
     this.subject.next({
       type,
       storeId,

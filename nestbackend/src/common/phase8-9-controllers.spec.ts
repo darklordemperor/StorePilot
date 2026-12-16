@@ -11,6 +11,7 @@ import { GiftCardsController } from '../gift-cards/gift-cards.controller';
 import { NotificationsController } from '../notifications/notifications.controller';
 import { ProductImagesController } from '../products/product-images.controller';
 import { ProductsController } from '../products/products.controller';
+import { PurchaseOrdersController } from '../purchasing/purchasing.controller';
 import { PublicReceiptsController } from '../sales-orders/public-receipts.controller';
 import { StatisticsController } from '../statistics/statistics.controller';
 
@@ -104,12 +105,24 @@ describe('Phase 8 & 9 Controllers', () => {
   it('delegates GiftCardsController.topUp and StatisticsController date-scoped staffPerformance', () => {
     const giftCards = {
       topUp: jest.fn().mockReturnValue({ id: 'gc-1', balance: '75.00' }),
+      setStatus: jest.fn().mockReturnValue({ id: 'gc-1', isActive: false }),
     };
     const gcController = new GiftCardsController(giftCards as never);
     expect(gcController.topUp('gc-1', { amount: 25 }, owner)).toEqual({
       id: 'gc-1',
       balance: '75.00',
     });
+    expect(gcController.setStatus('gc-1', { isActive: false }, owner)).toEqual({
+      id: 'gc-1',
+      isActive: false,
+    });
+
+    const poService = {
+      supplierScorecard: jest.fn().mockReturnValue([]),
+    };
+    const poController = new PurchaseOrdersController(poService as never);
+    expect(poController.supplierScorecard('s-1', owner)).toEqual([]);
+    expect(poService.supplierScorecard).toHaveBeenCalledWith('s-1');
 
     const stats = {
       staffPerformance: jest.fn().mockReturnValue({ leaderboard: [] }),

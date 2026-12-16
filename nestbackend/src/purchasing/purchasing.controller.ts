@@ -103,6 +103,20 @@ export class PurchaseOrdersController {
     });
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Get('supplier-scorecard')
+  @ApiOperation({
+    summary:
+      'Summarize supplier reliability: spend, fulfillment %, and on-time delivery rate',
+  })
+  supplierScorecard(
+    @Query('storeId') storeId: string | undefined,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.orders.supplierScorecard(resolveTenantStoreId(user, storeId));
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.findOne(id);

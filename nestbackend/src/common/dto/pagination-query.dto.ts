@@ -25,6 +25,13 @@ export class PaginationQueryDto {
   @Min(1)
   page?: number;
 
+  @ApiPropertyOptional({
+    description: 'UUID cursor of the last record for O(1) keyset pagination',
+  })
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -42,9 +49,16 @@ export class PaginationQueryDto {
 }
 
 export function resolvePaginationSkip(
-  query?: Pick<PaginationQueryDto, 'offset' | 'page' | 'limit'>,
+  query?: Pick<PaginationQueryDto, 'offset' | 'page' | 'limit' | 'cursor'>,
 ): number | undefined {
+  if (query?.cursor) return 1;
   if (query?.offset !== undefined) return query.offset;
   if (query?.page && query?.limit) return (query.page - 1) * query.limit;
   return undefined;
+}
+
+export function resolveCursorOption(
+  query?: Pick<PaginationQueryDto, 'cursor'>,
+): { id: string } | undefined {
+  return query?.cursor ? { id: query.cursor } : undefined;
 }

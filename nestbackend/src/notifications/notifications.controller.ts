@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -41,6 +42,7 @@ export class NotificationsController {
     );
   }
 
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @Post('daily-digest/send')
   sendDigest(
     @Query('storeId') storeId: string | undefined,

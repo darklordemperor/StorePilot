@@ -107,6 +107,7 @@ export class ProductsController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post(':id/image')
   @ApiOperation({
     summary:

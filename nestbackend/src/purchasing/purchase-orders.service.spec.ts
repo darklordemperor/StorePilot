@@ -552,4 +552,44 @@ describe('PurchaseOrdersService', () => {
     expect(result.skippedCount).toBe(1);
     expect(result.orders[0].totalAmount).toBe('54.00');
   });
+
+  it('aggregates supplier scorecard metrics including fulfillment and on-time rate', async () => {
+    const orderedAt = new Date('2026-07-01T00:00:00.000Z');
+    const receivedOnTime = new Date('2026-07-03T00:00:00.000Z');
+    const receivedLate = new Date('2026-07-10T00:00:00.000Z');
+    prisma.purchaseOrder.findMany.mockResolvedValueOnce([
+      {
+        status: PurchaseOrderStatus.RECEIVED,
+        createdAt: orderedAt,
+        supplier: { id: 'sup-1', name: 'Roaster', leadTimeDays: 3 },
+        items: [
+          { quantity: 10, receivedQuantity: 10, unitCost: new Decimal('5.00') },
+        ],
+        receipts: [{ createdAt: receivedOnTime }],
+      },
+      {
+        status: PurchaseOrderStatus.RECEIVED,
+        createdAt: orderedAt,
+        supplier: { id: 'sup-1', name: 'Roaster', leadTimeDays: 3 },
+        items: [
+          { quantity: 10, receivedQuantity: 8, unitCost: new Decimal('5.00') },
+        ],
+        receipts: [{ createdAt: receivedLate }],
+      },
+    ]);
+
+    const rows = await service.supplierScorecard('s-1');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual({
+      supplierId: 'sup-1',
+      supplierName: 'Roaster',
+      leadTimeDays: 3,
+      orderCount: 2,
+      openOrders: 0,
+      cancelledOrders: 0,
+      totalSpend: 100,
+      fulfillmentPct: 90,
+      onTimeRatePct: 50,
+    });
+  });
 });

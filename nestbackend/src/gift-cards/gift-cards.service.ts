@@ -208,4 +208,16 @@ export class GiftCardsService {
       return updated;
     });
   }
+
+  async setStatus(id: string, isActive: boolean, user?: CurrentUser) {
+    const card = await this.prisma.giftCard.findUnique({ where: { id } });
+    if (!card) {
+      throw new NotFoundException(`Gift card ${id} not found`);
+    }
+    assertStoreAccess(user, card.storeId);
+    return this.prisma.giftCard.update({
+      where: { id },
+      data: { isActive },
+    });
+  }
 }

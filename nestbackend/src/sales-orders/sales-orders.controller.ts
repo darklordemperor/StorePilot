@@ -3,11 +3,13 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -16,6 +18,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -83,6 +86,7 @@ export class SalesOrdersController {
     return this.salesOrdersService.summarize();
   }
 
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Get('report')
   @ApiOperation({
     summary: 'Retrieve the filtered sales report across all pages',
@@ -95,6 +99,28 @@ export class SalesOrdersController {
       ...query,
       storeId: resolveTenantStoreId(user, query.storeId),
     });
+  }
+
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Get('report/stream')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header(
+    'Content-Disposition',
+    'attachment; filename="sales-orders-report.csv"',
+  )
+  @ApiOperation({
+    summary:
+      'Stream filtered sales report as chunked UTF-8 CSV using cursor batches',
+  })
+  streamReport(
+    @Query() query: SalesOrderReportQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ): StreamableFile {
+    const stream = this.salesOrdersService.streamReportCsv({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+    return new StreamableFile(stream);
   }
 
   @Get(':id')

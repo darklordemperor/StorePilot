@@ -7,7 +7,10 @@ import { Decimal } from '@prisma/client/runtime/client';
 import { recordExpenseActivity } from '../activity/record-activity';
 import type { CurrentUser } from '../auth/current-user.decorator';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { resolvePaginationSkip } from '../common/dto/pagination-query.dto';
+import {
+  resolveCursorOption,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
 import {
   assertStoreAccess,
   resolveTenantStoreId,
@@ -37,6 +40,7 @@ export class ExpensesService {
     const storeId = resolveTenantStoreId(user, query.storeId);
     const take = query.limit ?? 50;
     const skip = resolvePaginationSkip(query);
+    const cursor = resolveCursorOption(query);
     const timeZone =
       query.startDate || query.endDate
         ? await resolveStoreTimezone(this.prisma, storeId)
@@ -59,7 +63,8 @@ export class ExpensesService {
             : undefined,
       },
       include: expenseInclude,
-      orderBy: [{ incurredAt: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ incurredAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      cursor,
       skip,
       take,
     });

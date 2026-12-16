@@ -9,7 +9,10 @@ import { Decimal } from '@prisma/client/runtime/client';
 import { recordCashShiftActivity } from '../activity/record-activity';
 import type { CurrentUser } from '../auth/current-user.decorator';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { resolvePaginationSkip } from '../common/dto/pagination-query.dto';
+import {
+  resolveCursorOption,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
 import {
   assertStoreAccess,
   resolveTenantStoreId,
@@ -52,6 +55,7 @@ export class CashShiftsService {
     const storeId = resolveTenantStoreId(user, query.storeId);
     const take = query.limit ?? 50;
     const skip = resolvePaginationSkip(query);
+    const cursor = resolveCursorOption(query);
 
     return this.prisma.cashShift.findMany({
       where: {
@@ -60,7 +64,8 @@ export class CashShiftsService {
         branch: storeId ? { storeId } : undefined,
       },
       include: shiftInclude,
-      orderBy: { openedAt: 'desc' },
+      orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
+      cursor,
       skip,
       take,
     });

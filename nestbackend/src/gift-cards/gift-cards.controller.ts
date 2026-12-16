@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -23,6 +24,7 @@ import {
   CreateGiftCardDto,
   RedeemGiftCardDto,
   TopUpGiftCardDto,
+  UpdateGiftCardStatusDto,
 } from './dto/gift-card.dto';
 import { GiftCardsService } from './gift-cards.service';
 
@@ -82,5 +84,15 @@ export class GiftCardsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.giftCardsService.topUp(id, dto, user);
+  }
+
+  @Patch(':id/status')
+  @Roles(Role.OWNER, Role.MANAGER)
+  setStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateGiftCardStatusDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.giftCardsService.setStatus(id, dto.isActive, user);
   }
 }
