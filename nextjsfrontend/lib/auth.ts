@@ -4,6 +4,7 @@ export type AuthUser = {
   id: string;
   email: string;
   name: string | null;
+  avatarUrl?: string | null;
   role: Role;
   isBanned: boolean;
   storeId?: string | null;

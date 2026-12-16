@@ -1,10 +1,20 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import {
+  clampCropBoxCenter,
+  computeSquareCropFromStage,
+  fitImageToStage,
+} from "../lib/avatar-crop.ts";
 import { encodeCode39 } from "../lib/barcode.ts";
 import { createClientReference } from "../lib/client-reference.ts";
-import { encodeCsv } from "../lib/csv.ts";
+import { downloadCsv, encodeCsv, resetCsvDownloadCooldown } from "../lib/csv.ts";
 import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
 import { invalidationPathsForLiveEvent } from "../lib/live-events.ts";
+import {
+  detectPlatformOs,
+  formatPrimaryShortcut,
+  formatShortcutHint,
+} from "../lib/platform-shortcut.ts";
 import { clearResourceCache, readResource } from "../lib/resource-cache.ts";
 
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,6 +42,45 @@ test("encodeCsv neutralizes full-width and control-character formula prefixes", 
     csv,
     '\uFEFF"\'+1+1","\'-2+3","\'@SUM(A1)","\'\tcmd","\'\r\n=1","\'＝1+1","\'＋2","\'＠3","\'－4","plain"',
   );
+});
+
+test("downloadCsv throttles rapid repeat clicks (e.g. 1000 bot clicks -> 1 download)", () => {
+  resetCsvDownloadCooldown();
+  let clickCount = 0;
+  const origCreate = URL.createObjectURL;
+  const origRevoke = URL.revokeObjectURL;
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+
+  URL.createObjectURL = () => "blob:mock-csv";
+  URL.revokeObjectURL = () => {};
+  globalThis.document = {
+    createElement: () => ({
+      href: "",
+      download: "",
+      click: () => { clickCount += 1; },
+      remove: () => {},
+    }),
+    body: { append: () => {} },
+  };
+  globalThis.window = { setTimeout: () => 0 };
+
+  try {
+    let triggered = 0;
+    for (let i = 0; i < 1000; i += 1) {
+      if (downloadCsv("storepilot-spam-test.csv", [["A"], ["1"]])) {
+        triggered += 1;
+      }
+    }
+    assert.equal(triggered, 1);
+    assert.equal(clickCount, 1);
+  } finally {
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+    resetCsvDownloadCooldown();
+  }
 });
 
 test("resource-cache evicts oldest entries past capacity and matches sub-paths strictly", async () => {
@@ -90,4 +139,63 @@ test("invalidationPathsForLiveEvent maps SSE event types to resource cache prefi
   assert.ok(invalidationPathsForLiveEvent("LOW_STOCK").includes("/inventory-stock"));
   assert.ok(invalidationPathsForLiveEvent("TRANSFER_APPROVED").includes("/stock-transfers"));
   assert.deepEqual(invalidationPathsForLiveEvent("HEARTBEAT"), []);
+});
+
+test("detectPlatformOs and shortcut formatters adapt for macOS, Windows, and Linux", () => {
+  assert.equal(detectPlatformOs("macOS", "MacIntel", "Mozilla/5.0"), "macos");
+  assert.equal(detectPlatformOs(undefined, "MacIntel", "Mozilla/5.0"), "macos");
+  assert.equal(detectPlatformOs("Windows", "Win32", "Mozilla/5.0"), "windows");
+  assert.equal(detectPlatformOs("Linux", "Linux x86_64", "Mozilla/5.0"), "linux");
+  assert.equal(detectPlatformOs(undefined, undefined, "Mozilla/5.0 (X11; Ubuntu; Linux x86_64)"), "linux");
+  assert.equal(detectPlatformOs(undefined, undefined, undefined), "unknown");
+
+  assert.equal(formatPrimaryShortcut("K", "macos"), "⌘K");
+  assert.equal(formatPrimaryShortcut("K", "windows"), "Ctrl+K");
+  assert.equal(formatPrimaryShortcut("K", "linux"), "Ctrl+K");
+  assert.equal(formatPrimaryShortcut("Enter", "macos"), "⌘Enter");
+  assert.equal(formatPrimaryShortcut("Enter", "windows"), "Ctrl+Enter");
+
+  assert.equal(
+    formatShortcutHint("Tip: Press {shortcut} to toggle", "K", "macos"),
+    "Tip: Press ⌘K to toggle",
+  );
+  assert.equal(
+    formatShortcutHint("Tip: Press {shortcut} to toggle", "K", "linux"),
+    "Tip: Press Ctrl+K to toggle",
+  );
+});
+
+test("avatar-crop fits full horizontal and vertical images and maps movable square crop box", () => {
+  // Horizontal 800x400 image fitted into 360x300 stage -> 360x180
+  const horiz = fitImageToStage(800, 400, 360, 300);
+  assert.deepEqual(horiz, { width: 360, height: 180 });
+
+  // Vertical 400x800 image fitted into 360x300 stage -> 150x300
+  const vert = fitImageToStage(400, 800, 360, 300);
+  assert.deepEqual(vert, { width: 150, height: 300 });
+
+  // Clamp square box (180x180) on horizontal 360x180 stage: cx must stay within [90, 270]
+  assert.deepEqual(clampCropBoxCenter(10, 50, 360, 180, 180), { cx: 90, cy: 90 });
+  assert.deepEqual(clampCropBoxCenter(500, 50, 360, 180, 180), { cx: 270, cy: 90 });
+
+  // Moving crop square to far right of horizontal 800x400 image -> sx = 400, sy = 0, sSize = 400
+  assert.deepEqual(computeSquareCropFromStage(800, 400, 360, 180, 270, 90, 180), {
+    sx: 400,
+    sy: 0,
+    sSize: 400,
+  });
+
+  // Moving crop square to bottom of vertical 400x800 image (150x300 stage, 150x150 box at cy = 225) -> sx = 0, sy = 400, sSize = 400
+  assert.deepEqual(computeSquareCropFromStage(400, 800, 150, 300, 75, 225, 150), {
+    sx: 0,
+    sy: 400,
+    sSize: 400,
+  });
+
+  // Smaller 50% crop box (90x90) centered on horizontal 800x400 image -> sx = 300, sy = 100, sSize = 200
+  assert.deepEqual(computeSquareCropFromStage(800, 400, 360, 180, 180, 90, 90), {
+    sx: 300,
+    sy: 100,
+    sSize: 200,
+  });
 });

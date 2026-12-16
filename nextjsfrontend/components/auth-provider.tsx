@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { api, ApiError } from "@/lib/api";
-import type { AuthResponse, AuthState, LoginInput, RegisterInput } from "@/lib/auth";
+import type { AuthResponse, AuthState, AuthUser, LoginInput, RegisterInput } from "@/lib/auth";
 import { clearResourceCache } from "@/lib/resource-cache";
 
 const STORAGE_KEY = "storepilot.auth";
@@ -25,6 +25,7 @@ type AuthContextValue = {
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<AuthState | null>;
+  updateUser: (user: AuthUser) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -82,6 +83,22 @@ function persistAuth(authResponse: AuthResponse) {
   clearResourceCache();
   emitAuthChange();
   return state;
+}
+
+function persistUserUpdate(user: AuthUser) {
+  const current = readStoredAuth();
+  if (!current) {
+    return;
+  }
+  const nextState: AuthState = {
+    ...current,
+    user: {
+      ...current.user,
+      ...user,
+    },
+  };
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+  emitAuthChange();
 }
 
 function clearStoredAuth() {
@@ -167,7 +184,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        await api.me(existingAuth.accessToken);
+        const freshUser = await api.me(existingAuth.accessToken);
+        if (!cancelled && freshUser) {
+          persistUserUpdate(freshUser);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           try {
@@ -244,6 +264,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsSessionReady(true);
   }, []);
 
+  const updateUser = useCallback((user: AuthUser) => {
+    persistUserUpdate(user);
+  }, []);
+
   const value = useMemo(
     () => ({
       auth: isHydrated && isSessionReady ? auth : null,
@@ -252,8 +276,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       register,
       logout,
       refresh,
+      updateUser,
     }),
-    [auth, isHydrated, isSessionReady, login, register, logout, refresh],
+    [auth, isHydrated, isSessionReady, login, register, logout, refresh, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

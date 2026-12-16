@@ -2,12 +2,19 @@
 
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
 import type { TranslationKey } from "@/lib/i18n";
+import {
+  formatPrimaryShortcut,
+  formatShortcutHint,
+  getServerPlatformOs,
+  readClientPlatformOs,
+  subscribePlatformOs,
+} from "@/lib/platform-shortcut";
 
 const ROUTES: Array<{ href: string; labelKey: TranslationKey; ownerOnly?: boolean }> = [
   { href: "/dashboard", labelKey: "overview" },
@@ -37,6 +44,12 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<EntityHit[]>([]);
+  const platformOs = useSyncExternalStore(
+    subscribePlatformOs,
+    readClientPlatformOs,
+    getServerPlatformOs,
+  );
+  const openShortcut = formatPrimaryShortcut("K", platformOs);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -131,10 +144,11 @@ export function CommandPalette() {
           setHits([]);
         }}
         aria-label={t("commandPaletteTitle")}
-        className="hidden h-10 items-center gap-2 rounded-lg border border-ui-border bg-surface px-3 text-xs font-semibold text-foreground-secondary shadow-ui-control hover:bg-surface-muted md:inline-flex"
+        title={`${t("commandPaletteTitle")} (${openShortcut})`}
+        className="hidden h-10 items-center gap-2 rounded-lg border border-ui-border bg-surface px-3 text-xs font-semibold text-foreground-secondary shadow-ui-control transition hover:bg-surface-muted md:inline-flex"
       >
         <Search size={14} aria-hidden="true" />
-        <span>Ctrl+K</span>
+        <span>{t("quickSearch")}</span>
       </button>
 
       {open ? (
@@ -168,6 +182,9 @@ export function CommandPalette() {
               placeholder={t("commandPalettePlaceholder")}
               className="h-11 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground"
             />
+            <p className="mt-2 px-1 text-xs text-foreground-muted">
+              {formatShortcutHint(t("commandPaletteShortcutHint"), "K", platformOs)}
+            </p>
             <ul className="mt-3 max-h-80 divide-y divide-ui-border/60 overflow-y-auto">
               {matches.map((item) => (
                 <li key={item.href}>

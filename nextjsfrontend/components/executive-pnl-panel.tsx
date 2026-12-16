@@ -24,7 +24,7 @@ export function ExecutivePnlPanel() {
 
   return (
     <Section title={t("executivePnl")}>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("branchNetSales")} value={formatCurrency(data.netSales)} change={t("salesOrders")} tone="blue" />
         <StatCard label={t("branchGrossProfit")} value={formatCurrency(data.grossProfit)} change={t("branchCogs")} tone="emerald" />
         <StatCard label={t("operatingExpenses")} value={formatCurrency(data.operatingExpenses)} change={t("expenses")} tone="amber" />
@@ -38,7 +38,7 @@ export function ExecutivePnlPanel() {
       {mixEntries.length > 0 ? (
         <div className="mt-4 space-y-2">
           <h3 className="text-xs font-bold uppercase tracking-wide text-foreground-secondary">{t("paymentMixTitle")}</h3>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
             {mixEntries.map(([method, amount]) => {
               const pct = Math.round((amount / mixTotal) * 100);
               return (

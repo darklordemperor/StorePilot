@@ -2,10 +2,11 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
 } from "react";
 import { translations, type Language, type TranslationKey } from "@/lib/i18n";
 
@@ -21,13 +22,37 @@ type PreferencesContextValue = {
 
 const LANGUAGE_KEY = "storepilot.language";
 const THEME_KEY = "storepilot.theme";
+const DEFAULT_LANGUAGE: Language = "th";
+const DEFAULT_THEME: ThemeMode = "system";
 const PreferencesContext = createContext<PreferencesContextValue | undefined>(
   undefined,
 );
 
+const preferenceListeners = new Set<() => void>();
+
+function emitPreferencesChange() {
+  for (const listener of preferenceListeners) {
+    listener();
+  }
+}
+
+function subscribePreferences(callback: () => void) {
+  preferenceListeners.add(callback);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === LANGUAGE_KEY || event.key === THEME_KEY || event.key === null) {
+      callback();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    preferenceListeners.delete(callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 function readLanguage(): Language {
   if (typeof window === "undefined") {
-    return "th";
+    return DEFAULT_LANGUAGE;
   }
 
   return window.localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "th";
@@ -35,13 +60,21 @@ function readLanguage(): Language {
 
 function readTheme(): ThemeMode {
   if (typeof window === "undefined") {
-    return "system";
+    return DEFAULT_THEME;
   }
 
   const stored = window.localStorage.getItem(THEME_KEY);
   return stored === "light" || stored === "dark" || stored === "system"
     ? stored
-    : "system";
+    : DEFAULT_THEME;
+}
+
+function getServerLanguage(): Language {
+  return DEFAULT_LANGUAGE;
+}
+
+function getServerTheme(): ThemeMode {
+  return DEFAULT_THEME;
 }
 
 function applyTheme(theme: ThemeMode) {
@@ -56,17 +89,33 @@ export function AppPreferencesProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [language, setLanguageState] = useState<Language>(readLanguage);
-  const [theme, setThemeState] = useState<ThemeMode>(readTheme);
+  const language = useSyncExternalStore(
+    subscribePreferences,
+    readLanguage,
+    getServerLanguage,
+  );
+  const theme = useSyncExternalStore(
+    subscribePreferences,
+    readTheme,
+    getServerTheme,
+  );
+
+  const setLanguage = useCallback((nextLanguage: Language) => {
+    window.localStorage.setItem(LANGUAGE_KEY, nextLanguage);
+    emitPreferencesChange();
+  }, []);
+
+  const setTheme = useCallback((nextTheme: ThemeMode) => {
+    window.localStorage.setItem(THEME_KEY, nextTheme);
+    emitPreferencesChange();
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
-    window.localStorage.setItem(LANGUAGE_KEY, language);
   }, [language]);
 
   useEffect(() => {
     applyTheme(theme);
-    window.localStorage.setItem(THEME_KEY, theme);
 
     if (theme !== "system") {
       return;
@@ -81,12 +130,12 @@ export function AppPreferencesProvider({
   const value = useMemo(
     () => ({
       language,
-      setLanguage: setLanguageState,
+      setLanguage,
       theme,
-      setTheme: setThemeState,
+      setTheme,
       t: (key: TranslationKey) => translations[language][key],
     }),
-    [language, theme],
+    [language, setLanguage, theme, setTheme],
   );
 
   return (

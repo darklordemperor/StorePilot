@@ -11,12 +11,22 @@ type LiveEventsContextValue = {
   connected: boolean;
   eventVersion: number;
   lastEventType: LiveEventType | null;
+  revisions: Record<LiveEventType, number>;
+};
+
+const EMPTY_REVISIONS: Record<LiveEventType, number> = {
+  SALE_COMPLETED: 0,
+  CASH_SHIFT_CLOSED: 0,
+  LOW_STOCK: 0,
+  TRANSFER_APPROVED: 0,
+  HEARTBEAT: 0,
 };
 
 const LiveEventsContext = createContext<LiveEventsContextValue>({
   connected: false,
   eventVersion: 0,
   lastEventType: null,
+  revisions: EMPTY_REVISIONS,
 });
 
 const KNOWN_EVENTS: LiveEventType[] = [
@@ -32,6 +42,7 @@ export function LiveEventsProvider({ children }: { children: React.ReactNode }) 
   const [connected, setConnected] = useState(false);
   const [eventVersion, setEventVersion] = useState(0);
   const [lastEventType, setLastEventType] = useState<LiveEventType | null>(null);
+  const [revisions, setRevisions] = useState<Record<LiveEventType, number>>(EMPTY_REVISIONS);
 
   useEffect(() => {
     const token = auth?.accessToken;
@@ -66,6 +77,13 @@ export function LiveEventsProvider({ children }: { children: React.ReactNode }) 
             }
             setLastEventType(matched[matched.length - 1]);
             setEventVersion((current) => current + 1);
+            setRevisions((current) => {
+              const next = { ...current };
+              for (const eventType of matched) {
+                next[eventType] = (next[eventType] ?? 0) + 1;
+              }
+              return next;
+            });
           }
         }
       } catch {
@@ -81,8 +99,8 @@ export function LiveEventsProvider({ children }: { children: React.ReactNode }) 
   }, [auth?.accessToken, activeStoreId]);
 
   const value = useMemo(
-    () => ({ connected, eventVersion, lastEventType }),
-    [connected, eventVersion, lastEventType],
+    () => ({ connected, eventVersion, lastEventType, revisions }),
+    [connected, eventVersion, lastEventType, revisions],
   );
 
   return <LiveEventsContext.Provider value={value}>{children}</LiveEventsContext.Provider>;

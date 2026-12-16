@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  Pencil,
   ReceiptText,
   Receipt,
   Settings,
@@ -19,10 +20,18 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
 import { AlertsBell } from "@/components/alerts-bell";
 import { AppChromeControls } from "@/components/app-chrome-controls";
 import { CommandPalette } from "@/components/command-palette";
 import { ProtectedRoute } from "@/components/protected-route";
+import { UserAvatar, UserProfilePanel } from "@/components/user-profile-panel";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -54,6 +63,48 @@ const navItems: NavItem[] = [
   { href: "/dashboard/settings", labelKey: "settings", icon: Settings, roles: ["OWNER"] },
 ];
 
+const SIDEBAR_WIDTH_KEY = "storepilot.sidebarWidth";
+const DEFAULT_SIDEBAR_WIDTH = 288;
+const MIN_SIDEBAR_WIDTH = 220;
+const MAX_SIDEBAR_WIDTH = 420;
+const sidebarListeners = new Set<() => void>();
+
+function clampSidebarWidth(value: number): number {
+  return Math.round(Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, value)));
+}
+
+function readSidebarWidth(): number {
+  if (typeof window === "undefined") {
+    return DEFAULT_SIDEBAR_WIDTH;
+  }
+  const raw = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
+  return Number.isFinite(raw) && raw >= MIN_SIDEBAR_WIDTH
+    ? clampSidebarWidth(raw)
+    : DEFAULT_SIDEBAR_WIDTH;
+}
+
+function writeSidebarWidth(width: number) {
+  const clamped = clampSidebarWidth(width);
+  window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+  for (const listener of sidebarListeners) {
+    listener();
+  }
+}
+
+function subscribeSidebarWidth(callback: () => void) {
+  sidebarListeners.add(callback);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SIDEBAR_WIDTH_KEY || event.key === null) {
+      callback();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    sidebarListeners.delete(callback);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 export function DashboardShell({
   title,
   description,
@@ -69,15 +120,47 @@ export function DashboardShell({
   const { auth, logout } = useAuth();
   const { t } = usePreferences();
   const { stores, activeStoreId, setActiveStoreId } = useStoreContext();
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [resizingSidebar, setResizingSidebar] = useState(false);
+  const sidebarDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const sidebarWidth = useSyncExternalStore(
+    subscribeSidebarWidth,
+    readSidebarWidth,
+    () => DEFAULT_SIDEBAR_WIDTH,
+  );
+
+  function handleSidebarResizeStart(event: PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sidebarDragRef.current = { startX: event.clientX, startWidth: sidebarWidth };
+    setResizingSidebar(true);
+  }
+
+  function handleSidebarResizeMove(event: PointerEvent<HTMLDivElement>) {
+    const origin = sidebarDragRef.current;
+    if (!origin) return;
+    writeSidebarWidth(origin.startWidth + (event.clientX - origin.startX));
+  }
+
+  function handleSidebarResizeEnd(event: PointerEvent<HTMLDivElement>) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    sidebarDragRef.current = null;
+    setResizingSidebar(false);
+  }
   const visibleNavItems = navItems.filter(
     (item) => !item.roles || (auth?.user.role && item.roles.includes(auth.user.role)),
   );
 
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-background text-foreground">
+      <div
+        style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
+        className="min-h-screen bg-background text-foreground"
+      >
         <a href="#dashboard-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-30 focus:rounded-md focus:bg-surface focus:p-3 focus:font-semibold focus:text-primary">{t("skipToContent")}</a>
-        <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-ui-border/80 bg-surface/95 shadow-ui-card backdrop-blur lg:flex lg:flex-col">
+        <aside className="fixed inset-y-0 left-0 z-20 hidden border-r border-ui-border/80 bg-surface/95 shadow-ui-card backdrop-blur lg:flex lg:w-(--sidebar-width) lg:flex-col">
           <div className="flex min-h-24 items-end gap-3 border-b border-ui-border/80 px-6 pb-5">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-ui-control">
               <BarChart3 size={18} />
@@ -142,15 +225,22 @@ export function DashboardShell({
           <div className="border-t border-ui-border/80 p-4">
             <div className="rounded-lg border border-ui-border bg-surface-muted p-3 shadow-ui-control">
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-100 text-sm font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-200">
-                  {(auth?.user.name ?? "S").slice(0, 1).toUpperCase()}
-                </div>
-                <div className="min-w-0">
+                <UserAvatar user={auth?.user} size="sm" />
+                <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-foreground">
-                    {auth?.user.name ?? "StorePilot user"}
+                    {auth?.user.name || "StorePilot user"}
                   </div>
                   <div className="mt-1 truncate text-xs text-foreground-secondary">{auth?.user.email}</div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setProfileModalOpen(true)}
+                  aria-label={t("editProfile")}
+                  title={t("editProfile")}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-ui-border bg-surface text-foreground-secondary transition hover:bg-surface-muted hover:text-foreground"
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                </button>
               </div>
               <div className="mt-3 inline-flex rounded-md bg-success-surface px-2 py-1 text-xs font-semibold text-success">
                 {auth?.user.role}
@@ -169,22 +259,62 @@ export function DashboardShell({
               {t("signOut")}
             </button>
           </div>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t("resizeSidebar")}
+            aria-valuenow={sidebarWidth}
+            aria-valuemin={MIN_SIDEBAR_WIDTH}
+            aria-valuemax={MAX_SIDEBAR_WIDTH}
+            tabIndex={0}
+            title={t("resizeSidebar")}
+            data-testid="sidebar-resize-handle"
+            onPointerDown={handleSidebarResizeStart}
+            onPointerMove={handleSidebarResizeMove}
+            onPointerUp={handleSidebarResizeEnd}
+            onPointerCancel={handleSidebarResizeEnd}
+            onDoubleClick={() => writeSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                writeSidebarWidth(sidebarWidth - 16);
+              } else if (event.key === "ArrowRight") {
+                event.preventDefault();
+                writeSidebarWidth(sidebarWidth + 16);
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                writeSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+              }
+            }}
+            className={`group absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize select-none touch-none ${
+              resizingSidebar ? "bg-primary/40" : "hover:bg-primary/25"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition ${
+                resizingSidebar ? "bg-primary" : "bg-transparent group-hover:bg-primary/70"
+              }`}
+            />
+          </div>
         </aside>
 
-        <div className="lg:pl-72">
+        <div className="lg:pl-(--sidebar-width)">
           <header className="sticky top-0 z-10 border-b border-ui-border/80 bg-surface/90 shadow-ui-control backdrop-blur-xl">
-            <div className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-4 sm:px-5 lg:flex lg:px-8">
-              <div className="min-w-0 lg:flex-1">
-                <h1 className="text-xl font-bold tracking-normal text-foreground sm:text-2xl">{title}</h1>
-                <p className="mt-1 max-w-3xl text-sm leading-6 text-foreground-secondary">{description}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <CommandPalette />
-                <AlertsBell />
-                <AppChromeControls />
+            <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:px-8">
+              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+                <div className="min-w-[min(100%,18rem)] flex-1">
+                  <h1 className="text-xl font-bold tracking-normal text-foreground sm:text-2xl">{title}</h1>
+                  <p className="mt-1 max-w-3xl text-sm leading-6 text-foreground-secondary">{description}</p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <CommandPalette />
+                  <AlertsBell />
+                  <AppChromeControls />
+                </div>
               </div>
               {action ? (
-                <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
                   {action}
                 </div>
               ) : null}
@@ -226,6 +356,34 @@ export function DashboardShell({
             {children}
           </main>
         </div>
+        {profileModalOpen ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <button
+              type="button"
+              aria-label={t("close")}
+              onClick={() => setProfileModalOpen(false)}
+              className="fixed inset-0 bg-black/50"
+            />
+            <dialog
+              open
+              aria-modal="true"
+              aria-label={t("myProfile")}
+              className="relative z-10 m-0 w-full max-w-lg rounded-xl border border-ui-border bg-surface p-5 text-foreground shadow-2xl"
+            >
+              <div className="mb-4 flex items-center justify-between gap-4 border-b border-ui-border/80 pb-3">
+                <h2 className="text-base font-bold text-foreground">{t("myProfile")}</h2>
+                <button
+                  type="button"
+                  onClick={() => setProfileModalOpen(false)}
+                  className="rounded-md border border-ui-border px-2.5 py-1 text-xs font-semibold text-foreground-secondary hover:bg-surface-muted"
+                >
+                  {t("close")}
+                </button>
+              </div>
+              <UserProfilePanel embedded />
+            </dialog>
+          </div>
+        ) : null}
       </div>
     </ProtectedRoute>
   );

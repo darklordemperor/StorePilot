@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
 import { AppPreferencesProvider } from "@/components/app-preferences-provider";
 import { AuthProvider } from "@/components/auth-provider";
 import { LiveEventsProvider } from "@/components/live-events-provider";
 import { StoreContextProvider } from "@/components/store-context-provider";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const fontEn = Geist({
+  variable: "--font-en",
   subsets: ["latin"],
+});
+
+const fontTh = IBM_Plex_Sans_Thai({
+  variable: "--font-th",
+  subsets: ["thai", "latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -29,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="th"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${fontEn.variable} ${fontTh.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <AppPreferencesProvider>
