@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { RedisMiniClient } from './redis-client';
 
 interface CacheEntry<T> {
   value: T;
@@ -7,13 +8,23 @@ interface CacheEntry<T> {
 
 @Injectable()
 export class CacheService {
+  private readonly logger = new Logger(CacheService.name);
   private readonly store = new Map<string, CacheEntry<unknown>>();
   private readonly maxEntries = Math.max(
     50,
     Number(process.env.CACHE_MAX_ENTRIES) || 500,
   );
+  private readonly redis: RedisMiniClient | null;
   private hits = 0;
   private misses = 0;
+
+  constructor() {
+    const redisUrl = process.env.REDIS_URL?.trim();
+    this.redis =
+      redisUrl && process.env.NODE_ENV !== 'test'
+        ? new RedisMiniClient(redisUrl)
+        : null;
+  }
 
   get<T>(key: string): T | undefined {
     const entry = this.store.get(key);
@@ -54,8 +65,28 @@ export class CacheService {
     if (cached !== undefined) {
       return cached;
     }
+    if (this.redis) {
+      try {
+        const raw = await this.redis.get(key);
+        if (raw !== null) {
+          const parsed = JSON.parse(raw) as T;
+          this.set(key, parsed, ttlMs);
+          this.hits += 1;
+          return parsed;
+        }
+      } catch (err) {
+        this.logger.debug(
+          `Redis L2 cache read fallback: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     const fresh = await loader();
     this.set(key, fresh, ttlMs);
+    if (this.redis) {
+      void this.redis.setPx(key, JSON.stringify(fresh), ttlMs).catch(() => {
+        // Fallback silently to L1 memory cache
+      });
+    }
     return fresh;
   }
 
@@ -67,11 +98,21 @@ export class CacheService {
         removed += 1;
       }
     }
+    if (this.redis) {
+      void this.redis.delByPrefix(prefix).catch(() => {
+        // Ignore transient Redis cleanup errors
+      });
+    }
     return removed;
   }
 
   clear(): void {
     this.store.clear();
+    if (this.redis) {
+      void this.redis.delByPrefix('').catch(() => {
+        // Ignore transient Redis cleanup errors
+      });
+    }
   }
 
   stats() {
@@ -80,6 +121,7 @@ export class CacheService {
       maxEntries: this.maxEntries,
       hits: this.hits,
       misses: this.misses,
+      backend: this.redis ? 'redis+memory' : 'memory',
     };
   }
 }

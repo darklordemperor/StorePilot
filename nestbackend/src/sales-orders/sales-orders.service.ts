@@ -25,6 +25,10 @@ import {
   SalesOrderStatus,
 } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
+import {
+  resolveCursorOption,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { computePromoDiscount } from '../promo-codes/promo-codes.service';
 import { StatisticsService } from '../statistics/statistics.service';
@@ -405,18 +409,14 @@ export class SalesOrdersService {
 
   findAll(query?: SalesOrderQueryDto) {
     const where = this.orderFilters(query);
-
-    const skip =
-      query?.offset !== undefined
-        ? query.offset
-        : query?.page && query?.limit
-          ? (query.page - 1) * query.limit
-          : undefined;
+    const cursor = resolveCursorOption(query);
+    const skip = resolvePaginationSkip(query);
 
     return this.prisma.salesOrder.findMany({
       where,
       take: query?.limit,
       skip,
+      ...(cursor ? { cursor } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         items: { include: { product: true } },

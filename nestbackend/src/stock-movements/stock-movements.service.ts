@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import {
   PaginationQueryDto,
+  resolveCursorOption,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
@@ -52,10 +53,13 @@ export class StockMovementsService {
       ];
     }
 
+    const cursor = resolveCursorOption(query);
+
     return this.prisma.stockMovement.findMany({
       where,
       take: query?.limit,
       skip: resolvePaginationSkip(query),
+      ...(cursor ? { cursor } : {}),
       orderBy: { createdAt: 'desc' },
       include: {
         product: true,

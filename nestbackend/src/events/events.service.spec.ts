@@ -1,9 +1,13 @@
 import { firstValueFrom, take, toArray } from 'rxjs';
+import { CacheService } from '../common/scale/cache.service';
 import { EventsService } from './events.service';
 
 describe('EventsService', () => {
-  it('filters emitted events by storeId and streams all when unscoped', async () => {
-    const service = new EventsService();
+  it('filters emitted events by storeId, invalidates analytics cache, and streams all when unscoped', async () => {
+    const cache = new CacheService();
+    cache.set('stats:branch:store-1', { ok: true }, 10_000);
+    const invalidateSpy = jest.spyOn(cache, 'invalidatePrefix');
+    const service = new EventsService(cache);
     const scopedPromise = firstValueFrom(
       service.stream('store-1', 0).pipe(take(1)),
     );
@@ -22,5 +26,6 @@ describe('EventsService', () => {
     expect(all).toHaveLength(2);
     expect(all[0].type).toBe('LOW_STOCK');
     expect(all[1].type).toBe('SALE_COMPLETED');
+    expect(invalidateSpy).toHaveBeenCalledWith('stats:');
   });
 });

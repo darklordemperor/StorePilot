@@ -14,6 +14,7 @@ import { assertStoreAccess } from '../common/tenant-scope';
 import { resolveProductUploadDir } from './product-images.controller';
 import {
   PaginationQueryDto,
+  resolveCursorOption,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
@@ -70,10 +71,13 @@ export class ProductsService {
       ];
     }
 
+    const cursor = resolveCursorOption(query);
+
     return this.prisma.product.findMany({
       where,
       take: query?.limit,
       skip: resolvePaginationSkip(query),
+      ...(cursor ? { cursor } : {}),
       orderBy: { createdAt: 'desc' },
       include: { store: true, category: true },
     });

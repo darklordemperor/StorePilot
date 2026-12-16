@@ -7,10 +7,12 @@ import {
 import { join } from 'node:path';
 import {
   BadRequestException,
+  Logger,
   NotFoundException,
   StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { type S3SigV4Config, uploadObjectToS3 } from './s3-storage.util';
 
 const SAFE_FILENAME = /^[a-zA-Z0-9_-]+\.(png|jpg|webp)$/;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -45,22 +47,38 @@ class LocalDiskMediaStorage implements MediaStorageAdapter {
   }
 }
 
-class ExternalPublicMediaStorage implements MediaStorageAdapter {
-  constructor(private readonly publicBaseUrl: string) {}
+class S3MediaStorage implements MediaStorageAdapter {
+  private readonly logger = new Logger(S3MediaStorage.name);
+
+  constructor(private readonly config: S3SigV4Config) {}
 
   save(options: {
     subdir: string;
     filename: string;
     buffer: Buffer;
+    contentType: string;
     publicPrefix: string;
   }): string {
-    // Also persist locally when running in hybrid/staging mode; production S3/MinIO
-    // workers can sync or replace this adapter via MEDIA_STORAGE_DRIVER=s3.
-    const uploadDir = resolveUploadSubdir(options.subdir);
-    mkdirSync(uploadDir, { recursive: true });
-    writeFileSync(join(uploadDir, options.filename), options.buffer);
-    const trimmedBase = this.publicBaseUrl.replace(/\/+$/, '');
-    return `${trimmedBase}/${options.subdir}/${options.filename}`;
+    const key = `${options.subdir}/${options.filename}`;
+    if (this.config.endpoint && this.config.bucket && this.config.accessKeyId) {
+      void uploadObjectToS3(
+        this.config,
+        key,
+        options.buffer,
+        options.contentType,
+      ).catch((err) => {
+        this.logger.error(
+          `S3/R2 upload error for ${key}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }
+    if (process.env.S3_LOCAL_FALLBACK !== 'false') {
+      const uploadDir = resolveUploadSubdir(options.subdir);
+      mkdirSync(uploadDir, { recursive: true });
+      writeFileSync(join(uploadDir, options.filename), options.buffer);
+    }
+    const trimmedBase = this.config.publicBaseUrl.replace(/\/+$/, '');
+    return `${trimmedBase}/${key}`;
   }
 }
 
@@ -69,7 +87,14 @@ export function resolveMediaStorage(): MediaStorageAdapter {
     process.env.MEDIA_STORAGE_DRIVER === 's3' &&
     process.env.S3_PUBLIC_BASE_URL
   ) {
-    return new ExternalPublicMediaStorage(process.env.S3_PUBLIC_BASE_URL);
+    return new S3MediaStorage({
+      endpoint: process.env.S3_ENDPOINT || '',
+      region: process.env.S3_REGION || 'auto',
+      bucket: process.env.S3_BUCKET || '',
+      accessKeyId: process.env.S3_ACCESS_KEY_ID || '',
+      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || '',
+      publicBaseUrl: process.env.S3_PUBLIC_BASE_URL,
+    });
   }
   return new LocalDiskMediaStorage();
 }
