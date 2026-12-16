@@ -1,0 +1,77 @@
+{
+  "uid": "storepilot-overview",
+  "title": "StorePilot API & Operations Overview",
+  "tags": ["storepilot", "nestjs", "prometheus"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Request Rate (req/s)",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum by (status_code) (rate(storepilot_http_requests_total[1m]))",
+          "legendFormat": "HTTP {{status_code}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP Latency P50 / P95 (seconds)",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(storepilot_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(storepilot_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Analytics Cache Hit Ratio (%)",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "100 * storepilot_cache_hits_total / clamp_min(storepilot_cache_hits_total + storepilot_cache_misses_total, 1)",
+          "legendFormat": "Hit %"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Job Queue Depth / Active / DLQ",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        { "expr": "storepilot_job_queue_depth", "legendFormat": "Queued" },
+        { "expr": "storepilot_job_queue_active", "legendFormat": "Active" },
+        { "expr": "storepilot_job_queue_dead_letters", "legendFormat": "DLQ" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Node.js Resident Memory (bytes) & Event Loop Lag (s)",
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        { "expr": "storepilot_process_resident_memory_bytes", "legendFormat": "RSS Bytes" },
+        { "expr": "storepilot_nodejs_eventloop_lag_seconds", "legendFormat": "Event Loop Lag" }
+      ]
+    }
+  ]
+}

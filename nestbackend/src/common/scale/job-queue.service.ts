@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 
 export interface EnqueueOptions {
@@ -6,10 +7,18 @@ export interface EnqueueOptions {
 }
 
 export interface DeadLetterEntry {
+  id: string;
   name: string;
   error: string;
   attempts: number;
   failedAt: string;
+}
+
+interface DeadLetterRecord {
+  entry: DeadLetterEntry;
+  handler: () => Promise<void>;
+  maxAttempts: number;
+  backoffMs: number;
 }
 
 interface QueuedJob {
@@ -24,7 +33,7 @@ interface QueuedJob {
 export class JobQueueService implements OnModuleDestroy {
   private readonly logger = new Logger(JobQueueService.name);
   private readonly queue: QueuedJob[] = [];
-  private readonly deadLetters: DeadLetterEntry[] = [];
+  private readonly deadLetters: DeadLetterRecord[] = [];
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly concurrency = Math.max(
     1,
@@ -65,7 +74,24 @@ export class JobQueueService implements OnModuleDestroy {
   }
 
   getDeadLetters(): DeadLetterEntry[] {
-    return [...this.deadLetters];
+    return this.deadLetters.map((item) => item.entry);
+  }
+
+  retryDeadLetter(id: string): boolean {
+    const idx = this.deadLetters.findIndex((item) => item.entry.id === id);
+    if (idx === -1) return false;
+    const [record] = this.deadLetters.splice(idx, 1);
+    this.enqueue(record.entry.name, record.handler, {
+      maxAttempts: record.maxAttempts,
+      backoffMs: record.backoffMs,
+    });
+    return true;
+  }
+
+  clearDeadLetters(): number {
+    const count = this.deadLetters.length;
+    this.deadLetters.length = 0;
+    return count;
   }
 
   onModuleDestroy(): void {
@@ -109,10 +135,16 @@ export class JobQueueService implements OnModuleDestroy {
       } else {
         this.failed += 1;
         this.deadLetters.push({
-          name: job.name,
-          error: message.slice(0, 300),
-          attempts: job.attempt,
-          failedAt: new Date().toISOString(),
+          entry: {
+            id: randomUUID(),
+            name: job.name,
+            error: message.slice(0, 300),
+            attempts: job.attempt,
+            failedAt: new Date().toISOString(),
+          },
+          handler: job.handler,
+          maxAttempts: job.maxAttempts,
+          backoffMs: job.backoffMs,
         });
         if (this.deadLetters.length > 100) {
           this.deadLetters.shift();

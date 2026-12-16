@@ -1,7 +1,20 @@
-import { Controller, Get, Optional } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Optional,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { CacheService } from '../common/scale/cache.service';
 import { JobQueueService } from '../common/scale/job-queue.service';
+import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('health')
@@ -29,5 +42,53 @@ export class HealthController {
       queue: this.jobQueue?.stats(),
       timestamp: new Date().toISOString(),
     };
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER)
+  @Get('system')
+  @ApiOperation({
+    summary: 'Owner-only system health, cache, and DLQ snapshot',
+  })
+  async systemStatus() {
+    const base = await this.check();
+    return {
+      ...base,
+      redisConfigured: Boolean(process.env.REDIS_URL),
+      deadLetters: this.jobQueue?.getDeadLetters() ?? [],
+    };
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER)
+  @Post('dlq/:id/retry')
+  @ApiOperation({ summary: 'Re-enqueue a failed background job from the DLQ' })
+  retryDeadLetter(@Param('id') id: string) {
+    const retried = this.jobQueue?.retryDeadLetter(id) ?? false;
+    if (!retried) {
+      throw new NotFoundException(`Dead-letter job ${id} not found`);
+    }
+    return { retried: true, id };
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER)
+  @Delete('dlq')
+  @ApiOperation({ summary: 'Clear all dead-letter queue entries' })
+  clearDeadLetters() {
+    return { cleared: this.jobQueue?.clearDeadLetters() ?? 0 };
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER)
+  @Post('cache/clear')
+  @ApiOperation({ summary: 'Clear backend analytics cache' })
+  clearCache() {
+    this.cache?.clear();
+    return { cleared: true };
   }
 }
