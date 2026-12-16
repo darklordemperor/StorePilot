@@ -162,6 +162,7 @@ model User {
   email                String            @unique
   passwordHash         String
   name                 String?
+  avatarUrl            String?
   role                 Role              @default(STAFF)
   isBanned             Boolean           @default(false)
   storeId              String?
@@ -231,6 +232,7 @@ model Store {
   webhookEndpoints  WebhookEndpoint[]
   dailyDigestConfig DailyDigestConfig?
   dailyDigestLogs   DailyDigestLog[]
+  apiKeys           ApiKey[]
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 }
@@ -832,16 +834,18 @@ model GiftCardTransaction {
 }
 
 model WebhookEndpoint {
-  id         String            @id @default(uuid())
-  storeId    String
-  url        String
-  secret     String
-  events     String[]
-  isActive   Boolean           @default(true)
-  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime          @updatedAt @db.Timestamptz(3)
-  store      Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  deliveries WebhookDelivery[]
+  id                      String            @id @default(uuid())
+  storeId                 String
+  url                     String
+  secret                  String
+  previousSecret          String?
+  previousSecretExpiresAt DateTime?         @db.Timestamptz(3)
+  events                  String[]
+  isActive                Boolean           @default(true)
+  createdAt               DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime          @updatedAt @db.Timestamptz(3)
+  store                   Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  deliveries              WebhookDelivery[]
 
   @@index([storeId, isActive])
 }
@@ -910,4 +914,23 @@ model DailyDigestLog {
   store             Store?   @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
   @@index([storeId, createdAt])
+}
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  storeId     String
+  name        String
+  keyPrefix   String
+  keyHash     String    @unique
+  scopes      String[]
+  lastUsedAt  DateTime? @db.Timestamptz(3)
+  expiresAt   DateTime? @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  createdById String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, revokedAt])
+  @@index([keyPrefix])
 }
