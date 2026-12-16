@@ -3,6 +3,16 @@ services:
     image: postgres:16-alpine
     container_name: storepilot-postgres
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_connections=200
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-storepilot}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-storepilot}
@@ -11,11 +21,53 @@ services:
       - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-storepilot} -d ${POSTGRES_DB:-storepilot}"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: storepilot-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    mem_limit: 320m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p3
+    container_name: storepilot-pgbouncer
+    profiles:
+      - scale
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-storepilot}:${POSTGRES_PASSWORD:-storepilot}@postgres:5432/${POSTGRES_DB:-storepilot}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 500
+      DEFAULT_POOL_SIZE: 25
+    ports:
+      - "${PGBOUNCER_PORT:-6432}:5432"
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   backend:
     build:
@@ -27,14 +79,49 @@ services:
     environment:
       PORT: 3001
       DATABASE_URL: ${DATABASE_URL:-postgresql://storepilot:storepilot@postgres:5432/storepilot?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      DB_POOL_MAX: ${DB_POOL_MAX:-15}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
+      PRODUCT_UPLOAD_DIR: /app/uploads
     ports:
       - "${BACKEND_PORT:-3001}:3001"
     volumes:
       - ./nestbackend/logs:/app/logs
+      - ./nestbackend/uploads:/app/uploads
+    mem_limit: 512m
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./nestbackend
+    container_name: storepilot-worker
+    profiles:
+      - scale
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: 3002
+      STOREPILOT_WORKER_MODE: "true"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://storepilot:storepilot@postgres:5432/storepilot?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-10}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      API_ERROR_LOG_FILE: /app/logs/worker-errors.jsonl
+      PRODUCT_UPLOAD_DIR: /app/uploads
+    volumes:
+      - ./nestbackend/logs:/app/logs
+      - ./nestbackend/uploads:/app/uploads
+    mem_limit: 512m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   frontend:
@@ -48,6 +135,7 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    mem_limit: 512m
     depends_on:
       - backend
 
@@ -61,9 +149,64 @@ services:
       - "${NGINX_PORT:-8080}:80"
     volumes:
       - ./nginx/storepilot.conf:/etc/nginx/conf.d/default.conf:ro
+    mem_limit: 128m
     depends_on:
       - frontend
       - backend
 
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: storepilot-loki
+    profiles:
+      - logging
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "${LOKI_PORT:-3100}:3100"
+    volumes:
+      - ./monitoring/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.2.0
+    container_name: storepilot-prometheus
+    profiles:
+      - logging
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: storepilot-grafana
+    profiles:
+      - logging
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-storepilot}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "${GRAFANA_PORT:-3005}:3000"
+    volumes:
+      - ./monitoring/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - grafana_data:/var/lib/grafana
+    mem_limit: 256m
+    depends_on:
+      - loki
+      - prometheus
+
 volumes:
   postgres_data:
+  redis_data:
+  loki_data:
+  prometheus_data:
+  grafana_data:

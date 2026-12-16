@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: storepilot-backend-docker
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["backend:3001"]
+        labels:
+          service: storepilot-backend
+          env: docker
+
+  - job_name: storepilot-backend-local
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["host.docker.internal:3001"]
+        labels:
+          service: storepilot-backend
+          env: local-dev

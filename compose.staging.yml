@@ -25,8 +25,10 @@ services:
       JWT_SECRET: ${STAGING_JWT_SECRET:?Set STAGING_JWT_SECRET}
       FRONTEND_ORIGIN: ${STAGING_ORIGIN:?Set STAGING_ORIGIN}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
+      PRODUCT_UPLOAD_DIR: /app/uploads
     volumes:
       - api_logs:/app/logs
+      - backend_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,3 +63,4 @@ services:
 volumes:
   demo_data:
   api_logs:
+  backend_uploads:
