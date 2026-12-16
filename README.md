@@ -176,6 +176,7 @@ The frontend hides unavailable controls for clarity, but backend RBAC remains th
 npm.cmd run db:generate
 npm.cmd run db:migrate
 npm.cmd run db:seed
+npm.cmd run db:seed:big
 npm.cmd run lint:cpd
 npm.cmd run openapi:export
 npm.cmd run openapi:check
@@ -248,11 +249,17 @@ Run the full stack:
 docker compose up --build
 ```
 
-Run with the optional Nginx proxy:
+Run with the optional Nginx proxy, scaling (Redis + PgBouncer + Worker), or observability (Loki + Prometheus + Grafana) profiles:
 
 ```powershell
 docker compose --profile proxy up --build
+docker compose --profile scale up -d
+docker compose --profile logging up -d loki prometheus grafana
 ```
+
+- Prometheus: `http://localhost:9090` (scrapes `/api/metrics`)
+- Loki: `http://localhost:3100`
+- Grafana: `http://localhost:3005` (`admin` / `storepilot`, Loki & Prometheus pre-provisioned)
 
 Nginx listens on `http://localhost:8080` by default:
 
@@ -297,7 +304,9 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 
 ## API Areas
 
-- `/api/auth` (including `PATCH /api/auth/password`, `POST /api/auth/logout-all`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`, and `HttpOnly` refresh cookies)
+- `/api/auth` (including `PATCH /api/auth/profile`, `POST /api/auth/avatar`, `GET /api/auth/avatars/:filename`, `PATCH /api/auth/password`, `POST /api/auth/logout-all`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`, multi-key `JWT_KEYS` / `kid` rotation, and `HttpOnly` refresh cookies)
+- `/api/api-keys` (`GET`, `POST`, `POST /:id/rotate`, `DELETE /:id`) for owner-managed, store-scoped SHA-256 hashed API keys (`sp_live_...`)
+- `/api/metrics` (Prometheus RED + Node.js runtime + cache/queue telemetry; optionally gated by `METRICS_TOKEN` and blocked externally in Nginx)
 - `/api/users`
 - `/api/stores`
 - `/api/branches`
@@ -309,8 +318,8 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/promo-codes` (`GET`, `POST`, `POST /api/promo-codes/validate`, `PATCH`, `DELETE`) for store-scoped percentage and fixed coupon rules
 - `/api/cash-shifts` (`GET /api/cash-shifts`, `POST /api/cash-shifts/open`, `POST /api/cash-shifts/:id/movements`, `PATCH /api/cash-shifts/:id/close`, `GET /api/cash-shifts/:id/z-report`) for branch cash drawer shifts, safe drops, and End-of-Day Z-Reports
 - `/api/expenses` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`) for store/branch operating expense tracking (with `startDate`/`endDate` store-timezone filtering and `ActivityEvent` audit logging)
-- `/api/gift-cards` (`GET`, `GET /lookup`, `POST`, `POST /redeem`, `POST /:id/adjust`, `POST /:id/top-up`) for store gift cards, live POS balance lookup, top-ups, and refund store-credit ledgers
-- `/api/webhooks` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`, `GET /:id/deliveries`, `POST /deliveries/:deliveryId/retry`) for owner-managed HMAC-SHA256 signed outbound webhooks (auto-dispatched on `SALE_COMPLETED`, `CASH_SHIFT_CLOSED`, `LOW_STOCK`, and `DAILY_DIGEST`)
+- `/api/gift-cards` (`GET`, `GET /lookup`, `POST`, `POST /redeem`, `POST /:id/adjust`, `POST /:id/top-up`, `PATCH /:id/status`) for store gift cards, live POS balance lookup, top-ups, status toggles, and refund store-credit ledgers
+- `/api/webhooks` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`, `POST /:id/rotate-secret` with 24h dual-secret grace period, `GET /:id/deliveries`, `POST /deliveries/:deliveryId/retry`) for owner-managed HMAC-SHA256 signed outbound webhooks dispatched asynchronously via `JobQueueService`
 - `/api/notifications` (`GET /daily-digest`, `POST /daily-digest/send`, `GET/PATCH /daily-digest/config`, `GET /daily-digest/logs`) for owner daily P&L, persistent schedule config, and delivery history
 - `/api/inventory-stock`
 - `/api/inventory-stock/reorder-rules` for reading reorder rules and saving a rule via `PUT` as an Owner or Manager
@@ -328,11 +337,11 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/customers/directory` supports `search`, `storeId`, `segmentId`, and pagination. `/api/customers/:id/purchases` lists completed and refunded purchase history.
 - `/api/customers/segments` lists saved segments. Owners and managers can create segments, replace their rules via `PUT /api/customers/segments/:id`, and delete segments.
 - `/api/sales-orders`
-- `/api/sales-orders/report` with required `startDate` and `endDate` and optional `branchId`, `status`, `search`, and `storeId`
+- `/api/sales-orders/report` and `/api/sales-orders/report/stream` (chunked cursor-batched UTF-8 CSV stream, rate-limited at `10 req/min`) with required `startDate` and `endDate` and optional `branchId`, `status`, `search`, and `storeId`
 - `POST /api/sales-orders/:id/refunds` records `{ refundId, items: [{ salesOrderItemId, quantity }] }` for an owner or manager. Reuse the same refund ID and quantities when retrying. The full-refund action refunds any remaining units.
 - `/api/stock-transfers` for listing and requesting transfers, with `PATCH /api/stock-transfers/:id/approve`, `PATCH /api/stock-transfers/:id/receive`, and `PATCH /api/stock-transfers/:id/cancel`
 - `/api/suppliers` for listing store suppliers. Owners and managers can add suppliers and update their contact details; owners can archive suppliers (`DELETE /api/suppliers/:id`) once open purchase orders are closed.
-- `/api/purchase-orders` for listing and viewing purchases. Owners and managers can place orders with a supplier and products from the branch store, or cancel/short-close open orders via `PATCH /api/purchase-orders/:id/cancel`. Filter by `view=awaiting`, `view=received`, or `view=cancelled`, branch, or supplier/order search.
+- `/api/purchase-orders` for listing and viewing purchases (plus `GET /api/purchase-orders/supplier-scorecard` for supplier spend, fulfillment %, and on-time delivery rate). Owners and managers can place orders with a supplier and products from the branch store, or cancel/short-close open orders via `PATCH /api/purchase-orders/:id/cancel`. Filter by `view=awaiting`, `view=received`, or `view=cancelled`, branch, or supplier/order search.
 - `POST /api/purchase-orders/:id/receipts` records partial or full deliveries. Reuse the same `receiptId` and items when retrying a delivery. Each received quantity adds stock and creates an `IN` ledger entry linked to the receipt.
 - `/api/sales-order-items`
 - `/api/health` (returns DB status, latency, uptime, RSS memory MB, and Node version; every API response also sets `X-Request-Id`)
