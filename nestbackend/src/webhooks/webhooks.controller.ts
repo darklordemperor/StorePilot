@@ -10,7 +10,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -75,5 +76,18 @@ export class WebhooksController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.webhooksService.retryDelivery(deliveryId, user);
+  }
+
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @Post(':id/rotate-secret')
+  @ApiOperation({
+    summary:
+      'Rotate webhook signing secret with a 24-hour dual-secret grace period',
+  })
+  rotateSecret(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.webhooksService.rotateSecret(id, user);
   }
 }

@@ -46,6 +46,7 @@ export class ProductImagesController {
       throw new NotFoundException('Product image not found');
     }
     res.setHeader('Content-Type', CONTENT_TYPES[match[1]]);
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     return new StreamableFile(createReadStream(filePath));
   }
 }

@@ -1,10 +1,11 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { CurrentUser } from '../auth/current-user.decorator';
 import {
   PaginationQueryDto,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
+import { JobQueueService } from '../common/scale/job-queue.service';
 import {
   assertStoreAccess,
   resolveTenantStoreId,
@@ -19,7 +20,10 @@ export function signWebhookPayload(secret: string, body: string): string {
 
 @Injectable()
 export class WebhooksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly jobQueue?: JobQueueService,
+  ) {}
 
   findAll(query: PaginationQueryDto, user?: CurrentUser) {
     const storeId = resolveTenantStoreId(user, query.storeId);
@@ -127,8 +131,28 @@ export class WebhooksService {
     });
     const results: Array<{ endpointId: string; success: boolean }> = [];
     for (const endpoint of endpoints) {
-      const delivery = await this.deliverToEndpoint(endpoint, event, payload);
-      results.push({ endpointId: endpoint.id, success: delivery.success });
+      if (this.jobQueue) {
+        this.jobQueue.enqueue(
+          `webhook:${event}:${endpoint.id}`,
+          async () => {
+            const delivery = await this.deliverToEndpoint(
+              endpoint,
+              event,
+              payload,
+            );
+            if (!delivery.success) {
+              throw new Error(
+                delivery.responseBody || `HTTP ${delivery.statusCode ?? 0}`,
+              );
+            }
+          },
+          { maxAttempts: 3, backoffMs: 1_000 },
+        );
+        results.push({ endpointId: endpoint.id, success: true });
+      } else {
+        const delivery = await this.deliverToEndpoint(endpoint, event, payload);
+        results.push({ endpointId: endpoint.id, success: delivery.success });
+      }
     }
     return results;
   }
@@ -150,8 +174,42 @@ export class WebhooksService {
     );
   }
 
+  async rotateSecret(id: string, user?: CurrentUser) {
+    const existing = await this.prisma.webhookEndpoint.findUnique({
+      where: { id },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Webhook endpoint ${id} not found`);
+    }
+    assertStoreAccess(user, existing.storeId);
+    const nextSecret = randomBytes(24).toString('hex');
+    const previousSecretExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    return this.prisma.webhookEndpoint.update({
+      where: { id },
+      data: {
+        secret: nextSecret,
+        previousSecret: existing.secret,
+        previousSecretExpiresAt,
+      },
+      select: {
+        id: true,
+        storeId: true,
+        url: true,
+        secret: true,
+        previousSecretExpiresAt: true,
+        updatedAt: true,
+      },
+    });
+  }
+
   private async deliverToEndpoint(
-    endpoint: { id: string; url: string; secret: string },
+    endpoint: {
+      id: string;
+      url: string;
+      secret: string;
+      previousSecret?: string | null;
+      previousSecretExpiresAt?: Date | null;
+    },
     event: string,
     payload: Record<string, unknown>,
     attempts = 1,
@@ -162,6 +220,21 @@ export class WebhooksService {
       data: payload,
     });
     const signature = signWebhookPayload(endpoint.secret, body);
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-StorePilot-Event': event,
+      'X-StorePilot-Signature': signature,
+    };
+    if (
+      endpoint.previousSecret &&
+      endpoint.previousSecretExpiresAt &&
+      endpoint.previousSecretExpiresAt.getTime() > Date.now()
+    ) {
+      headers['X-StorePilot-Signature-Previous'] = signWebhookPayload(
+        endpoint.previousSecret,
+        body,
+      );
+    }
     let statusCode: number | null = null;
     let responseBody: string | null = null;
     let success = false;
@@ -169,11 +242,7 @@ export class WebhooksService {
     try {
       const response = await fetch(endpoint.url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-StorePilot-Event': event,
-          'X-StorePilot-Signature': signature,
-        },
+        headers,
         body,
         signal: AbortSignal.timeout(5_000),
       });

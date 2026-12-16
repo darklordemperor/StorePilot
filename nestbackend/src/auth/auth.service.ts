@@ -7,12 +7,15 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomUUID } from 'crypto';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { validateAndStoreImage } from '../common/image-upload.util';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtPayload } from './jwt.strategy';
 
 type AuthUserRecord = {
@@ -20,6 +23,7 @@ type AuthUserRecord = {
   email: string;
   passwordHash: string;
   name: string | null;
+  avatarUrl?: string | null;
   role: Role;
   isBanned: boolean;
   storeId?: string | null;
@@ -32,6 +36,7 @@ type PublicUser = Pick<
   | 'id'
   | 'email'
   | 'name'
+  | 'avatarUrl'
   | 'role'
   | 'isBanned'
   | 'storeId'
@@ -199,19 +204,58 @@ export class AuthService {
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        isBanned: true,
-        storeId: true,
-        branchId: true,
-        createdAt: true,
-      },
+      select: PUBLIC_USER_SELECT,
     });
 
     return user;
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const data: { name?: string | null; avatarUrl?: string | null } = {};
+    if (dto.name !== undefined) {
+      const trimmed = dto.name.trim();
+      data.name = trimmed.length > 0 ? trimmed : null;
+    }
+    if (dto.avatarUrl !== undefined) {
+      if (dto.avatarUrl === null || dto.avatarUrl.trim() === '') {
+        data.avatarUrl = null;
+      } else {
+        const trimmedUrl = dto.avatarUrl.trim();
+        const isSafeUrl =
+          /^https:\/\/[^\s]+$/i.test(trimmedUrl) ||
+          /^\/api\/auth\/avatars\/[a-zA-Z0-9_-]+\.(png|jpg|webp)$/.test(
+            trimmedUrl,
+          );
+        if (!isSafeUrl) {
+          throw new BadRequestException(
+            'Profile image URL must be an https:// URL or uploaded avatar path',
+          );
+        }
+        data.avatarUrl = trimmedUrl;
+      }
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data,
+      select: PUBLIC_USER_SELECT,
+    });
+  }
+
+  async uploadAvatar(userId: string, dataUrl: string) {
+    const storedUrl = validateAndStoreImage({
+      id: userId,
+      dataUrl,
+      subdir: 'avatars',
+      publicPrefix: '/api/auth/avatars',
+      label: 'Profile image',
+    });
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl: storedUrl },
+      select: PUBLIC_USER_SELECT,
+    });
   }
 
   async listSessions(userId: string) {
@@ -311,6 +355,7 @@ export class AuthService {
       id: user.id,
       email: user.email,
       name: user.name,
+      avatarUrl: user.avatarUrl ?? null,
       role: user.role,
       isBanned: user.isBanned,
       storeId: user.storeId ?? null,

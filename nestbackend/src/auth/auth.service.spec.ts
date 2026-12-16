@@ -15,6 +15,7 @@ describe('AuthService', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       findUniqueOrThrow: jest.Mock;
+      update: jest.Mock;
     };
     refreshToken: {
       create: jest.Mock;
@@ -48,6 +49,7 @@ describe('AuthService', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       findUniqueOrThrow: jest.fn(),
+      update: jest.fn(),
     },
     refreshToken: {
       create: jest.fn(),
@@ -97,6 +99,7 @@ describe('AuthService', () => {
       id: user.id,
       email: user.email,
       name: user.name,
+      avatarUrl: null,
       role: Role.STAFF,
       isBanned: false,
       storeId: null,
@@ -296,5 +299,49 @@ describe('AuthService', () => {
         where: { userId: user.id, familyId: 'fam-1', revokedAt: null },
       }),
     );
+  });
+
+  it('updates user profile display name and validates avatar URL', async () => {
+    const updatedUser = {
+      ...user,
+      name: 'Alex Owner',
+      avatarUrl: null,
+    };
+    prisma.user.update.mockResolvedValueOnce(updatedUser);
+
+    const result = await service.updateProfile(user.id, {
+      name: '  Alex Owner  ',
+      avatarUrl: null,
+    });
+
+    expect(result.name).toBe('Alex Owner');
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: user.id },
+        data: { name: 'Alex Owner', avatarUrl: null },
+      }),
+    );
+
+    await expect(
+      service.updateProfile(user.id, { avatarUrl: 'javascript:alert(1)' }),
+    ).rejects.toThrow('Profile image URL');
+  });
+
+  it('uploads and stores a validated profile avatar image', async () => {
+    const tinyPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    prisma.user.update.mockImplementationOnce(({ data }) =>
+      Promise.resolve({
+        ...user,
+        avatarUrl: (data as { avatarUrl: string }).avatarUrl,
+      }),
+    );
+
+    const result = await service.uploadAvatar(user.id, tinyPng);
+    expect(result.avatarUrl).toMatch(/^\/api\/auth\/avatars\/user-1-\d+\.png$/);
+
+    await expect(
+      service.uploadAvatar(user.id, 'data:image/svg+xml;base64,PHN2Zz4='),
+    ).rejects.toThrow('Profile image must be');
   });
 });
