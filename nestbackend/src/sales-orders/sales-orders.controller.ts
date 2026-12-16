@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { RequireApiKeyScopes } from '../api-keys/api-key-scopes.decorator';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -58,6 +59,7 @@ export class SalesOrdersController {
     return this.salesOrdersService.create(dto, user.userId);
   }
 
+  @RequireApiKeyScopes('orders:read')
   @Get()
   findAll(
     @Query() query: SalesOrderQueryDto,
@@ -86,6 +88,7 @@ export class SalesOrdersController {
     return this.salesOrdersService.summarize();
   }
 
+  @RequireApiKeyScopes('orders:read')
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Get('report')
   @ApiOperation({
@@ -101,6 +104,7 @@ export class SalesOrdersController {
     });
   }
 
+  @RequireApiKeyScopes('orders:read')
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Get('report/stream')
   @Header('Content-Type', 'text/csv; charset=utf-8')

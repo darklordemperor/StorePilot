@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { RequireApiKeyScopes } from '../api-keys/api-key-scopes.decorator';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -78,6 +79,7 @@ export class ProductsController {
     return this.productsService.bulkUpdatePrice(dto, user.userId);
   }
 
+  @RequireApiKeyScopes('products:read')
   @Get()
   findAll(
     @Query() query: PaginationQueryDto,

@@ -1,5 +1,6 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { RequireApiKeyScopes } from '../api-keys/api-key-scopes.decorator';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -84,6 +85,7 @@ export class StatisticsController {
     );
   }
 
+  @RequireApiKeyScopes('reports:read')
   @Get('branch-performance')
   branchPerformance(
     @Query() query: BranchPerformanceQueryDto,

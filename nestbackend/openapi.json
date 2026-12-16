@@ -307,6 +307,83 @@
         ]
       }
     },
+    "/api/auth/2fa/setup": {
+      "post": {
+        "operationId": "AuthController_setupTotp",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/2fa/enable": {
+      "post": {
+        "operationId": "AuthController_enableTotp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/2fa/disable": {
+      "post": {
+        "operationId": "AuthController_disableTotp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpCodeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/management": {
       "get": {
         "operationId": "AuthController_managementOnly",
@@ -515,6 +592,95 @@
             "description": ""
           }
         },
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/health/system": {
+      "get": {
+        "operationId": "HealthController_systemStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Owner-only system health, cache, and DLQ snapshot",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/health/dlq/{id}/retry": {
+      "post": {
+        "operationId": "HealthController_retryDeadLetter",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Re-enqueue a failed background job from the DLQ",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/health/dlq": {
+      "delete": {
+        "operationId": "HealthController_clearDeadLetters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clear all dead-letter queue entries",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/health/cache/clear": {
+      "post": {
+        "operationId": "HealthController_clearCache",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Clear backend analytics cache",
         "tags": [
           "health"
         ]
@@ -5970,6 +6136,11 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "type": "http"
+      },
+      "api-key": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key"
       }
     },
     "schemas": {
@@ -6006,6 +6177,11 @@
             "type": "string",
             "minLength": 8,
             "example": "password123"
+          },
+          "totpCode": {
+            "type": "string",
+            "example": "123456",
+            "description": "6-digit TOTP 2FA code when enabled"
           }
         },
         "required": [
@@ -6065,6 +6241,19 @@
         },
         "required": [
           "dataUrl"
+        ]
+      },
+      "TotpCodeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "123456",
+            "description": "6-digit TOTP code"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "CreateApiKeyDto": {

@@ -5,6 +5,7 @@ import {
 } from '../auth/jwt-keyring';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { ApiKeysController } from './api-keys.controller';
 import {
   ApiKeysService,
   generateApiKeyPair,
@@ -143,6 +144,55 @@ describe('Automated Key Rotation & API Keys', () => {
     expect(rotated.id).toBe('key-2');
     expect(rotated.rotatedFromId).toBe('key-1');
     expect(rotated.apiKey.startsWith('sp_live_')).toBe(true);
+
+    // Additional edge branches: findAll, validation errors, revoke, expired/revoked verify
+    prisma.apiKey.findMany.mockResolvedValueOnce([{ id: 'key-2' }]);
+    await expect(service.findAll({ storeId: 'store-1' })).resolves.toEqual([
+      { id: 'key-2' },
+    ]);
+    await expect(
+      service.create({
+        storeId: 'store-1',
+        name: '   ',
+        scopes: ['orders:read'],
+      }),
+    ).rejects.toThrow('API key name is required');
+    await expect(
+      service.create({ storeId: 'store-1', name: 'Valid', scopes: ['   '] }),
+    ).rejects.toThrow('At least one API key scope is required');
+
+    prisma.apiKey.findUnique.mockResolvedValueOnce(null);
+    await expect(service.rotate('missing', {})).rejects.toThrow('not found');
+    prisma.apiKey.findUnique.mockResolvedValueOnce({
+      id: 'key-1',
+      storeId: 'store-1',
+      revokedAt: new Date(),
+    });
+    await expect(service.rotate('key-1', {})).rejects.toThrow('revoked');
+
+    prisma.apiKey.findUnique.mockResolvedValueOnce(null);
+    await expect(service.revoke('missing')).rejects.toThrow('not found');
+    prisma.apiKey.findUnique.mockResolvedValueOnce({
+      id: 'key-2',
+      storeId: 'store-1',
+      revokedAt: null,
+    });
+    prisma.apiKey.update.mockResolvedValueOnce({
+      id: 'key-2',
+      revokedAt: new Date(),
+    });
+    await expect(service.revoke('key-2')).resolves.toMatchObject({
+      id: 'key-2',
+    });
+
+    prisma.apiKey.findUnique.mockResolvedValueOnce({
+      id: 'key-exp',
+      storeId: 'store-1',
+      scopes: ['orders:read'],
+      revokedAt: null,
+      expiresAt: new Date(Date.now() - 1_000),
+    });
+    await expect(service.verifyKey('sp_live_expired')).resolves.toBeNull();
   });
 
   it('rotates webhook secret with 24h previousSecret grace period', async () => {
@@ -172,5 +222,37 @@ describe('Automated Key Rotation & API Keys', () => {
         }) as unknown,
       }),
     );
+
+    prisma.webhookEndpoint.findUnique.mockResolvedValueOnce(null);
+    await expect(webhooks.rotateSecret('missing')).rejects.toThrow('not found');
+
+    // Exercise ApiKeysController delegation
+    const apiKeysService = {
+      findAll: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({ id: 'k1' }),
+      rotate: jest.fn().mockResolvedValue({ id: 'k2' }),
+      revoke: jest.fn().mockResolvedValue({ id: 'k1' }),
+    };
+    const controller = new ApiKeysController(
+      apiKeysService as unknown as ApiKeysService,
+    );
+    const owner = {
+      userId: 'owner-1',
+      email: 'o@local',
+      role: 'OWNER',
+      storeId: 'store-1',
+      branchId: null,
+    };
+    await expect(controller.findAll({}, owner)).resolves.toEqual([]);
+    await expect(
+      controller.create(
+        { storeId: 'store-1', name: 'K', scopes: ['orders:read'] },
+        owner,
+      ),
+    ).resolves.toEqual({ id: 'k1' });
+    await expect(controller.rotate('k1', {}, owner)).resolves.toEqual({
+      id: 'k2',
+    });
+    await expect(controller.revoke('k1', owner)).resolves.toEqual({ id: 'k1' });
   });
 });

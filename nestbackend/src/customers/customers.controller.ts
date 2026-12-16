@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { RequireApiKeyScopes } from '../api-keys/api-key-scopes.decorator';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -64,6 +65,7 @@ export class CustomersController {
     return this.customersService.importCustomers(dto);
   }
 
+  @RequireApiKeyScopes('customers:read')
   @Get()
   findAll(
     @Query() query: PaginationQueryDto,

@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { RequireApiKeyScopes } from '../api-keys/api-key-scopes.decorator';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -47,6 +48,7 @@ export class InventoryController {
     return this.inventoryService.create(dto, user.userId);
   }
 
+  @RequireApiKeyScopes('inventory:read')
   @Get()
   findAll(
     @Query() query: PaginationQueryDto,
