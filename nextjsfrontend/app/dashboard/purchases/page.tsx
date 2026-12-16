@@ -8,6 +8,7 @@ import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
+import { SupplierScorecardPanel } from "@/components/supplier-scorecard-panel";
 import { api, ApiError, type PurchaseOrderQuery } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
@@ -118,7 +119,12 @@ export default function PurchasingPage() {
             {autoNotice}
           </p>
         ) : null}
-        {manager && screen === "suppliers" ? <SupplierManager /> : null}
+        {manager && screen === "suppliers" ? (
+          <div className="space-y-6">
+            <SupplierManager />
+            <SupplierScorecardPanel />
+          </div>
+        ) : null}
         {manager && screen === "create" ? (
           <PurchaseOrderEditor
             initialBranchId={prefill?.branchId}

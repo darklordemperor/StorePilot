@@ -9,7 +9,7 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError, resolveProductImageUrl } from "@/lib/api";
-import type { Branch, InventoryStock, Product, Store, Supplier, UpdateProductInput } from "@/lib/api";
+import type { Branch, Category, InventoryStock, Product, Store, Supplier, UpdateProductInput } from "@/lib/api";
 import { useStoreContext } from "@/components/store-context-provider";
 import { ProductCsvImport } from "./product-csv-import";
 import { downloadCsv } from "@/lib/csv";
@@ -24,6 +24,7 @@ type ProductsPayload = {
   stores: Store[];
   branches: Branch[];
   suppliers: Supplier[];
+  categories: Category[];
 };
 
 const maxImageBytes = 2 * 1024 * 1024;
@@ -35,6 +36,7 @@ const emptyForm = {
   barcode: "",
   imageUrl: "",
   preferredSupplierId: "",
+  categoryId: "",
   price: "",
   cost: "",
   parentProductId: "",
@@ -52,23 +54,28 @@ export default function ProductsPage() {
   const loadProducts = useCallback(
     async (token: string): Promise<ProductsPayload> => {
       const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
-      const [products, inventory, stores, branches, suppliers] = await Promise.all([
+      const [products, inventory, stores, branches, suppliers, categories] = await Promise.all([
         api.products(token, scope),
         api.inventory(token, scope),
         api.stores(token),
         api.branches(token),
         api.suppliers(token, scope),
+        api.categories(token),
       ]);
-      return { products, inventory, stores, branches, suppliers };
+      return { products, inventory, stores, branches, suppliers, categories };
     },
     [activeStoreId],
   );
   const { data, error, isLoading, reload } = useApiResource(loadProducts, `dashboard:products:${activeStoreId || "all"}`);
   const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [newCategoryName, setNewCategoryName] = useState("");
   const query = search.trim().toLowerCase();
-  const matchingProducts = data?.products.filter(({ name, sku, barcode, description }) =>
-    !query || [name, sku, barcode, description].some((value) => value?.toLowerCase().includes(query)),
-  ) ?? [];
+  const categories = (data?.categories ?? []).filter((cat) => !activeStoreId || !cat.storeId || cat.storeId === activeStoreId);
+  const matchingProducts = data?.products.filter(({ name, sku, barcode, description, categoryId, category }) => {
+    if (categoryFilter && categoryId !== categoryFilter) return false;
+    return !query || [name, sku, barcode, description, category?.name].some((value) => value?.toLowerCase().includes(query));
+  }) ?? [];
   const products = matchingProducts.filter((product) => !product.archivedAt);
   const archivedProducts = matchingProducts.filter((product) => product.archivedAt);
   const inventory = data?.inventory ?? [];
@@ -99,6 +106,8 @@ export default function ProductsPage() {
     imageUrl: form.imageUrl === editing.original.imageUrl ? undefined : form.imageUrl.trim() || undefined,
     preferredSupplierId:
       form.preferredSupplierId === editing.original.preferredSupplierId ? undefined : form.preferredSupplierId || undefined,
+    categoryId:
+      form.categoryId === editing.original.categoryId ? undefined : form.categoryId || undefined,
     price: Number(form.price) === Number(editing.original.price) ? undefined : Number(form.price),
     cost: Number(form.cost) === Number(editing.original.cost) ? undefined : Number(form.cost),
     priceChangeReason:
@@ -152,6 +161,7 @@ export default function ProductsPage() {
         barcode: product.barcode ?? "",
         imageUrl: product.imageUrl ?? "",
         preferredSupplierId: product.preferredSupplierId ?? "",
+        categoryId: product.categoryId ?? "",
         price: Number(product.price).toFixed(2),
         cost: Number(product.cost).toFixed(2),
         parentProductId: product.parentProductId ?? "",
@@ -205,6 +215,7 @@ export default function ProductsPage() {
           barcode: form.barcode.trim() || undefined,
           imageUrl: form.imageUrl.trim() || undefined,
           preferredSupplierId: form.preferredSupplierId || undefined,
+          categoryId: form.categoryId || undefined,
           price: Number(form.price),
           cost: form.cost ? Number(form.cost) : undefined,
           storeId,
@@ -292,9 +303,79 @@ export default function ProductsPage() {
     >
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("productCatalog")}>
-          <div className="mb-4 max-w-sm">
-            <Field type="search" label={t("searchProducts")} placeholder={t("searchProductsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+            <div className="min-w-56 flex-1 max-w-sm">
+              <Field type="search" label={t("searchProducts")} placeholder={t("searchProductsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+            </div>
+            <label className="flex min-w-44 flex-col gap-2 text-sm font-semibold text-foreground-secondary">
+              <span>{t("category")}</span>
+              <select
+                aria-label={t("category")}
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="h-11 w-full rounded-md border border-control-border bg-surface px-3 text-sm font-normal text-foreground shadow-ui-field"
+              >
+                <option value="">{t("allCategories")}</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                ))}
+              </select>
+            </label>
           </div>
+          {canEdit && storeId ? (
+            <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-ui-border/70 bg-surface-muted/40 p-2.5 text-xs">
+              <input
+                type="text"
+                placeholder={t("categoryName")}
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                className="h-8 rounded-md border border-control-border bg-surface px-2.5 text-xs text-foreground"
+              />
+              <button
+                type="button"
+                disabled={isBusy || !newCategoryName.trim()}
+                onClick={async () => {
+                  if (!auth?.accessToken || !storeId || !newCategoryName.trim()) return;
+                  setActionError("");
+                  try {
+                    await api.createCategory(auth.accessToken, { name: newCategoryName.trim(), storeId });
+                    setNewCategoryName("");
+                    clearResourceCache("/categories");
+                    reload();
+                  } catch (err) {
+                    setActionError(err instanceof ApiError ? err : t("requestFailed"));
+                  }
+                }}
+                className="h-8 rounded-md border border-control-border bg-surface px-2.5 font-semibold text-primary hover:bg-surface-muted disabled:opacity-50"
+              >
+                + {t("addCategory")}
+              </button>
+              {categories.map((cat) => (
+                <span key={cat.id} className="inline-flex items-center gap-1 rounded-full border border-ui-border bg-surface px-2.5 py-0.5 font-medium text-foreground">
+                  {cat.name}
+                  {canArchive ? (
+                    <button
+                      type="button"
+                      aria-label={`${t("delete")} ${cat.name}`}
+                      onClick={async () => {
+                        if (!auth?.accessToken) return;
+                        try {
+                          await api.deleteCategory(auth.accessToken, cat.id);
+                          clearResourceCache("/categories");
+                          reload();
+                        } catch (err) {
+                          setActionError(err instanceof ApiError ? err : t("requestFailed"));
+                        }
+                      }}
+                      className="text-danger hover:underline"
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+          ) : null}
           <ResourceState
             isLoading={isLoading}
             error={error}
@@ -526,6 +607,19 @@ export default function ProductsPage() {
                     onChange={(event) => setPriceChangeReason(event.target.value)}
                   />
                 ) : null}
+                <label className="block text-sm font-semibold">
+                  {t("category")}
+                  <select
+                    value={form.categoryId}
+                    onChange={(e) => changeField("categoryId", e.target.value)}
+                    className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground"
+                  >
+                    <option value="">—</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>{cat.name}</option>
+                    ))}
+                  </select>
+                </label>
               </fieldset>
               <RequestErrorNotice error={actionError} />
               {success ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(success)}</p> : null}
@@ -581,6 +675,7 @@ export default function ProductsPage() {
           <BulkPriceAdjustmentCard
             accessToken={auth.accessToken}
             storeId={storeId}
+            categories={categories}
             onUpdated={() => {
               clearResourceCache("/products");
               reload();
@@ -644,13 +739,16 @@ function ProductPriceHistoryBox({ productId }: { productId: string }) {
 function BulkPriceAdjustmentCard({
   accessToken,
   storeId,
+  categories,
   onUpdated,
 }: {
   accessToken: string;
   storeId: string;
+  categories: Category[];
   onUpdated: () => void;
 }) {
   const { t } = usePreferences();
+  const [categoryId, setCategoryId] = useState("");
   const [mode, setMode] = useState<"PERCENTAGE" | "FIXED">("PERCENTAGE");
   const [delta, setDelta] = useState("5");
   const [reason, setReason] = useState("");
@@ -668,6 +766,7 @@ function BulkPriceAdjustmentCard({
     try {
       const res = await api.bulkUpdateProductPrice(accessToken, {
         storeId,
+        categoryId: categoryId || undefined,
         mode,
         delta: numericDelta,
         reason: reason.trim(),
@@ -684,7 +783,20 @@ function BulkPriceAdjustmentCard({
 
   return (
     <Section title={t("bulkPriceTitle")}>
-      <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-[160px_140px_1fr_auto] md:items-end">
+      <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-[180px_130px_130px_1fr_auto] md:items-end">
+        <label className="block text-sm font-semibold">
+          {t("category")}
+          <select
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2.5 text-sm text-foreground"
+          >
+            <option value="">{t("allCategories")}</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            ))}
+          </select>
+        </label>
         <label className="block text-sm font-semibold">
           Mode
           <select

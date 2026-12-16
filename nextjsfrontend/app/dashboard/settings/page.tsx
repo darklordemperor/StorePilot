@@ -3,8 +3,11 @@
 import { ShieldCheck, UserCog } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { ApiKeysPanel } from "@/components/api-keys-panel";
 import { DailyDigestPanel } from "@/components/daily-digest-panel";
 import { FxRatesPanel } from "@/components/fx-rates-panel";
+import { PromoCodesPanel } from "@/components/promo-codes-panel";
+import { UserProfilePanel } from "@/components/user-profile-panel";
 import { WebhooksSettingsPanel } from "@/components/webhooks-settings-panel";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
@@ -276,6 +279,8 @@ export default function SettingsPage() {
       </div>
 
       <div className="mt-6 space-y-6">
+        <UserProfilePanel onSaved={reload} />
+
         <Section title={t("accountSecurity")}>
           <form onSubmit={handleChangePassword} className="grid gap-4 md:grid-cols-2">
             <Field
@@ -506,10 +511,17 @@ export default function SettingsPage() {
         </div>
       ) : null}
 
+      {canManageStores ? (
+        <div className="mt-6">
+          <PromoCodesPanel />
+        </div>
+      ) : null}
+
       {isOwner ? (
         <div className="mt-6 space-y-6">
           <DailyDigestPanel />
           <FxRatesPanel />
+          <ApiKeysPanel />
           <WebhooksSettingsPanel />
         </div>
       ) : null}

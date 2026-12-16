@@ -5,7 +5,7 @@ import { type FormEvent, useCallback, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Badge, DataTable, Field, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { Badge, DataTable, Field, PageAction, PaginationBar, Section, StatCard } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -16,6 +16,7 @@ import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 const CATEGORIES: ExpenseCategory[] = ["RENT", "UTILITIES", "PAYROLL", "SUPPLIES", "MARKETING", "OTHER"];
+const PAGE_SIZE = 20;
 
 export default function ExpensesPage() {
   const { auth } = useAuth();
@@ -28,6 +29,10 @@ export default function ExpensesPage() {
   const [filterBranchId, setFilterBranchId] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const scopeKey = `${activeStoreId}|${filterBranchId}|${filterCategory}|${startDate}|${endDate}`;
+  const [pageState, setPageState] = useState({ scope: scopeKey, value: 1 });
+  const page = pageState.scope === scopeKey ? pageState.value : 1;
+  const setPage = (next: number) => setPageState({ scope: scopeKey, value: Math.max(1, next) });
 
   const loadExpenses = useCallback(
     (token: string) =>
@@ -37,9 +42,10 @@ export default function ExpensesPage() {
         category: filterCategory || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        limit: 100,
+        offset: (page - 1) * PAGE_SIZE,
+        limit: PAGE_SIZE + 1,
       }),
-    [activeStoreId, filterBranchId, filterCategory, startDate, endDate],
+    [activeStoreId, filterBranchId, filterCategory, startDate, endDate, page],
   );
   const loadBranches = useCallback((token: string) => api.branches(token), []);
   const expenses = useApiResource(loadExpenses);
@@ -54,7 +60,10 @@ export default function ExpensesPage() {
 
   const storeBranches = (branches.data ?? []).filter((b) => !b.archivedAt && (!activeStoreId || b.storeId === activeStoreId));
   const selectedBranchId = branchId || defaultBranchId;
-  const rows = expenses.data ?? [];
+  const rawRows = expenses.data ?? [];
+  const rows = rawRows.slice(0, PAGE_SIZE);
+  const hasNext = !expenses.isLoading && rawRows.length > PAGE_SIZE;
+  const hasPrevious = !expenses.isLoading && page > 1;
   const totalAmount = rows.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -180,11 +189,11 @@ export default function ExpensesPage() {
               stackOnMobile
               columns={[t("time"), t("category"), t("branch"), t("expenseDescription"), t("expenseAmount"), ...(canDelete ? [t("actions")] : [])]}
               rows={rows.map((item) => [
-                formatDateTime(item.incurredAt),
+                <span key="date" className="whitespace-nowrap">{formatDateTime(item.incurredAt)}</span>,
                 <Badge key="cat" tone="amber">{item.category}</Badge>,
                 item.branch?.name ?? "—",
                 item.description,
-                <span key="amt" className="font-semibold tabular-nums">{formatCurrency(item.amount)}</span>,
+                <span key="amt" className="whitespace-nowrap font-semibold tabular-nums">{formatCurrency(item.amount)}</span>,
                 ...(canDelete
                   ? [
                       <button
@@ -201,6 +210,14 @@ export default function ExpensesPage() {
               ])}
             />
           </ResourceState>
+          <PaginationBar
+            page={page}
+            hasPrevious={hasPrevious}
+            hasNext={hasNext}
+            onPrevious={() => setPage(page - 1)}
+            onNext={() => setPage(page + 1)}
+            ariaLabel={t("expenses")}
+          />
         </Section>
 
         {canEdit ? (

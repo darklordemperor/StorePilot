@@ -9,6 +9,7 @@ import { InventoryValuationPanel } from "@/components/inventory-valuation-panel"
 import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
 import type { InventoryStock } from "@/lib/api";
@@ -24,13 +25,14 @@ export default function InventoryPage() {
   const { t } = usePreferences();
   const { auth } = useAuth();
   const { activeStoreId } = useStoreContext();
+  const { revisions } = useLiveEvents();
   const loadInventory = useCallback(
     (token: string) => api.inventory(token, activeStoreId ? { storeId: activeStoreId } : undefined),
     [activeStoreId],
   );
   const { data, error, isLoading, reload } = useApiResource<InventoryStock[]>(
     loadInventory,
-    `dashboard:inventory:${activeStoreId || "all"}`,
+    `dashboard:inventory:${activeStoreId || "all"}:${revisions.SALE_COMPLETED}:${revisions.LOW_STOCK}:${revisions.TRANSFER_APPROVED}`,
   );
   const rules = useApiResource(api.inventoryReorderRules);
   const inventory = data ?? [];

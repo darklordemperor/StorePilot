@@ -41,6 +41,8 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
   const [editingOrder, setEditingOrder] = useState<SalesOrderDetail | null>(null);
   const [savedOrder, setSavedOrder] = useState<SalesOrderDetail | null>(null);
   const [savedNotice, setSavedNotice] = useState<"draftSaved" | "refundSaved" | null>(null);
+  const [issuedGiftCardCode, setIssuedGiftCardCode] = useState<string | null>(null);
+  const [copiedGiftCode, setCopiedGiftCode] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const detail = savedOrder ?? data;
@@ -87,9 +89,11 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
     closeButtonRef.current?.focus();
   }
 
-  function saveRefund(updated: SalesOrderDetail) {
+  function saveRefund(updated: SalesOrderDetail & { issuedGiftCardCode?: string }) {
     setSavedOrder(updated);
     setSavedNotice("refundSaved");
+    setIssuedGiftCardCode(updated.issuedGiftCardCode ?? null);
+    setCopiedGiftCode(false);
     closeRefund();
     onRefundSaved();
   }
@@ -127,6 +131,25 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
           {detail ? (
             <>
               {savedNotice ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(savedNotice)}</p> : null}
+              {issuedGiftCardCode ? (
+                <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/40 bg-success-surface px-3 py-2 text-sm font-medium text-success">
+                  <span>
+                    {t("issuedStoreCreditCode")}: <strong className="font-mono">{issuedGiftCardCode}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(issuedGiftCardCode).then(() => {
+                        setCopiedGiftCode(true);
+                        setTimeout(() => setCopiedGiftCode(false), 2000);
+                      });
+                    }}
+                    className="rounded border border-control-border bg-surface px-2 py-0.5 text-xs font-semibold text-primary hover:bg-surface-muted"
+                  >
+                    {copiedGiftCode ? t("copied") : t("copyReceiptLink")}
+                  </button>
+                </div>
+              ) : null}
               {canManageOrder && detail.status === "DRAFT" ? (
                 <button type="button" onClick={() => setEditingOrder(detail)} className="inline-flex min-h-11 items-center rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-primary shadow-ui-control hover:bg-surface-muted">
                   {t("editDraft")}

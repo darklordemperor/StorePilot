@@ -33,6 +33,7 @@ export type PaginationQuery = {
   limit?: number;
   offset?: number;
   page?: number;
+  cursor?: string;
   search?: string;
   storeId?: string;
   branchId?: string;
@@ -65,6 +66,7 @@ function toQueryString(query?: CustomerDirectoryQuery & ActivityQuery & { status
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.offset !== undefined) params.set("offset", String(query.offset));
   if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.cursor) params.set("cursor", query.cursor);
   if (query.search?.trim()) params.set("search", query.search.trim());
   if (query.storeId) params.set("storeId", query.storeId);
   if (query.branchId) params.set("branchId", query.branchId);
@@ -181,8 +183,38 @@ export const api = {
   me(accessToken: string) {
     return request<AuthResponse["user"]>("/auth/me", { accessToken, cacheRead: false });
   },
+  updateProfile(
+    accessToken: string,
+    input: { name?: string; avatarUrl?: string | null },
+  ) {
+    return request<AuthResponse["user"]>("/auth/profile", {
+      method: "PATCH",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  uploadAvatar(accessToken: string, dataUrl: string) {
+    return request<AuthResponse["user"]>("/auth/avatar", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({ dataUrl }),
+    });
+  },
   products(accessToken: string, query?: PaginationQuery) {
     return request<Product[]>(`/products${toQueryString(query)}`, { accessToken });
+  },
+  categories(accessToken: string) {
+    return request<Category[]>("/categories", { accessToken });
+  },
+  createCategory(accessToken: string, input: { name: string; description?: string; storeId: string }) {
+    return request<Category>("/categories", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  deleteCategory(accessToken: string, id: string) {
+    return request<Category>(`/categories/${id}`, { method: "DELETE", accessToken });
   },
   importProducts(accessToken: string, input: ImportProductsInput) {
     return request<ImportProductsResult>("/products/import", {
@@ -533,6 +565,9 @@ export const api = {
   topUpGiftCard(accessToken: string, id: string, input: { amount: number; note?: string }) {
     return request<GiftCard>(`/gift-cards/${id}/top-up`, { method: "POST", accessToken, body: JSON.stringify(input) });
   },
+  setGiftCardStatus(accessToken: string, id: string, isActive: boolean) {
+    return request<GiftCard>(`/gift-cards/${id}/status`, { method: "PATCH", accessToken, body: JSON.stringify({ isActive }) });
+  },
   webhooks(accessToken: string, query?: PaginationQuery) {
     return request<WebhookEndpoint[]>(`/webhooks${toQueryString(query)}`, { accessToken });
   },
@@ -550,6 +585,35 @@ export const api = {
   },
   retryWebhookDelivery(accessToken: string, deliveryId: string) {
     return request<WebhookDelivery>(`/webhooks/deliveries/${deliveryId}/retry`, { method: "POST", accessToken });
+  },
+  rotateWebhookSecret(accessToken: string, id: string) {
+    return request<RotatedWebhookSecret>(`/webhooks/${id}/rotate-secret`, {
+      method: "POST",
+      accessToken,
+    });
+  },
+  apiKeys(accessToken: string, query?: PaginationQuery) {
+    return request<ApiKeyRecord[]>(`/api-keys${toQueryString(query)}`, { accessToken });
+  },
+  createApiKey(accessToken: string, input: CreateApiKeyInput) {
+    return request<CreatedApiKey>("/api-keys", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  rotateApiKey(accessToken: string, id: string, input?: { expiresInDays?: number }) {
+    return request<RotatedApiKey>(`/api-keys/${id}/rotate`, {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify(input ?? {}),
+    });
+  },
+  revokeApiKey(accessToken: string, id: string) {
+    return request<ApiKeyRecord>(`/api-keys/${id}`, {
+      method: "DELETE",
+      accessToken,
+    });
   },
   openCashShift(accessToken: string, input: { branchId: string; openingFloat: number; note?: string }) {
     return request<CashShift>("/cash-shifts/open", {
@@ -585,6 +649,17 @@ export const api = {
   createPromoCode(accessToken: string, input: CreatePromoCodeInput) {
     return request<PromoCode>("/promo-codes", {
       method: "POST",
+      accessToken,
+      body: JSON.stringify(input),
+    });
+  },
+  updatePromoCode(
+    accessToken: string,
+    id: string,
+    input: { isActive?: boolean; description?: string; maxUses?: number | null },
+  ) {
+    return request<PromoCode>(`/promo-codes/${id}`, {
+      method: "PATCH",
       accessToken,
       body: JSON.stringify(input),
     });
@@ -662,6 +737,12 @@ export const api = {
     return request<{ createdCount: number; skippedCount: number; orders: PurchaseOrder[] }>(
       "/purchase-orders/generate-low-stock",
       { method: "POST", accessToken, body: JSON.stringify(input) },
+    );
+  },
+  supplierScorecard(accessToken: string, storeId?: string) {
+    return request<SupplierScorecardRow[]>(
+      `/purchase-orders/supplier-scorecard${storeId ? `?storeId=${encodeURIComponent(storeId)}` : ""}`,
+      { accessToken, cacheRead: false },
     );
   },
   fxRates(accessToken: string) {
@@ -744,6 +825,7 @@ export type Category = {
   id: string;
   name: string;
   description?: string | null;
+  storeId?: string;
 };
 
 export type Product = {
@@ -1048,7 +1130,7 @@ export type CreateProductInput = {
 export type UpdateProductInput = Partial<
   Pick<
     CreateProductInput,
-    "name" | "sku" | "barcode" | "imageUrl" | "preferredSupplierId" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
+    "name" | "sku" | "barcode" | "imageUrl" | "preferredSupplierId" | "categoryId" | "price" | "cost" | "parentProductId" | "variantAttributes" | "isBundle" | "bundleComponents"
   >
 > & { priceChangeReason?: string };
 
@@ -1317,6 +1399,13 @@ export type GiftCard = {
   isActive: boolean;
   expiresAt?: string | null;
   customer?: { id: string; name: string } | null;
+  transactions?: Array<{
+    id: string;
+    type: string;
+    amount: string;
+    note: string | null;
+    createdAt: string;
+  }>;
   createdAt: string;
 };
 
@@ -1536,6 +1625,57 @@ export type PublicReceiptResponse = {
     lineTotal: string;
     product: { name: string; sku: string };
   }>;
+};
+
+export type SupplierScorecardRow = {
+  supplierId: string;
+  supplierName: string;
+  leadTimeDays: number;
+  orderCount: number;
+  openOrders: number;
+  cancelledOrders: number;
+  totalSpend: number;
+  fulfillmentPct: number;
+  onTimeRatePct: number | null;
+};
+
+export type RotatedWebhookSecret = {
+  id: string;
+  storeId: string;
+  url: string;
+  secret: string;
+  previousSecretExpiresAt: string;
+  updatedAt: string;
+};
+
+export type ApiKeyRecord = {
+  id: string;
+  storeId: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdById: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateApiKeyInput = {
+  storeId: string;
+  name: string;
+  scopes: string[];
+  expiresInDays?: number;
+};
+
+export type CreatedApiKey = ApiKeyRecord & {
+  apiKey: string;
+};
+
+export type RotatedApiKey = ApiKeyRecord & {
+  rotatedFromId: string;
+  apiKey: string;
 };
 
 export type StatisticsResponse = {

@@ -3,11 +3,12 @@
 import { Download, Printer } from "lucide-react";
 import { FormEvent, useCallback, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
-import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { Badge, DataTable, Field, PageAction, PaginationBar, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api, ApiError } from "@/lib/api";
 import type { Branch, CashShift, CashShiftZReport } from "@/lib/api";
@@ -20,15 +21,26 @@ type CashShiftsPayload = {
   branches: Branch[];
 };
 
+const PAGE_SIZE = 20;
+
 export default function CashShiftsPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
   const { activeStoreId, defaultBranchId } = useStoreContext();
+  const { revisions } = useLiveEvents();
+  const scopeKey = activeStoreId || "all";
+  const [pageState, setPageState] = useState({ scope: scopeKey, value: 1 });
+  const page = pageState.scope === scopeKey ? pageState.value : 1;
+  const setPage = (next: number) => setPageState({ scope: scopeKey, value: Math.max(1, next) });
 
   const loadShifts = useCallback(
     async (token: string): Promise<CashShiftsPayload> => {
       const [shifts, branches] = await Promise.all([
-        api.cashShifts(token, activeStoreId ? { storeId: activeStoreId } : undefined),
+        api.cashShifts(token, {
+          storeId: activeStoreId || undefined,
+          offset: (page - 1) * PAGE_SIZE,
+          limit: PAGE_SIZE + 1,
+        }),
         api.branches(token),
       ]);
       return {
@@ -36,11 +48,17 @@ export default function CashShiftsPage() {
         branches: activeStoreId ? branches.filter((branch) => branch.storeId === activeStoreId) : branches,
       };
     },
-    [activeStoreId],
+    [activeStoreId, page],
   );
 
-  const { data, error, isLoading, reload } = useApiResource(loadShifts, `dashboard:cash-shifts:${activeStoreId || "all"}`);
-  const shifts = data?.shifts ?? [];
+  const { data, error, isLoading, reload } = useApiResource(
+    loadShifts,
+    `dashboard:cash-shifts:${activeStoreId || "all"}:p${page}:${revisions.CASH_SHIFT_CLOSED}:${revisions.SALE_COMPLETED}`,
+  );
+  const rawShifts = data?.shifts ?? [];
+  const shifts = rawShifts.slice(0, PAGE_SIZE);
+  const hasNext = !isLoading && rawShifts.length > PAGE_SIZE;
+  const hasPrevious = !isLoading && page > 1;
   const activeBranches = (data?.branches ?? []).filter((branch) => !branch.archivedAt);
 
   const [branchId, setBranchId] = useState(defaultBranchId ?? "");
@@ -200,9 +218,9 @@ export default function CashShiftsPage() {
                   <Badge key="status" tone={shift.status === "OPEN" ? "blue" : "emerald"}>
                     {t(shift.status === "OPEN" ? "shiftStatusOpen" : "shiftStatusClosed")}
                   </Badge>,
-                  formatCurrency(shift.openingFloat),
-                  shift.expectedCash !== null ? formatCurrency(shift.expectedCash) : "-",
-                  shift.countedCash !== null ? formatCurrency(shift.countedCash) : "-",
+                  <span key="float" className="whitespace-nowrap tabular-nums">{formatCurrency(shift.openingFloat)}</span>,
+                  <span key="expected" className="whitespace-nowrap tabular-nums">{shift.expectedCash !== null ? formatCurrency(shift.expectedCash) : "-"}</span>,
+                  <span key="counted" className="whitespace-nowrap tabular-nums">{shift.countedCash !== null ? formatCurrency(shift.countedCash) : "-"}</span>,
                   varianceNum !== null ? (
                     <Badge key="var" tone={varianceNum === 0 ? "emerald" : varianceNum > 0 ? "blue" : "rose"}>
                       {formatCurrency(varianceNum)}
@@ -248,6 +266,14 @@ export default function CashShiftsPage() {
               })}
             />
           </ResourceState>
+          <PaginationBar
+            page={page}
+            hasPrevious={hasPrevious}
+            hasNext={hasNext}
+            onPrevious={() => setPage(page - 1)}
+            onNext={() => setPage(page + 1)}
+            ariaLabel={t("cashShifts")}
+          />
         </Section>
 
         <div className="space-y-6">

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -17,7 +17,14 @@ import {
   type Product,
   type Store,
 } from "@/lib/api";
+import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency } from "@/lib/dashboard-data";
+import {
+  formatShortcutHint,
+  getServerPlatformOs,
+  readClientPlatformOs,
+  subscribePlatformOs,
+} from "@/lib/platform-shortcut";
 import { OrderItemsEditor, orderFieldClass } from "./order-items-editor";
 import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
 
@@ -55,6 +62,27 @@ const initialForm: NewOrderForm = {
   lines: [emptyOrderLine],
 };
 
+const PARKED_CARTS_KEY = "storepilot:parked-carts";
+
+type ParkedCart = {
+  id: string;
+  label: string;
+  savedAt: string;
+  form: NewOrderForm;
+};
+
+function readParkedCarts(): ParkedCart[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(PARKED_CARTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ParkedCart[]).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function NewOrderEditor({ stores, branches, products, customers, inventory, orderNumberRef, busy, saving, onCreate }: {
   stores: Store[];
   branches: Branch[];
@@ -70,9 +98,15 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   const { auth } = useAuth();
   const { defaultBranchId } = useStoreContext();
   const branchHint = useId();
+  const platformOs = useSyncExternalStore(
+    subscribePlatformOs,
+    readClientPlatformOs,
+    getServerPlatformOs,
+  );
   const scanInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState(initialForm);
+  const [parkedCarts, setParkedCarts] = useState<ParkedCart[]>(readParkedCarts);
   const [scanInput, setScanInput] = useState("");
   const [scanMessage, setScanMessage] = useState("");
   const [error, setError] = useState<ApiError | string>("");
@@ -93,6 +127,39 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   const pricedLines = priceOrderLines(form.lines, storeProducts, stock, form.status === "COMPLETED");
   const uniqueProducts = new Set(form.lines.map((line) => line.productId));
   const subtotal = pricedLines.reduce((sum, item) => sum + item.cents, 0) / 100;
+  const hasSelectedItems = form.lines.some((line) => Boolean(line.productId));
+
+  function persistParked(next: ParkedCart[]) {
+    setParkedCarts(next);
+    try {
+      window.localStorage.setItem(PARKED_CARTS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota failures
+    }
+  }
+
+  function parkCurrentCart() {
+    if (!hasSelectedItems) return;
+    const customerName = storeCustomers.find((c) => c.id === customerId)?.name;
+    const itemCount = form.lines.filter((l) => l.productId).length;
+    const entry: ParkedCart = {
+      id: createClientReference(),
+      label: `${customerName ? `${customerName} · ` : ""}${itemCount} item(s) · ${formatCurrency(subtotal)}`,
+      savedAt: new Date().toISOString(),
+      form: { ...form, branchId: branch?.id ?? form.branchId },
+    };
+    persistParked([entry, ...parkedCarts].slice(0, 5));
+    setForm({ ...initialForm, branchId: branch?.id ?? "" });
+    setCreated(false);
+    setError("");
+  }
+
+  function resumeParkedCart(cart: ParkedCart) {
+    setForm(cart.form);
+    persistParked(parkedCarts.filter((item) => item.id !== cart.id));
+    setCreated(false);
+    setError("");
+  }
   const discountValue = Math.max(0, Number(form.discountAmount) || 0);
   const taxRateValue = Math.min(100, Math.max(0, Number(form.taxRate) || 0));
   const taxable = Math.max(0, subtotal - discountValue);
@@ -256,7 +323,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
               className={`${orderFieldClass} placeholder:text-foreground-muted`}
             />
           </label>
-          <p className="text-xs text-foreground-secondary">{t("posShortcutHint")}</p>
+          <p className="text-xs text-foreground-secondary">{formatShortcutHint(t("posShortcutHint"), "Enter", platformOs)}</p>
           {scanMessage ? <p role="status" className="text-xs font-medium text-warning">{scanMessage}</p> : null}
           <label className="block text-sm font-semibold text-foreground-secondary">
             {t("customer")}
@@ -415,8 +482,47 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
             </div>
           ) : null}
           <RequestErrorNotice error={error} />
+          {parkedCarts.length > 0 ? (
+            <div className="rounded-md border border-ui-border bg-surface-muted/50 p-2.5 text-xs">
+              <div className="mb-1.5 font-bold uppercase tracking-wider text-foreground-secondary">
+                {t("heldCarts")} ({parkedCarts.length})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {parkedCarts.map((cart) => (
+                  <div key={cart.id} className="inline-flex items-center gap-1.5 rounded-md border border-ui-border bg-surface px-2 py-1">
+                    <span className="font-medium text-foreground">{cart.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => resumeParkedCart(cart)}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {t("resumeCart")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("delete")}
+                      onClick={() => persistParked(parkedCarts.filter((item) => item.id !== cart.id))}
+                      className="text-danger hover:underline"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {created ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t("orderCreated")}</p> : null}
-          <PageAction type="submit" disabled={!canSubmit || busy}>{t(saving ? "loading" : "createOrder")}</PageAction>
+          <div className="flex flex-wrap gap-2">
+            <PageAction type="submit" disabled={!canSubmit || busy}>{t(saving ? "loading" : "createOrder")}</PageAction>
+            <button
+              type="button"
+              disabled={!hasSelectedItems || busy}
+              onClick={parkCurrentCart}
+              className="inline-flex min-h-11 items-center rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground hover:bg-surface-muted disabled:opacity-50"
+            >
+              {t("parkCart")}
+            </button>
+          </div>
         </fieldset>
       </form>
     </Section>

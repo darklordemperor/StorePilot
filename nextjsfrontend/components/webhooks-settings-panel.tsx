@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
@@ -27,6 +27,8 @@ export function WebhooksSettingsPanel() {
   const [url, setUrl] = useState("");
   const [selectedEvents, setSelectedEvents] = useState<string[]>(DEFAULT_EVENTS);
   const [createdSecret, setCreatedSecret] = useState("");
+  const [rotatedGraceUntil, setRotatedGraceUntil] = useState("");
+  const [copiedSecret, setCopiedSecret] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | string>("");
   const [deliveries, setDeliveries] = useState<{ endpointId: string; rows: WebhookDelivery[] } | null>(null);
@@ -37,6 +39,8 @@ export function WebhooksSettingsPanel() {
     setSaving(true);
     setError("");
     setCreatedSecret("");
+    setRotatedGraceUntil("");
+    setCopiedSecret(false);
     try {
       const created = await api.createWebhook(auth.accessToken, {
         storeId: activeStoreId,
@@ -52,6 +56,33 @@ export function WebhooksSettingsPanel() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleRotateSecret(id: string) {
+    if (!auth?.accessToken || saving) return;
+    setSaving(true);
+    setError("");
+    setCreatedSecret("");
+    setRotatedGraceUntil("");
+    setCopiedSecret(false);
+    try {
+      const rotated = await api.rotateWebhookSecret(auth.accessToken, id);
+      setCreatedSecret(rotated.secret);
+      setRotatedGraceUntil(rotated.previousSecretExpiresAt);
+      clearResourceCache("/webhooks");
+      endpoints.reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCopySecret() {
+    if (!createdSecret || typeof navigator === "undefined" || !navigator.clipboard) return;
+    await navigator.clipboard.writeText(createdSecret);
+    setCopiedSecret(true);
+    window.setTimeout(() => setCopiedSecret(false), 2000);
   }
 
   async function handleDelete(id: string) {
@@ -127,8 +158,22 @@ export function WebhooksSettingsPanel() {
 
         {createdSecret ? (
           <div role="status" className="rounded-md bg-success-surface p-3 text-xs">
-            <div className="font-bold text-success">{t("webhookSecretNotice")}</div>
-            <code className="mt-1 block break-all font-mono">{createdSecret}</code>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-success">
+                {rotatedGraceUntil
+                  ? `${t("webhookSecretRotated")} ${formatDateTime(rotatedGraceUntil)})`
+                  : t("webhookSecretNotice")}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopySecret()}
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-surface px-2 py-1 text-xs font-semibold text-success hover:bg-surface-muted dark:border-emerald-800"
+              >
+                {copiedSecret ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                {copiedSecret ? t("copied") : t("copySecret")}
+              </button>
+            </div>
+            <code className="mt-1.5 block break-all font-mono">{createdSecret}</code>
           </div>
         ) : null}
 
@@ -148,14 +193,23 @@ export function WebhooksSettingsPanel() {
                 <button
                   type="button"
                   onClick={() => loadDeliveries(ep.id)}
-                  className="text-xs font-semibold text-primary hover:underline"
+                  className="whitespace-nowrap text-xs font-semibold text-primary hover:underline"
                 >
                   {t("webhookDeliveries")}
                 </button>
                 <button
                   type="button"
+                  disabled={saving}
+                  onClick={() => void handleRotateSecret(ep.id)}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  <KeyRound size={12} aria-hidden="true" /> {t("rotateSecret")}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
                   onClick={() => handleDelete(ep.id)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-danger hover:underline"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-danger hover:underline disabled:opacity-50"
                 >
                   <Trash2 size={14} aria-hidden="true" /> {t("delete")}
                 </button>

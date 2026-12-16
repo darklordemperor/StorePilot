@@ -191,7 +191,7 @@ export default function DashboardPage() {
                 <Badge tone="blue">{t("databaseStatistics")}</Badge>
               </div>
 
-              <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <SummaryCard
                   label={t("totalRevenue")}
                   value={formatCurrency(statistics.totals.revenue)}
@@ -228,7 +228,7 @@ export default function DashboardPage() {
                 <p className="mt-1 text-sm leading-6 text-foreground-secondary">
                   {t("metricCategoryDescription")}
                 </p>
-                <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                   {breakdown.map((item) => (
                     <MetricCard key={item.label} item={item} />
                   ))}
@@ -410,7 +410,7 @@ function PeriodControls({
         <select
           value={month}
           onChange={(event) => setMonth(Number(event.target.value))}
-          className="h-10 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground-secondary shadow-ui-field"
+          className="h-10 min-w-22 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-field transition hover:border-primary/60 hover:bg-surface-muted/60"
         >
           {months.map(([label, value]) => (
             <option key={value} value={value}>
@@ -423,7 +423,7 @@ function PeriodControls({
         <select
           value={year}
           onChange={(event) => setYear(Number(event.target.value))}
-          className="h-10 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground-secondary shadow-ui-field"
+          className="h-10 min-w-24 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-field transition hover:border-primary/60 hover:bg-surface-muted/60"
         >
           {years.map((item) => (
             <option key={item} value={item}>
@@ -446,11 +446,14 @@ function SummaryCard({
   note: string;
 }) {
   return (
-    <div className="rounded-md border border-ui-border bg-surface-muted p-5 shadow-ui-control">
+    <div className="min-w-0 rounded-md border border-ui-border bg-surface-muted p-5 shadow-ui-control">
       <div className="text-sm font-medium text-foreground-secondary">
         {label}
       </div>
-      <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">
+      <div
+        title={value}
+        className="mt-2 truncate text-xl font-bold leading-tight tabular-nums text-foreground sm:text-2xl"
+      >
         {value}
       </div>
       <p className="mt-2 text-xs leading-5 text-foreground-secondary">

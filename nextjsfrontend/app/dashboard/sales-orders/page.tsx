@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
@@ -22,6 +23,7 @@ export default function SalesOrdersPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
   const { activeStoreId } = useStoreContext();
+  const { revisions } = useLiveEvents();
   const canCreate = canCreateSales(auth?.user.role);
   const canEdit = canManage(auth?.user.role);
   const canDelete = canDeleteOwnerOnly(auth?.user.role);
@@ -51,8 +53,11 @@ export default function SalesOrdersPage() {
     },
     [activeStoreId],
   );
-  const catalog = useApiResource(loadScopedCatalog, `${inventoryRevision}:${activeStoreId || "all"}`);
-  const summary = useApiResource(api.salesOrderSummary, revision);
+  const catalog = useApiResource(
+    loadScopedCatalog,
+    `${inventoryRevision}:${revisions.SALE_COMPLETED}:${revisions.TRANSFER_APPROVED}:${activeStoreId || "all"}`,
+  );
+  const summary = useApiResource(api.salesOrderSummary, `${revision}:${revisions.SALE_COMPLETED}`);
   const products = catalog.data?.products.filter((product) => product.isActive && !product.archivedAt) ?? [];
   const count = summary.data?.completedCount ?? 0;
   const total = Number(summary.data?.completedTotal ?? 0);

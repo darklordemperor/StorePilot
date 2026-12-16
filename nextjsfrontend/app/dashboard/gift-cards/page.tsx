@@ -30,6 +30,7 @@ export default function GiftCardsPage() {
   const [code, setCode] = useState("");
   const [initialBalance, setInitialBalance] = useState("50");
   const [topUpAmounts, setTopUpAmounts] = useState<Record<string, string>>({});
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<ApiError | string>("");
 
@@ -72,6 +73,23 @@ export default function GiftCardsPage() {
     }
   }
 
+  async function handleToggleStatus(id: string, isActive: boolean) {
+    if (!auth?.accessToken || saving) return;
+    setSaving(true);
+    setActionError("");
+    try {
+      await api.setGiftCardStatus(auth.accessToken, id, !isActive);
+      clearResourceCache("/gift-cards");
+      cards.reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const selectedCard = rows.find((c) => c.id === selectedCardId) ?? null;
+
   return (
     <DashboardShell title={t("giftCards")} description={t("giftCardsDescription")}>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
@@ -93,7 +111,14 @@ export default function GiftCardsPage() {
               stackOnMobile
               columns={[t("code"), t("giftCardBalance"), t("status"), t("time"), ...(canEdit ? [t("actions")] : [])]}
               rows={rows.map((card) => [
-                <span key="code" className="font-mono font-bold">{card.code}</span>,
+                <button
+                  key="code"
+                  type="button"
+                  onClick={() => setSelectedCardId((cur) => (cur === card.id ? null : card.id))}
+                  className="font-mono font-bold text-primary hover:underline"
+                >
+                  {card.code}
+                </button>,
                 <span key="bal" className="font-semibold tabular-nums">
                   {formatCurrency(card.balance)} / {formatCurrency(card.initialBalance)}
                 </span>,
@@ -101,7 +126,7 @@ export default function GiftCardsPage() {
                 formatDateTime(card.createdAt),
                 ...(canEdit
                   ? [
-                      <div key="topup" className="flex items-center gap-1.5">
+                      <div key="topup" className="flex flex-wrap items-center gap-1.5">
                         <input
                           type="number"
                           min="0.01"
@@ -121,12 +146,40 @@ export default function GiftCardsPage() {
                         >
                           <Gift size={14} aria-hidden="true" /> {t("topUpGiftCard")}
                         </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleToggleStatus(card.id, card.isActive)}
+                          className="inline-flex min-h-9 items-center rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-foreground-secondary hover:bg-surface-muted disabled:opacity-50"
+                        >
+                          {card.isActive ? t("deactivate") : t("activate")}
+                        </button>
                       </div>,
                     ]
                   : []),
               ])}
             />
           </ResourceState>
+          {selectedCard ? (
+            <div className="mt-5 border-t border-ui-border pt-4">
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-foreground-secondary">
+                {t("giftCardHistory")} — <span className="font-mono text-foreground">{selectedCard.code}</span>
+              </h3>
+              {selectedCard.transactions?.length ? (
+                <DataTable
+                  columns={[t("time"), t("status"), t("value"), t("note")]}
+                  rows={selectedCard.transactions.map((tx) => [
+                    formatDateTime(tx.createdAt),
+                    <Badge key="type" tone={tx.type === "REDEEM" ? "amber" : "emerald"}>{tx.type}</Badge>,
+                    <span key="amt" className="font-mono font-semibold tabular-nums">{formatCurrency(tx.amount)}</span>,
+                    tx.note ?? "—",
+                  ])}
+                />
+              ) : (
+                <p className="text-xs text-foreground-secondary">{t("empty")}</p>
+              )}
+            </div>
+          ) : null}
         </Section>
 
         {canEdit ? (

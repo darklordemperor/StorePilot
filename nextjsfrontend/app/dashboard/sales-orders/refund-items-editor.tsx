@@ -18,7 +18,7 @@ export function RefundItemsEditor({
   onBusyChange,
 }: {
   order: SalesOrderDetail;
-  onSaved: (order: SalesOrderDetail) => void;
+  onSaved: (order: SalesOrderDetail & { issuedGiftCardCode?: string }) => void;
   onReload: () => void;
   onCancel: () => void;
   onBusyChange: (busy: boolean) => void;
