@@ -56,6 +56,16 @@ import {
   StockMovementType,
 } from '../../generated/prisma/enums';
 import {
+  CreateApiKeyDto,
+  RotateApiKeyDto,
+} from '../../api-keys/dto/api-key.dto';
+import { TotpCodeDto } from '../../auth/dto/totp.dto';
+import {
+  UpdateProfileDto,
+  UploadAvatarDto,
+} from '../../auth/dto/update-profile.dto';
+import { ImportCustomersDto } from '../../customers/dto/import-customers.dto';
+import {
   PaginationQueryDto,
   resolvePaginationSkip,
 } from './pagination-query.dto';
@@ -98,6 +108,46 @@ describe('DTO validation & transforms', () => {
         plainToInstance(LoginDto, {
           email: 'a@b.com',
           password: 'password123',
+          totpCode: '123456',
+        }),
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      validate(plainToInstance(TotpCodeDto, { code: '123456' })),
+    ).resolves.toEqual([]);
+    await expect(
+      validate(
+        plainToInstance(UpdateProfileDto, { name: 'Owner', avatarUrl: null }),
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      validate(
+        plainToInstance(UploadAvatarDto, {
+          dataUrl: 'https://cdn.example/a.png',
+        }),
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      validate(
+        plainToInstance(CreateApiKeyDto, {
+          storeId: UUID_1,
+          name: 'ERP Sync',
+          scopes: ['orders:read'],
+          expiresInDays: 90,
+        }),
+      ),
+    ).resolves.toEqual([]);
+    await expect(
+      validate(plainToInstance(RotateApiKeyDto, { expiresInDays: 30 })),
+    ).resolves.toEqual([]);
+    await expect(
+      validate(
+        plainToInstance(ImportCustomersDto, {
+          storeId: UUID_1,
+          dryRun: true,
+          rows: [
+            { name: 'Alice', email: 'alice@example.com', phone: '0811111111' },
+          ],
         }),
       ),
     ).resolves.toEqual([]);

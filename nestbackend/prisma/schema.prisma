@@ -163,6 +163,8 @@ model User {
   passwordHash         String
   name                 String?
   avatarUrl            String?
+  totpSecret           String?
+  totpEnabled          Boolean           @default(false)
   role                 Role              @default(STAFF)
   isBanned             Boolean           @default(false)
   storeId              String?

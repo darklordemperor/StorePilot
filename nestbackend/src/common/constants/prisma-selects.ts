@@ -3,6 +3,7 @@ export const PUBLIC_USER_SELECT = {
   email: true,
   name: true,
   avatarUrl: true,
+  totpEnabled: true,
   role: true,
   isBanned: true,
   storeId: true,

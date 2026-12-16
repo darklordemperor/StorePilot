@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import { generateTotpCode } from './totp.util';
 
 jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
@@ -100,6 +101,7 @@ describe('AuthService', () => {
       email: user.email,
       name: user.name,
       avatarUrl: null,
+      totpEnabled: false,
       role: Role.STAFF,
       isBanned: false,
       storeId: null,
@@ -343,5 +345,103 @@ describe('AuthService', () => {
     await expect(
       service.uploadAvatar(user.id, 'data:image/svg+xml;base64,PHN2Zz4='),
     ).rejects.toThrow('Profile image must be');
+  });
+
+  it('supports TOTP 2FA setup, enable, login verification, and disable', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      email: user.email,
+      totpEnabled: false,
+    });
+    prisma.user.update.mockResolvedValueOnce(user);
+    const setup = await service.setupTotp(user.id);
+    expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(setup.otpauthUri).toContain('otpauth://totp/');
+
+    const validCode = generateTotpCode(setup.secret);
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      totpSecret: setup.secret,
+    });
+    await expect(service.enableTotp(user.id, '000000')).rejects.toThrow(
+      'Invalid two-factor authentication code',
+    );
+
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      totpSecret: setup.secret,
+    });
+    prisma.user.update.mockResolvedValueOnce({ ...user, totpEnabled: true });
+    await expect(service.enableTotp(user.id, validCode)).resolves.toEqual({
+      totpEnabled: true,
+    });
+
+    const hashed = await bcrypt.hash('password123', 4);
+    const totpUser = {
+      ...user,
+      passwordHash: hashed,
+      totpEnabled: true,
+      totpSecret: setup.secret,
+    };
+    prisma.user.findUnique.mockResolvedValueOnce(totpUser);
+    await expect(
+      service.login({ email: user.email, password: 'password123' }),
+    ).rejects.toThrow('Two-factor authentication code required');
+
+    prisma.user.findUnique.mockResolvedValueOnce(totpUser);
+    await expect(
+      service.login({
+        email: user.email,
+        password: 'password123',
+        totpCode: '000000',
+      }),
+    ).rejects.toThrow('Invalid two-factor authentication code');
+
+    prisma.user.findUnique.mockResolvedValueOnce(totpUser);
+    const loggedIn = await service.login({
+      email: user.email,
+      password: 'password123',
+      totpCode: validCode,
+    });
+    expect(loggedIn.accessToken).toBe('access-token');
+
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      totpSecret: setup.secret,
+      totpEnabled: true,
+    });
+    prisma.user.update.mockResolvedValueOnce({ ...user, totpEnabled: false });
+    await expect(service.disableTotp(user.id, validCode)).resolves.toEqual({
+      totpEnabled: false,
+    });
+
+    // Edge error branches for TOTP
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+    await expect(service.setupTotp('missing')).rejects.toThrow(
+      'User not found',
+    );
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      totpSecret: null,
+    });
+    await expect(service.enableTotp(user.id, validCode)).rejects.toThrow(
+      'not been initiated',
+    );
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      totpEnabled: false,
+      totpSecret: null,
+    });
+    await expect(service.disableTotp(user.id, validCode)).rejects.toThrow(
+      'not currently enabled',
+    );
+    prisma.user.findUnique.mockResolvedValueOnce({
+      id: user.id,
+      totpEnabled: true,
+      totpSecret: setup.secret,
+    });
+    await expect(service.disableTotp(user.id, '000000')).rejects.toThrow(
+      'Invalid two-factor',
+    );
   });
 });

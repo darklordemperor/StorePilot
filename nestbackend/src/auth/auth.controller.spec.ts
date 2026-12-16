@@ -23,6 +23,15 @@ describe('AuthController', () => {
     getProfile: jest.fn().mockResolvedValue(authResponse.user),
     listSessions: jest.fn().mockResolvedValue([{ id: 'sess-1' }]),
     revokeSession: jest.fn().mockResolvedValue({ message: 'Session revoked' }),
+    updateProfile: jest.fn().mockResolvedValue(authResponse.user),
+    uploadAvatar: jest.fn().mockResolvedValue(authResponse.user),
+    setupTotp: jest.fn().mockResolvedValue({
+      secret: 'ABC',
+      otpauthUri: 'otpauth://',
+      totpEnabled: false,
+    }),
+    enableTotp: jest.fn().mockResolvedValue({ totpEnabled: true }),
+    disableTotp: jest.fn().mockResolvedValue({ totpEnabled: false }),
   };
 
   let controller: AuthController;
@@ -121,5 +130,22 @@ describe('AuthController', () => {
         'sess-1',
       ),
     ).resolves.toEqual({ message: 'Session revoked' });
+
+    const owner = { userId: 'u-1', email: 'a@b.com', role: Role.OWNER };
+    await expect(
+      controller.updateProfile(owner, { name: 'Alex' }),
+    ).resolves.toEqual(authResponse.user);
+    await expect(
+      controller.uploadAvatar(owner, { dataUrl: 'https://cdn.example/a.png' }),
+    ).resolves.toEqual(authResponse.user);
+    await expect(controller.setupTotp(owner)).resolves.toMatchObject({
+      totpEnabled: false,
+    });
+    await expect(
+      controller.enableTotp(owner, { code: '123456' }),
+    ).resolves.toEqual({ totpEnabled: true });
+    await expect(
+      controller.disableTotp(owner, { code: '123456' }),
+    ).resolves.toEqual({ totpEnabled: false });
   });
 });

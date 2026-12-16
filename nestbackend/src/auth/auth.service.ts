@@ -17,6 +17,11 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtPayload } from './jwt.strategy';
+import {
+  buildOtpAuthUri,
+  generateTotpSecret,
+  verifyTotpCode,
+} from './totp.util';
 
 type AuthUserRecord = {
   id: string;
@@ -24,6 +29,8 @@ type AuthUserRecord = {
   passwordHash: string;
   name: string | null;
   avatarUrl?: string | null;
+  totpSecret?: string | null;
+  totpEnabled?: boolean;
   role: Role;
   isBanned: boolean;
   storeId?: string | null;
@@ -37,6 +44,7 @@ type PublicUser = Pick<
   | 'email'
   | 'name'
   | 'avatarUrl'
+  | 'totpEnabled'
   | 'role'
   | 'isBanned'
   | 'storeId'
@@ -98,8 +106,77 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    if (user.totpEnabled && user.totpSecret) {
+      if (!loginDto.totpCode?.trim()) {
+        throw new UnauthorizedException(
+          'Two-factor authentication code required',
+        );
+      }
+      if (!verifyTotpCode(user.totpSecret, loginDto.totpCode)) {
+        throw new UnauthorizedException(
+          'Invalid two-factor authentication code',
+        );
+      }
+    }
+
     await this.pruneExpiredRefreshTokens(user.id);
     return this.createAuthResponse(user);
+  }
+
+  async setupTotp(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, totpEnabled: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+    const secret = generateTotpSecret();
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpSecret: secret, totpEnabled: false },
+    });
+    return {
+      secret,
+      otpauthUri: buildOtpAuthUri(user.email, secret),
+      totpEnabled: false,
+    };
+  }
+
+  async enableTotp(userId: string, code: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, totpSecret: true },
+    });
+    if (!user?.totpSecret) {
+      throw new BadRequestException('2FA setup has not been initiated');
+    }
+    if (!verifyTotpCode(user.totpSecret, code)) {
+      throw new BadRequestException('Invalid two-factor authentication code');
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpEnabled: true },
+    });
+    return { totpEnabled: true };
+  }
+
+  async disableTotp(userId: string, code: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, totpSecret: true, totpEnabled: true },
+    });
+    if (!user?.totpEnabled || !user.totpSecret) {
+      throw new BadRequestException('2FA is not currently enabled');
+    }
+    if (!verifyTotpCode(user.totpSecret, code)) {
+      throw new BadRequestException('Invalid two-factor authentication code');
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpEnabled: false, totpSecret: null },
+    });
+    return { totpEnabled: false };
   }
 
   async refresh(refreshTokenDto: RefreshTokenDto) {
@@ -356,6 +433,7 @@ export class AuthService {
       email: user.email,
       name: user.name,
       avatarUrl: user.avatarUrl ?? null,
+      totpEnabled: Boolean(user.totpEnabled),
       role: user.role,
       isBanned: user.isBanned,
       storeId: user.storeId ?? null,

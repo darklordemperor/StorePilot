@@ -21,6 +21,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { TotpCodeDto } from './dto/totp.dto';
 import { UpdateProfileDto, UploadAvatarDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Roles } from './roles.decorator';
@@ -185,6 +186,33 @@ export class AuthController {
   @Post('avatar')
   uploadAvatar(@CurrentUser() user: CurrentUser, @Body() dto: UploadAvatarDto) {
     return this.authService.uploadAvatar(user.userId, dto.dataUrl);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Throttle(authThrottle)
+  @Post('2fa/setup')
+  setupTotp(@CurrentUser() user: CurrentUser) {
+    return this.authService.setupTotp(user.userId);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Throttle(authThrottle)
+  @Post('2fa/enable')
+  enableTotp(@CurrentUser() user: CurrentUser, @Body() dto: TotpCodeDto) {
+    return this.authService.enableTotp(user.userId, dto.code);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Throttle(authThrottle)
+  @Post('2fa/disable')
+  disableTotp(@CurrentUser() user: CurrentUser, @Body() dto: TotpCodeDto) {
+    return this.authService.disableTotp(user.userId, dto.code);
   }
 
   @ApiBearerAuth()
