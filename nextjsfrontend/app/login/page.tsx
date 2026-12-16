@@ -20,6 +20,8 @@ export default function LoginPage() {
   const { t } = usePreferences();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<ApiError | string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -29,9 +31,16 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login({ email, password });
+      await login({
+        email,
+        password,
+        totpCode: totpCode.trim() || undefined,
+      });
       router.push("/dashboard");
     } catch (err) {
+      if (err instanceof ApiError && /two-factor/i.test(err.message)) {
+        setNeedsTotp(true);
+      }
       setError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
       setIsSubmitting(false);
@@ -79,6 +88,23 @@ export default function LoginPage() {
           className={authInputClass}
         />
       </label>
+
+      {needsTotp ? (
+        <label className="mt-5 block text-sm font-semibold text-foreground-secondary">
+          {t("twoFactorCode")}
+          <input
+            value={totpCode}
+            onChange={(event) => setTotpCode(event.target.value)}
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="123456"
+            required
+            maxLength={6}
+            className={authInputClass}
+          />
+        </label>
+      ) : null}
     </AuthPageShell>
   );
 }

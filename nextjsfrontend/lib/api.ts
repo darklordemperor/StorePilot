@@ -285,6 +285,25 @@ export const api = {
     params.set("endDate", query.endDate);
     return request<SalesOrderReportRow[]>(`/sales-orders/report?${params}`, { accessToken, cacheRead: false });
   },
+  async salesOrderReportStream(accessToken: string, query: SalesOrderReportQuery): Promise<Blob> {
+    const params = new URLSearchParams(toQueryString(query));
+    params.set("startDate", query.startDate);
+    params.set("endDate", query.endDate);
+    const response = await fetch(`${API_URL}/sales-orders/report/stream?${params}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new ApiError(
+        typeof payload?.message === "string" ? payload.message : "Request failed",
+        response.status,
+        payload?.code,
+        payload?.path,
+        response.headers.get("X-Error-Id") ?? undefined,
+      );
+    }
+    return response.blob();
+  },
   stockTransfers(accessToken: string, query?: PaginationQuery) {
     return request<StockTransfer[]>(`/stock-transfers${toQueryString(query)}`, { accessToken });
   },
@@ -613,6 +632,38 @@ export const api = {
     return request<ApiKeyRecord>(`/api-keys/${id}`, {
       method: "DELETE",
       accessToken,
+    });
+  },
+  systemHealth(accessToken: string) {
+    return request<SystemHealthStatus>("/health/system", { accessToken, cacheRead: false });
+  },
+  retryDlqJob(accessToken: string, id: string) {
+    return request<{ retried: boolean; id: string }>(`/health/dlq/${encodeURIComponent(id)}/retry`, {
+      method: "POST",
+      accessToken,
+    });
+  },
+  clearDlq(accessToken: string) {
+    return request<{ cleared: number }>("/health/dlq", { method: "DELETE", accessToken });
+  },
+  clearBackendCache(accessToken: string) {
+    return request<{ cleared: boolean }>("/health/cache/clear", { method: "POST", accessToken });
+  },
+  setupTotp(accessToken: string) {
+    return request<TotpSetupResponse>("/auth/2fa/setup", { method: "POST", accessToken });
+  },
+  enableTotp(accessToken: string, code: string) {
+    return request<{ totpEnabled: boolean }>("/auth/2fa/enable", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({ code }),
+    });
+  },
+  disableTotp(accessToken: string, code: string) {
+    return request<{ totpEnabled: boolean }>("/auth/2fa/disable", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({ code }),
     });
   },
   openCashShift(accessToken: string, input: { branchId: string; openingFloat: number; note?: string }) {
@@ -1676,6 +1727,34 @@ export type CreatedApiKey = ApiKeyRecord & {
 export type RotatedApiKey = ApiKeyRecord & {
   rotatedFromId: string;
   apiKey: string;
+};
+
+export type DeadLetterJob = {
+  id: string;
+  name: string;
+  error: string;
+  attempts: number;
+  failedAt: string;
+};
+
+export type SystemHealthStatus = {
+  status: string;
+  database: string;
+  uptime: number;
+  responseTimeMs: number;
+  memoryRssMb: number;
+  nodeVersion: string;
+  redisConfigured: boolean;
+  cache?: { size: number; maxEntries: number; hits: number; misses: number; backend?: string };
+  queue?: { queued: number; active: number; completed: number; failed: number; deadLetters: number; concurrency: number };
+  deadLetters: DeadLetterJob[];
+  timestamp: string;
+};
+
+export type TotpSetupResponse = {
+  secret: string;
+  otpauthUri: string;
+  totpEnabled: boolean;
 };
 
 export type StatisticsResponse = {

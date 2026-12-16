@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
@@ -32,6 +32,8 @@ export function WebhooksSettingsPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | string>("");
   const [deliveries, setDeliveries] = useState<{ endpointId: string; rows: WebhookDelivery[] } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingEvents, setEditingEvents] = useState<string[]>([]);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,6 +85,43 @@ export function WebhooksSettingsPanel() {
     await navigator.clipboard.writeText(createdSecret);
     setCopiedSecret(true);
     window.setTimeout(() => setCopiedSecret(false), 2000);
+  }
+
+  async function handleToggleActive(id: string, isActive: boolean) {
+    if (!auth?.accessToken || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api.updateWebhook(auth.accessToken, id, { isActive: !isActive });
+      clearResourceCache("/webhooks");
+      endpoints.reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveEvents(id: string) {
+    if (!auth?.accessToken || !editingEvents.length || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api.updateWebhook(auth.accessToken, id, { events: editingEvents });
+      setEditingId(null);
+      clearResourceCache("/webhooks");
+      endpoints.reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toggleEditingEvent(ev: string) {
+    setEditingEvents((current) =>
+      current.includes(ev) ? current.filter((item) => item !== ev) : [...current, ev],
+    );
   }
 
   async function handleDelete(id: string) {
@@ -185,11 +224,66 @@ export function WebhooksSettingsPanel() {
             columns={["URL", "Events", t("status"), t("actions")]}
             rows={(endpoints.data ?? []).map((ep) => [
               <span key="url" className="break-all font-mono text-xs">{ep.url}</span>,
-              <div key="ev" className="flex flex-wrap gap-1">
-                {ep.events.map((ev) => <Badge key={ev} tone="blue">{ev}</Badge>)}
-              </div>,
+              editingId === ep.id ? (
+                <div key="ev" className="space-y-2">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    {DEFAULT_EVENTS.map((ev) => (
+                      <label key={ev} className="flex items-center gap-1 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={editingEvents.includes(ev)}
+                          onChange={() => toggleEditingEvent(ev)}
+                          className="h-3.5 w-3.5 rounded border-control-border"
+                        />
+                        {ev}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={saving || !editingEvents.length}
+                      onClick={() => void handleSaveEvents(ep.id)}
+                      className="rounded-md bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+                    >
+                      {t("saveChanges")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="rounded-md border border-ui-border px-2 py-0.5 text-xs font-semibold"
+                    >
+                      {t("cancel")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div key="ev" className="flex flex-wrap gap-1">
+                  {ep.events.map((ev) => <Badge key={ev} tone="blue">{ev}</Badge>)}
+                </div>
+              ),
               <Badge key="st" tone={ep.isActive ? "emerald" : "slate"}>{ep.isActive ? t("active") : t("inactive")}</Badge>,
               <div key="act" className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleToggleActive(ep.id, ep.isActive)}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-foreground-secondary hover:underline disabled:opacity-50"
+                >
+                  {ep.isActive ? <Pause size={12} aria-hidden="true" /> : <Play size={12} aria-hidden="true" />}
+                  {ep.isActive ? t("pauseWebhook") : t("resumeWebhook")}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setEditingId(ep.id);
+                    setEditingEvents(ep.events);
+                  }}
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  <Pencil size={12} aria-hidden="true" /> {t("editEvents")}
+                </button>
                 <button
                   type="button"
                   onClick={() => loadDeliveries(ep.id)}

@@ -59,6 +59,33 @@ export function SalesReportExport({ filters, pendingSearch }: {
     }
   }
 
+  async function exportStreamReport() {
+    if (!auth?.accessToken || busy || pendingSearch || invalidRange) return;
+    setError("");
+    setResult(null);
+    setBusy(true);
+    try {
+      const blob = await api.salesOrderReportStream(auth.accessToken, {
+        ...filters,
+        ...dates,
+        storeId: activeStoreId || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `storepilot-sales-stream-${dates.startDate}-to-${dates.endDate}.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setResult("salesReportDownloaded");
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure : t("requestFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="mb-4">
       <button type="button" aria-expanded={open} aria-controls={formId} onClick={() => setOpen((value) => !value)} className={orderSecondaryButton}>
@@ -81,7 +108,17 @@ export function SalesReportExport({ filters, pendingSearch }: {
         {invalidRange ? <p role="alert" className="mb-3 text-danger">{t("reportInvalidDates")}</p> : null}
         <RequestErrorNotice error={error} className="mb-3 text-sm text-danger" />
         {result ? <p role="status" className="mb-3 text-foreground-secondary">{t(result)}</p> : null}
-        <PageAction type="submit" disabled={busy || pendingSearch || invalidRange || !dates.startDate || !dates.endDate}>{t(busy ? "loading" : "export")}</PageAction>
+        <div className="flex flex-wrap items-center gap-2">
+          <PageAction type="submit" disabled={busy || pendingSearch || invalidRange || !dates.startDate || !dates.endDate}>{t(busy ? "loading" : "export")}</PageAction>
+          <button
+            type="button"
+            disabled={busy || pendingSearch || invalidRange || !dates.startDate || !dates.endDate}
+            onClick={() => void exportStreamReport()}
+            className={`${orderSecondaryButton} disabled:opacity-50`}
+          >
+            <Download size={15} aria-hidden="true" /> {t("streamCsv")}
+          </button>
+        </div>
       </form>
     </div>
   );

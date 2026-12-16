@@ -5,6 +5,7 @@ export type AuthUser = {
   email: string;
   name: string | null;
   avatarUrl?: string | null;
+  totpEnabled?: boolean;
   role: Role;
   isBanned: boolean;
   storeId?: string | null;
@@ -21,6 +22,7 @@ export type AuthResponse = {
 export type LoginInput = {
   email: string;
   password: string;
+  totpCode?: string;
 };
 
 export type RegisterInput = LoginInput & {

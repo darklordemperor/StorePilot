@@ -7,6 +7,8 @@ import { ApiKeysPanel } from "@/components/api-keys-panel";
 import { DailyDigestPanel } from "@/components/daily-digest-panel";
 import { FxRatesPanel } from "@/components/fx-rates-panel";
 import { PromoCodesPanel } from "@/components/promo-codes-panel";
+import { SystemHealthPanel } from "@/components/system-health-panel";
+import { TotpSecurityPanel } from "@/components/totp-security-panel";
 import { UserProfilePanel } from "@/components/user-profile-panel";
 import { WebhooksSettingsPanel } from "@/components/webhooks-settings-panel";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -512,7 +514,8 @@ export default function SettingsPage() {
       ) : null}
 
       {canManageStores ? (
-        <div className="mt-6">
+        <div className="mt-6 space-y-6">
+          <TotpSecurityPanel />
           <PromoCodesPanel />
         </div>
       ) : null}
@@ -523,6 +526,7 @@ export default function SettingsPage() {
           <FxRatesPanel />
           <ApiKeysPanel />
           <WebhooksSettingsPanel />
+          <SystemHealthPanel />
         </div>
       ) : null}
     </DashboardShell>
