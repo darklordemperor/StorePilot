@@ -496,7 +496,7 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
-  updateSalesOrder(accessToken: string, id: string, input: Partial<SalesOrder>) {
+  updateSalesOrder(accessToken: string, id: string, input: Partial<SalesOrder> & { giftCardCode?: string }) {
     return request<SalesOrder>(`/sales-orders/${id}`, {
       method: "PATCH",
       accessToken,
@@ -1075,6 +1075,10 @@ export type SalesOrder = {
   subtotal?: string | number;
   discountAmount?: string | number;
   taxAmount?: string | number;
+  manualDiscount?: string | number;
+  taxRate?: string | number;
+  pointsRedeemed?: number;
+  giftCardId?: string | null;
   totalAmount: string | number;
   refundedAmount: string | number;
   paymentMethod?: PaymentMethod;
@@ -1108,6 +1112,7 @@ export type SalesOrderDetail = SalesOrder & {
   store: Pick<Store, "name"> & Partial<Pick<Store, "timezone" | "currency">>;
   items: NonNullable<SalesOrder["items"]>;
   payments?: SalesOrderPayment[];
+  promoCode?: { code: string; type: "PERCENTAGE" | "FIXED"; value: string; minOrderAmount: string } | null;
   stockMovements: StockMovement[];
   refunds: SalesRefund[];
   updatedAt: string;

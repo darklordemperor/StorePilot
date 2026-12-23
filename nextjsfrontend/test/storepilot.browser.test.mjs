@@ -1213,3 +1213,56 @@ test('owner manages Store API Keys, Webhook controls, and paginated Cash Shifts 
     await page.getByRole('navigation', { name: 'Expenses' }).waitFor();
   });
 });
+
+test('manager sees the full price of a draft, adds its gift card, and the card pays the edited total', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch, coffee } = await catalog(token);
+    const id = randomUUID().slice(0, 8).toUpperCase();
+    const code = `GC-${id}`;
+    const issued = await call('/gift-cards', { token, method: 'POST', data: { storeId: branch.storeId, code, initialBalance: 100_000 } });
+    assert.equal(issued.status, 201);
+    const price = Number(coffee.price);
+    const total = (quantity) => Math.round((price * quantity - 1) * 107) / 100;
+    const { status, body: draft } = await call('/sales-orders', { token, method: 'POST', data: {
+      orderNumber: `GIFT-${id}`, status: 'DRAFT', storeId: branch.storeId, branchId: branch.id,
+      paymentMethod: 'GIFT_CARD', discountAmount: 1, taxRate: 7,
+      payments: [{ method: 'GIFT_CARD', amount: Math.round((total(1) - 1) * 100) / 100 }, { method: 'CASH', amount: 1 }],
+      items: [{ productId: coffee.id, quantity: 1, unitPrice: price }],
+    } });
+    assert.equal(status, 201);
+    await openDashboardPage(page, ordersRoute);
+    await orderButton(page, draft.orderNumber).click();
+    const panel = page.getByRole('dialog', { name: 'Order details' });
+    const row = (label) => panel.getByLabel('Price summary').locator('div').filter({ hasText: label });
+    await row('Discount').waitFor();
+    await row('Tax (VAT) (7%)').waitFor();
+    await screenshot(page, 'draft-price-details');
+
+    // The editor shows the total before it is saved, and saving gives the same one.
+    await panel.getByRole('button', { name: 'Edit draft' }).click();
+    await panel.getByRole('spinbutton', { name: 'Qty' }).fill('3');
+    const expected = await row(/^Total/).last().locator('dd').innerText();
+    assert.equal(Number(expected.replace(/[^0-9.]/g, '')), total(3));
+    await screenshot(page, 'draft-price-editor');
+    await panel.getByRole('button', { name: 'Save draft' }).click();
+    await panel.getByText('Draft changes saved', { exact: true }).waitFor();
+    assert.equal(await row(/^Total/).last().locator('dd').innerText(), expected);
+
+    const card = panel.getByRole('form', { name: 'Gift card for this draft' });
+    await card.getByRole('textbox', { name: 'Gift card code' }).fill('gc-wrong');
+    await card.getByRole('button', { name: 'Save gift card' }).click();
+    await card.getByRole('alert').waitFor();
+    await card.getByRole('textbox', { name: 'Gift card code' }).fill(code.toLowerCase());
+    await card.getByRole('button', { name: 'Save gift card' }).click();
+    await panel.getByText('Gift card saved', { exact: true }).waitFor();
+    await screenshot(page, 'draft-gift-card');
+    await panel.getByRole('button', { name: 'Close' }).click();
+    const approved = writeResponse(page, `/sales-orders/${draft.id}`, 'PATCH');
+    await orderRow(page, draft.orderNumber).getByRole('button', { name: 'Approve order' }).click();
+    assert.equal((await approved).status(), 200);
+    const { body: used } = await call(`/gift-cards/lookup?storeId=${branch.storeId}&code=${code}`, { token });
+    assert.equal(Number(used.balance), Math.round((100_000 - total(3) + 1) * 100) / 100);
+  });
+});
+

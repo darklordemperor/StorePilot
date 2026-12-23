@@ -7,6 +7,7 @@ import {
 } from "../lib/avatar-crop.ts";
 import { encodeCode39 } from "../lib/barcode.ts";
 import { createClientReference } from "../lib/client-reference.ts";
+import { estimateDraftTotals } from "../lib/draft-totals.ts";
 import { downloadCsv, encodeCsv, resetCsvDownloadCooldown } from "../lib/csv.ts";
 import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
 import { invalidationPathsForLiveEvent } from "../lib/live-events.ts";
@@ -85,6 +86,15 @@ test("downloadCsv throttles rapid repeat clicks (e.g. 1000 bot clicks -> 1 downl
     globalThis.window = origWin;
     resetCsvDownloadCooldown();
   }
+});
+
+test("estimateDraftTotals matches how the API prices an edited draft", () => {
+  const draft = { manualDiscount: "20", discountAmount: "35", pointsRedeemed: 5, taxRate: "7", promoCode: { type: "PERCENTAGE", value: "10", minOrderAmount: "50" } };
+  assert.deepEqual(estimateDraftTotals(draft, 200), { subtotal: 200, discountAmount: 45, taxAmount: 10.85, totalAmount: 165.85 });
+  // Below the promo's minimum, only the manual discount and points are left.
+  assert.equal(estimateDraftTotals(draft, 40).discountAmount, 25);
+  assert.equal(estimateDraftTotals({ ...draft, promoCode: null }, 200).discountAmount, 35);
+  assert.equal(estimateDraftTotals(draft, 10).totalAmount, 0);
 });
 
 test("resource-cache evicts oldest entries past capacity and matches sub-paths strictly", async () => {

@@ -87,10 +87,6 @@ export function OrderItemsEditor({ lines, products, onChange, canRemoveSaved = t
       }} className={orderSecondaryButton}>
         <Plus size={16} aria-hidden="true" /> {t("addOrderItem")}
       </button>
-      <dl className="flex flex-wrap items-baseline justify-between gap-2 rounded-md bg-surface-muted p-3">
-        <dt className="text-sm font-semibold text-foreground-secondary">{t("total")}</dt>
-        <dd className="wrap-anywhere text-lg font-bold tabular-nums text-foreground">{formatCurrency(lines.reduce((total, line) => total + line.cents, 0) / 100)}</dd>
-      </dl>
     </div>
   );
 }

@@ -53,6 +53,9 @@ import { planSalesRefund, remainingSaleItems } from './sales-refund-plan';
 const orderDetailInclude = {
   items: { include: { product: true } },
   payments: { orderBy: { createdAt: 'asc' } },
+  promoCode: {
+    select: { code: true, type: true, value: true, minOrderAmount: true },
+  },
   customer: true,
   branch: true,
   store: { select: { name: true, timezone: true, currency: true } },

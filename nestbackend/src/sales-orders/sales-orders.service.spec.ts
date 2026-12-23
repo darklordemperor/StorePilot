@@ -127,6 +127,9 @@ describe('SalesOrdersService', () => {
       include: {
         items: { include: { product: true } },
         payments: { orderBy: { createdAt: 'asc' } },
+        promoCode: {
+          select: { code: true, type: true, value: true, minOrderAmount: true },
+        },
         customer: true,
         branch: true,
         store: { select: { name: true, timezone: true, currency: true } },

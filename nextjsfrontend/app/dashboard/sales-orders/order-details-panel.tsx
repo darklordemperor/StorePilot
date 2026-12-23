@@ -10,7 +10,9 @@ import type { Product, SalesOrder, SalesOrderDetail, StockMovement, UpdateDraftI
 import { formatCurrency, formatDateTime, movementQuantity } from "@/lib/dashboard-data";
 import { salesOrderStatusLabels } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
+import { DraftGiftCardForm } from "./draft-gift-card-form";
 import { DraftOrderEditor } from "./draft-order-editor";
+import { OrderPriceSummary } from "./order-price-summary";
 import { RefundItemsEditor } from "./refund-items-editor";
 
 const movementTypes = {
@@ -40,7 +42,7 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
   const { data, error, isLoading, reload } = useApiResource(loadOrder);
   const [editingOrder, setEditingOrder] = useState<SalesOrderDetail | null>(null);
   const [savedOrder, setSavedOrder] = useState<SalesOrderDetail | null>(null);
-  const [savedNotice, setSavedNotice] = useState<"draftSaved" | "refundSaved" | null>(null);
+  const [savedNotice, setSavedNotice] = useState<"draftSaved" | "giftCardSaved" | "refundSaved" | null>(null);
   const [issuedGiftCardCode, setIssuedGiftCardCode] = useState<string | null>(null);
   const [copiedGiftCode, setCopiedGiftCode] = useState(false);
   const [refunding, setRefunding] = useState(false);
@@ -82,6 +84,12 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
     } finally {
       setIsSaving(false);
     }
+  }
+
+  function saveGiftCard() {
+    reloadOrder();
+    setSavedNotice("giftCardSaved");
+    onDraftSaved();
   }
 
   function closeRefund() {
@@ -155,6 +163,9 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
                   {t("editDraft")}
                 </button>
               ) : null}
+              {canManageOrder && detail.status === "DRAFT" && (detail.paymentMethod === "GIFT_CARD" || detail.payments?.some((payment) => payment.method === "GIFT_CARD")) ? (
+                <DraftGiftCardForm order={detail} onSaved={saveGiftCard} onBusyChange={setIsSaving} />
+              ) : null}
               {detail.status === "COMPLETED" ? (
                 <div className="flex flex-wrap gap-2">
                   <PageAction href={`/dashboard/sales-orders/${detail.id}/receipt`}>{t("openSalesReceipt")}</PageAction>
@@ -203,7 +214,7 @@ function OrderDetails({ order }: { order: SalesOrderDetail }) {
           <div className="col-span-2">
             <dt className="text-foreground-secondary">{t("paymentMethod")}</dt>
             <dd className="mt-1 flex flex-wrap gap-2">
-              {order.payments.map((payment) => (
+              {order.payments.filter((payment) => Number(payment.amount) > 0).map((payment) => (
                 <Badge key={payment.id} tone="blue">
                   {payment.method} · {formatCurrency(payment.amount)}
                 </Badge>
@@ -226,6 +237,9 @@ function OrderDetails({ order }: { order: SalesOrderDetail }) {
             ])}
           />
         ) : <p className="text-sm text-foreground-secondary">{t("empty")}</p>}
+        <div className="mt-3">
+          <OrderPriceSummary subtotal={order.subtotal ?? order.totalAmount} discountAmount={order.discountAmount ?? 0} taxAmount={order.taxAmount ?? 0} taxRate={order.taxRate ?? 0} totalAmount={order.totalAmount} />
+        </div>
       </Section>
 
       {order.refunds?.length ? (

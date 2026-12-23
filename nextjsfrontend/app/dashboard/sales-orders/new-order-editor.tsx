@@ -27,6 +27,7 @@ import {
 } from "@/lib/platform-shortcut";
 import { OrderItemsEditor, orderFieldClass } from "./order-items-editor";
 import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
+import { OrderPriceSummary } from "./order-price-summary";
 
 type NewOrderForm = {
   orderNumber: string;
@@ -480,14 +481,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
               </label>
             ) : null}
           </div>
-          {(discountValue > 0 || taxRateValue > 0) ? (
-            <div className="rounded-md border border-ui-border bg-surface-muted p-3 text-xs tabular-nums space-y-1">
-              <div className="flex justify-between"><span>{t("orderSubtotal")}</span><span>{formatCurrency(subtotal)}</span></div>
-              {discountValue > 0 ? <div className="flex justify-between text-danger"><span>{t("orderDiscount")}</span><span>-{formatCurrency(discountValue)}</span></div> : null}
-              {taxRateValue > 0 ? <div className="flex justify-between"><span>{t("orderTaxAmount")} ({taxRateValue}%)</span><span>{formatCurrency(taxAmount)}</span></div> : null}
-              <div className="flex justify-between border-t border-ui-border pt-1 font-bold text-sm"><span>{t("total")}</span><span>{formatCurrency(grandTotal)}</span></div>
-            </div>
-          ) : null}
+          <OrderPriceSummary subtotal={subtotal} discountAmount={discountValue} taxAmount={taxAmount} taxRate={taxRateValue} totalAmount={grandTotal} />
           <RequestErrorNotice error={error} />
           {parkedCarts.length > 0 ? (
             <div className="rounded-md border border-ui-border bg-surface-muted/50 p-2.5 text-xs">
