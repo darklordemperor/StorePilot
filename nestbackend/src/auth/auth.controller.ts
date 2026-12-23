@@ -46,11 +46,19 @@ function readRefreshCookie(req: Request): string | undefined {
   return undefined;
 }
 
+/** Browsers drop secure cookies on plain http, such as a shop's own network. */
+function useSecureCookie() {
+  return (
+    process.env.NODE_ENV === 'production' &&
+    !process.env.FRONTEND_ORIGIN?.startsWith('http://')
+  );
+}
+
 function setRefreshCookie(res: Response, token: string) {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: useSecureCookie(),
     path: '/api/auth',
     maxAge: REFRESH_COOKIE_MAX_AGE_MS,
   });
@@ -60,10 +68,31 @@ function clearRefreshCookie(res: Response) {
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: useSecureCookie(),
     path: '/api/auth',
   });
 }
+
+/**
+ * Browsers keep the refresh token only in the HttpOnly cookie, where scripts
+ * cannot read it. They always send Origin here; other clients get it in the body.
+ */
+function sendSession<T extends { refreshToken: string }>(
+  req: Request,
+  res: Response,
+  session: T,
+): Omit<T, 'refreshToken'> & { refreshToken?: string } {
+  setRefreshCookie(res, session.refreshToken);
+  return req.headers.origin ? { ...session, refreshToken: undefined } : session;
+}
+
+/** Each page load refreshes once, and a shop's devices share one address. */
+const refreshThrottle = {
+  default: {
+    ttl: 60_000,
+    limit: Number(process.env.REFRESH_THROTTLE_LIMIT) || 120,
+  },
+};
 
 const authThrottle = {
   default: {
@@ -84,25 +113,25 @@ export class AuthController {
   @Post('register')
   async register(
     @Body() registerDto: RegisterDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const response = await this.authService.register(registerDto);
-    setRefreshCookie(res, response.refreshToken);
-    return response;
+    return sendSession(req, res, response);
   }
 
   @Throttle(authThrottle)
   @Post('login')
   async login(
     @Body() loginDto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const response = await this.authService.login(loginDto);
-    setRefreshCookie(res, response.refreshToken);
-    return response;
+    return sendSession(req, res, response);
   }
 
-  @Throttle(authThrottle)
+  @Throttle(refreshThrottle)
   @Post('refresh')
   async refresh(
     @Body() refreshTokenDto: RefreshTokenDto,
@@ -111,8 +140,7 @@ export class AuthController {
   ) {
     const token = refreshTokenDto.refreshToken ?? readRefreshCookie(req);
     const response = await this.authService.refresh({ refreshToken: token });
-    setRefreshCookie(res, response.refreshToken);
-    return response;
+    return sendSession(req, res, response);
   }
 
   @Throttle(authThrottle)
@@ -160,11 +188,11 @@ export class AuthController {
   async changePassword(
     @CurrentUser() user: CurrentUser,
     @Body() dto: ChangePasswordDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const response = await this.authService.changePassword(user.userId, dto);
-    setRefreshCookie(res, response.refreshToken);
-    return response;
+    return sendSession(req, res, response);
   }
 
   @ApiBearerAuth()

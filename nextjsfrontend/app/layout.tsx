@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
+import { connection } from "next/server";
 import { AppPreferencesProvider } from "@/components/app-preferences-provider";
 import { AuthProvider } from "@/components/auth-provider";
 import { LiveEventsProvider } from "@/components/live-events-provider";
@@ -27,11 +28,13 @@ export const metadata: Metadata = {
   description: "Store operations dashboard",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Every page needs a fresh script nonce, so none can be built in advance.
+  await connection();
   return (
     <html
       lang="th"

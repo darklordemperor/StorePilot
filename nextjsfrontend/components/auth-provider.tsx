@@ -13,10 +13,15 @@ import { api, ApiError } from "@/lib/api";
 import type { AuthResponse, AuthState, AuthUser, LoginInput, RegisterInput } from "@/lib/auth";
 import { clearResourceCache } from "@/lib/resource-cache";
 
-const STORAGE_KEY = "storepilot.auth";
-let cachedAuthText: string | null = null;
-let cachedAuthState: AuthState | null = null;
-let activeRefreshRequest: Promise<AuthState | null> | null = null;
+// Only says that this browser has a session, so other tabs can follow it. The
+// access token stays in memory, and the refresh token in an HttpOnly cookie.
+const SIGNED_IN_KEY = "storepilot.signedIn";
+const OLD_STORAGE_KEY = "storepilot.auth";
+
+let session: AuthState | null = null;
+let sessionChanges = 0;
+let activeRestore: Promise<AuthState | null> | null = null;
+const listeners = new Set<() => void>();
 
 type AuthContextValue = {
   auth: AuthState | null;
@@ -30,255 +35,116 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-function emitAuthChange() {
-  window.dispatchEvent(new Event("storepilot-auth-change"));
-}
-
-function subscribeToAuthStore(onStoreChange: () => void) {
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener("storepilot-auth-change", onStoreChange);
-
+function subscribe(listener: () => void) {
+  listeners.add(listener);
   return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener("storepilot-auth-change", onStoreChange);
+    listeners.delete(listener);
   };
 }
 
-function readStoredAuth(): AuthState | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-
-  if (stored === cachedAuthText) {
-    return cachedAuthState;
-  }
-
-  cachedAuthText = stored;
-
-  if (!stored) {
-    cachedAuthState = null;
-    return null;
-  }
-
-  try {
-    cachedAuthState = JSON.parse(stored) as AuthState;
-    return cachedAuthState;
-  } catch {
-    window.localStorage.removeItem(STORAGE_KEY);
-    clearResourceCache();
-    cachedAuthText = null;
-    cachedAuthState = null;
-    return null;
-  }
+function setSession(next: AuthState | null) {
+  session = next;
+  sessionChanges += 1;
+  listeners.forEach((listener) => listener());
 }
 
-function persistAuth(authResponse: AuthResponse) {
-  const state: AuthState = {
-    accessToken: authResponse.accessToken,
-    user: authResponse.user,
-  };
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+function startSession({ accessToken, user }: AuthResponse) {
   clearResourceCache();
-  emitAuthChange();
-  return state;
+  setSession({ accessToken, user });
 }
 
-function persistUserUpdate(user: AuthUser) {
-  const current = readStoredAuth();
-  if (!current) {
-    return;
-  }
-  const nextState: AuthState = {
-    ...current,
-    user: {
-      ...current.user,
-      ...user,
-    },
-  };
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-  emitAuthChange();
-}
-
-function clearStoredAuth() {
-  window.localStorage.removeItem(STORAGE_KEY);
+function endSession() {
+  window.localStorage.removeItem(SIGNED_IN_KEY);
   clearResourceCache();
-  cachedAuthText = null;
-  cachedAuthState = null;
-  emitAuthChange();
+  setSession(null);
 }
 
-function isJwtExpired(token: string) {
-  try {
-    const payload = JSON.parse(window.atob(token.split(".")[1])) as {
-      exp?: number;
-    };
-
-    if (!payload.exp) {
-      return true;
-    }
-
-    return payload.exp * 1000 <= Date.now() + 30_000;
-  } catch {
-    return true;
-  }
+/** Gets a new access token with the cookie. Callers at the same time share it. */
+function restoreSession(): Promise<AuthState | null> {
+  if (activeRestore) return activeRestore;
+  const before = sessionChanges;
+  activeRestore = api
+    .refresh()
+    .then((response) => {
+      // Someone signed in or out meanwhile, and that counts.
+      if (sessionChanges === before) startSession(response);
+      return session;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 401 && sessionChanges === before) endSession();
+      throw error;
+    })
+    .finally(() => {
+      activeRestore = null;
+    });
+  return activeRestore;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [isHydrated, setIsHydrated] = useState(false);
-  const [isSessionReady, setIsSessionReady] = useState(false);
-  const auth = useSyncExternalStore(
-    subscribeToAuthStore,
-    readStoredAuth,
-    () => null,
+  const [isReady, setIsReady] = useState(false);
+  const auth = useSyncExternalStore(subscribe, () => session, () => null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (window.localStorage.getItem(OLD_STORAGE_KEY)) {
+      window.localStorage.setItem(SIGNED_IN_KEY, "1");
+      window.localStorage.removeItem(OLD_STORAGE_KEY);
+    }
+    const wasSignedIn = window.localStorage.getItem(SIGNED_IN_KEY) !== null;
+    void (wasSignedIn && !session ? restoreSession() : Promise.resolve(null))
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled) setIsReady(true);
+      });
+
+    function followOtherTabs(event: StorageEvent) {
+      if (event.key !== SIGNED_IN_KEY && event.key !== null) return;
+      if (window.localStorage.getItem(SIGNED_IN_KEY) === null) endSession();
+      else void restoreSession().catch(() => null);
+    }
+    window.addEventListener("storage", followOtherTabs);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("storage", followOtherTabs);
+    };
+  }, []);
+
+  const signIn = useCallback((response: AuthResponse) => {
+    startSession(response);
+    // A new value each time, so other tabs switch to this account too.
+    window.localStorage.setItem(SIGNED_IN_KEY, String(Date.now()));
+  }, []);
+
+  const login = useCallback(
+    async (input: LoginInput) => signIn(await api.login(input)),
+    [signIn],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setIsHydrated(true);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isHydrated) {
-      return;
-    }
-
-    let cancelled = false;
-    const current = readStoredAuth();
-
-    if (!current) {
-      queueMicrotask(() => {
-        if (!cancelled) {
-          setIsSessionReady(true);
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const existingAuth = current;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setIsSessionReady(false);
-      }
-    });
-
-    async function validateSession() {
-      try {
-        if (isJwtExpired(existingAuth.accessToken)) {
-          const refreshed = await api.refresh(existingAuth.refreshToken);
-          if (!cancelled) {
-            persistAuth(refreshed);
-          }
-          return;
-        }
-
-        const freshUser = await api.me(existingAuth.accessToken);
-        if (!cancelled && freshUser) {
-          persistUserUpdate(freshUser);
-        }
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          try {
-            const refreshed = await api.refresh(existingAuth.refreshToken);
-            if (!cancelled) {
-              persistAuth(refreshed);
-            }
-          } catch {
-            if (!cancelled) {
-              clearStoredAuth();
-            }
-          }
-          return;
-        }
-      } finally {
-        if (!cancelled) {
-          setIsSessionReady(true);
-        }
-      }
-    }
-
-    void validateSession();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isHydrated]);
-
-  const login = useCallback(async (input: LoginInput) => {
-    const response = await api.login(input);
-    persistAuth(response);
-    setIsSessionReady(true);
-  }, []);
-
-  const register = useCallback(async (input: RegisterInput) => {
-    const response = await api.register(input);
-    persistAuth(response);
-    setIsSessionReady(true);
-  }, []);
-
-  const refresh = useCallback(async () => {
-    const current = readStoredAuth();
-
-    if (!current) {
-      clearStoredAuth();
-      setIsSessionReady(true);
-      return null;
-    }
-
-    if (activeRefreshRequest) return activeRefreshRequest;
-
-    const request = api
-      .refresh(current.refreshToken)
-      .then((response) => {
-        const nextAuth = persistAuth(response);
-        setIsSessionReady(true);
-        return nextAuth;
-      })
-      .finally(() => {
-        activeRefreshRequest = null;
-      });
-    activeRefreshRequest = request;
-    return request;
-  }, []);
+  const register = useCallback(
+    async (input: RegisterInput) => signIn(await api.register(input)),
+    [signIn],
+  );
 
   const logout = useCallback(async () => {
-    const current = readStoredAuth();
-
-    if (current) {
-      await api.logout(current.refreshToken).catch(() => undefined);
-    }
-
-    clearStoredAuth();
-    setIsSessionReady(true);
+    await api.logout().catch(() => undefined);
+    endSession();
   }, []);
 
   const updateUser = useCallback((user: AuthUser) => {
-    persistUserUpdate(user);
+    if (session) setSession({ ...session, user: { ...session.user, ...user } });
   }, []);
 
   const value = useMemo(
     () => ({
-      auth: isHydrated && isSessionReady ? auth : null,
-      isLoading: !isHydrated || !isSessionReady,
+      auth: isReady ? auth : null,
+      isLoading: !isReady,
       login,
       register,
       logout,
-      refresh,
+      refresh: restoreSession,
       updateUser,
     }),
-    [auth, isHydrated, isSessionReady, login, register, logout, refresh, updateUser],
+    [auth, isReady, login, register, logout, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

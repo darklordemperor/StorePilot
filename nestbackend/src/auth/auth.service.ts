@@ -12,6 +12,7 @@ import {
   deleteReplacedImage,
   validateAndStoreImage,
 } from '../common/image-upload.util';
+import type { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -20,6 +21,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtPayload } from './jwt.strategy';
+import { lockUserSessions } from './lock-user-sessions';
 import { claimSignInAttempt, clearSignInAttempts } from './sign-in-attempts';
 import {
   buildOtpAuthUri,
@@ -55,6 +57,8 @@ type PublicUser = Pick<
   | 'branchId'
   | 'createdAt'
 >;
+
+const REPLACED_TOKEN_GRACE_MS = 30_000;
 
 /** A password hash that matches nothing, with the same cost as real ones. */
 const UNKNOWN_USER_HASH = bcrypt.hashSync(randomUUID(), 12);
@@ -191,40 +195,93 @@ export class AuthService {
     }
 
     const tokenHash = this.hashRefreshToken(refreshTokenDto.refreshToken);
-    const storedToken = await this.prisma.refreshToken.findFirst({
+    const owner = await this.prisma.refreshToken.findFirst({
+      where: { tokenHash },
+      select: { userId: true },
+    });
+    if (!owner) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    const session = await this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, owner.userId);
+      return this.replaceToken(tx, tokenHash);
+    });
+    if (!session) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    await this.pruneExpiredRefreshTokens(owner.userId);
+    return session;
+  }
+
+  /** Returns null when the token is refused, so that ending its session is saved. */
+  private async replaceToken(tx: Prisma.TransactionClient, tokenHash: string) {
+    const token = await tx.refreshToken.findFirst({
       where: { tokenHash },
       include: { user: true },
     });
+    if (!token) return null;
 
-    if (!storedToken) {
-      throw new UnauthorizedException('Invalid refresh token');
-    }
-
-    if (storedToken.revokedAt) {
-      if (storedToken.familyId) {
-        await this.prisma.refreshToken.updateMany({
-          where: { familyId: storedToken.familyId, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
+    if (token.revokedAt) {
+      if (await this.wasJustReplaced(tx, token)) {
+        return this.createAuthResponse(token.user, token.familyId, tx);
       }
-      throw new UnauthorizedException('Invalid refresh token');
+      await tx.refreshToken.updateMany({
+        where: { familyId: token.familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return null;
     }
-
-    if (storedToken.expiresAt <= new Date()) {
-      throw new UnauthorizedException('Invalid refresh token');
-    }
-
-    await this.prisma.refreshToken.update({
-      where: { id: storedToken.id },
-      data: { revokedAt: new Date() },
-    });
-
-    if (storedToken.user.isBanned) {
+    if (token.expiresAt <= new Date()) return null;
+    if (token.user.isBanned) {
       throw new UnauthorizedException('Your account is banned');
     }
 
-    await this.pruneExpiredRefreshTokens(storedToken.user.id);
-    return this.createAuthResponse(storedToken.user, storedToken.familyId);
+    await tx.refreshToken.update({
+      where: { id: token.id },
+      data: { revokedAt: new Date() },
+    });
+    return this.createAuthResponse(token.user, token.familyId, tx);
+  }
+
+  private endSessions(userId: string, familyId?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await lockUserSessions(tx, userId);
+      await tx.refreshToken.updateMany({
+        where: { userId, familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+  }
+
+  /**
+   * Tabs share one cookie, so two that open together send the same token, and
+   * a page that reloads early never saves its new one. Both are allowed for a
+   * moment. Signing out or a new password ends every token of the session, and
+   * then this does not apply.
+   */
+  private async wasJustReplaced(
+    tx: Prisma.TransactionClient,
+    token: {
+      familyId: string;
+      revokedAt: Date | null;
+      user: { isBanned: boolean };
+    },
+  ) {
+    const replacedMs = Date.now() - (token.revokedAt?.getTime() ?? 0);
+    if (replacedMs > REPLACED_TOKEN_GRACE_MS || token.user.isBanned) {
+      return false;
+    }
+    const current = await tx.refreshToken.findFirst({
+      where: {
+        familyId: token.familyId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true },
+    });
+    return current !== null;
   }
 
   async logout(refreshTokenDto: RefreshTokenDto) {
@@ -233,20 +290,17 @@ export class AuthService {
     }
 
     const tokenHash = this.hashRefreshToken(refreshTokenDto.refreshToken);
-
-    await this.prisma.refreshToken.updateMany({
-      where: { tokenHash, revokedAt: null },
-      data: { revokedAt: new Date() },
+    const session = await this.prisma.refreshToken.findFirst({
+      where: { tokenHash },
+      select: { userId: true, familyId: true },
     });
+    if (session) await this.endSessions(session.userId, session.familyId);
 
     return { success: true };
   }
 
   async logoutAll(userId: string) {
-    await this.prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.endSessions(userId);
 
     return { success: true };
   }
@@ -276,10 +330,7 @@ export class AuthService {
       data: { passwordHash },
     });
 
-    await this.prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.endSessions(userId);
     await this.prisma.passwordResetToken.deleteMany({ where: { userId } });
 
     return this.createAuthResponse(updated);
@@ -369,6 +420,7 @@ export class AuthService {
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
+      distinct: ['familyId'],
       select: {
         id: true,
         familyId: true,
@@ -387,10 +439,7 @@ export class AuthService {
     if (!existing) {
       throw new UnauthorizedException('Active session not found');
     }
-    await this.prisma.refreshToken.updateMany({
-      where: { userId, familyId: existing.familyId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.endSessions(userId, existing.familyId);
     return { message: 'Session revoked' };
   }
 
@@ -411,14 +460,18 @@ export class AuthService {
     });
   }
 
-  private async createAuthResponse(user: AuthUserRecord, familyId?: string) {
+  private async createAuthResponse(
+    user: AuthUserRecord,
+    familyId?: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
     const accessToken = await this.signAccessToken(user);
     const refreshToken = this.createRefreshToken();
     const refreshTokenHash = this.hashRefreshToken(refreshToken);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + this.refreshTokenDays);
 
-    await this.prisma.refreshToken.create({
+    await db.refreshToken.create({
       data: {
         familyId: familyId ?? randomUUID(),
         tokenHash: refreshTokenHash,

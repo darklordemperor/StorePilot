@@ -122,4 +122,38 @@ describeWithDatabase('Sign-in (e2e)', () => {
     expect(await status('login', { email, password: 'new-pass-1' })).toBe(201);
   });
 
+
+  it('lets tabs refresh together but still ends a session on real reuse', async () => {
+    const { refreshToken } = await signUp('tabs');
+    const refresh = (token: string) => post('refresh', { refreshToken: token });
+    const tabs = await Promise.all(
+      Array.from({ length: 8 }, () => refresh(refreshToken)),
+    );
+    expect(tabs.map((reply) => reply.status)).toEqual(Array(8).fill(201));
+    const tokens = tabs.map(
+      ({ body }) => (body as { refreshToken: string }).refreshToken,
+    );
+
+    // Signing out ends all of them, even while other tabs are renewing.
+    const [, ...renewed] = await Promise.all([
+      post('logout', { refreshToken: tokens[0] }),
+      ...tokens.slice(1).map(refresh),
+    ]);
+    const late = renewed
+      .filter((reply) => reply.status === 201)
+      .map(({ body }) => (body as { refreshToken: string }).refreshToken);
+    for (const token of [refreshToken, ...tokens, ...late]) {
+      expect((await refresh(token)).status).toBe(401);
+    }
+
+    const reused = await signUp('reused');
+    const next = await refresh(reused.refreshToken);
+    await prisma.refreshToken.updateMany({
+      where: { userId: reused.user.id, revokedAt: { not: null } },
+      data: { revokedAt: new Date(Date.now() - 60_000) },
+    });
+    expect((await refresh(reused.refreshToken)).status).toBe(401);
+    const { refreshToken: newest } = next.body as { refreshToken: string };
+    expect((await refresh(newest)).status).toBe(401);
+  });
 });

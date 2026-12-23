@@ -148,18 +148,19 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
-  refresh(refreshToken?: string) {
+  /** The refresh token is in a cookie that scripts cannot read. */
+  refresh() {
     return request<AuthResponse>("/auth/refresh", {
       method: "POST",
       credentials: "include",
-      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      body: "{}",
     });
   },
-  logout(refreshToken?: string) {
+  logout() {
     return request<{ success: boolean }>("/auth/logout", {
       method: "POST",
       credentials: "include",
-      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      body: "{}",
     });
   },
   logoutAll(accessToken: string) {

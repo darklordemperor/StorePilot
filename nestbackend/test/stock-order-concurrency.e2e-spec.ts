@@ -2673,7 +2673,12 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       .send({ refreshToken: rt1 })
       .expect(201);
     const rt2 = (rotated.body as { refreshToken: string }).refreshToken;
-    // Replaying rt1 revokes the entire family (including rt2)
+    // Tabs that refresh together may use a token for 30 seconds after it is replaced.
+    // Replaying rt1 later revokes the entire family (including rt2).
+    await prisma.refreshToken.updateMany({
+      where: { user: { email }, revokedAt: { not: null } },
+      data: { revokedAt: new Date(Date.now() - 31_000) },
+    });
     await http
       .post('/api/auth/refresh')
       .send({ refreshToken: rt1 })

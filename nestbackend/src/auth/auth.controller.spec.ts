@@ -34,6 +34,7 @@ describe('AuthController', () => {
     disableTotp: jest.fn().mockResolvedValue({ totpEnabled: false }),
   };
 
+  const request = { headers: {} } as Request;
   let controller: AuthController;
   let res: { cookie: jest.Mock; clearCookie: jest.Mock };
 
@@ -49,10 +50,12 @@ describe('AuthController', () => {
   it('sets HttpOnly refresh cookie on register, login, refresh, and changePassword', async () => {
     await controller.register(
       { email: 'a@b.com', password: 'password123' },
+      request,
       res as unknown as Response,
     );
     await controller.login(
       { email: 'a@b.com', password: 'password123' },
+      request,
       res as unknown as Response,
     );
     await controller.refresh(
@@ -85,9 +88,26 @@ describe('AuthController', () => {
     await controller.changePassword(
       { userId: 'u-1', email: 'a@b.com', role: Role.STAFF },
       { currentPassword: 'old', newPassword: 'newpassword123' },
+      request,
       res as unknown as Response,
     );
     expect(res.cookie).toHaveBeenCalledTimes(6);
+  });
+
+  it('keeps the refresh token out of replies that a page can read', async () => {
+    const fromPage = {
+      headers: { origin: 'http://localhost:3000' },
+    } as unknown as Request;
+    const input = { email: 'a@b.com', password: 'password123' };
+    const { refreshToken, ...visible } = authResponse;
+    await expect(
+      controller.login(input, fromPage, res as unknown as Response),
+    ).resolves.toEqual(visible);
+    expect(res.cookie).toHaveBeenCalledWith(
+      'storepilot_rt',
+      refreshToken,
+      expect.objectContaining({ httpOnly: true }),
+    );
   });
 
   it('clears refresh cookie on logout and logoutAll and returns profile/management info', async () => {

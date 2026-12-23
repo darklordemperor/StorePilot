@@ -38,7 +38,15 @@ async function inventory(token, branch, ...products) {
 
 async function withPage(options, run) {
   const context = await app.browser.newContext(options);
-  try { return await run(await context.newPage()); } finally { await context.close(); }
+  const blocked = [];
+  context.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('Content Security Policy')) blocked.push(message.text());
+  });
+  try {
+    const result = await run(await context.newPage());
+    assert.deepEqual(blocked, []);
+    return result;
+  } finally { await context.close(); }
 }
 
 test('staff creates a multi-item draft, manager edits and approves it, and refund and delete require confirmation', { timeout: 90_000 }, async () => {
@@ -1375,4 +1383,67 @@ test('a forgotten password is replaced through the emailed link, which works onc
     await choosePassword('third-password', 'third-password');
     await page.getByText(/^This link has expired or was already used/).waitFor();
   });
+});
+
+test('a session survives a reload without tokens in storage, and signing out reaches every tab', { timeout: 60_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const auth = await signIn(page, 'manager');
+    assert.equal(auth.refreshToken, undefined);
+    const readable = () => page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage, cookie: document.cookie }));
+    assert(!(await readable()).includes(auth.accessToken));
+    assert(!(await readable()).includes('eyJ'));
+
+    // Tabs that open together share one cookie.
+    const others = await Promise.all([page.context().newPage(), page.context().newPage()]);
+    await Promise.all([page, ...others].map(async (tab) => {
+      await tab.goto(`${site}/dashboard`);
+      await tab.getByRole('button', { name: 'Sign out' }).first().waitFor();
+    }));
+    await page.reload();
+    await page.getByRole('button', { name: 'Sign out' }).first().click();
+    await Promise.all([page, ...others].map((tab) => tab.waitForURL(`${site}/login`)));
+    await others[0].goto(`${site}/dashboard`);
+    await others[0].waitForURL(`${site}/login`);
+  });
+
+  // Someone who signed in before this version stays signed in.
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'staff');
+    await page.evaluate(() => {
+      localStorage.removeItem('storepilot.signedIn');
+      localStorage.setItem('storepilot.auth', '{"accessToken":"old"}');
+    });
+    await page.goto(`${site}/dashboard`);
+    await page.getByRole('button', { name: 'Sign out' }).first().waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('storepilot.auth')), null);
+  });
+});
+
+test('pages run only their own scripts', { timeout: 60_000 }, async () => {
+  const context = await app.browser.newContext(desktop);
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const [first, second] = [await page.goto(`${site}/login`), await page.goto(`${site}/login`)]
+      .map((response) => /'nonce-([^']+)'/.exec(response.headers()['content-security-policy'])[1]);
+    assert.notEqual(first, second);
+    const ran = await page.evaluate(async () => {
+      const frame = document.createElement('div');
+      frame.innerHTML = '<img src="data:," onerror="window.injected = true">';
+      document.body.append(frame);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return Boolean(window.injected);
+    });
+    assert.equal(ran, false);
+    await page.route('**/login?inline', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('</head>', '<script>window.injected = true</script></head>');
+      await route.fulfill({ response, body });
+    });
+    await page.goto(`${site}/login?inline`);
+    assert.equal(await page.evaluate(() => Boolean(window.injected)), false);
+    await page.goto(`${api}/docs`);
+    await page.getByRole('heading', { name: /^StorePilot API/ }).waitFor();
+    await page.getByText('/api/auth/login').first().waitFor();
+  } finally { await context.close(); }
 });

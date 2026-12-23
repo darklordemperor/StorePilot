@@ -25,6 +25,7 @@ describe('AuthService', () => {
     passwordResetToken: { deleteMany: jest.Mock };
     signInAttempt: { deleteMany: jest.Mock };
     $queryRaw: jest.Mock;
+    $transaction: jest.Mock;
     refreshToken: {
       create: jest.Mock;
       findFirst: jest.Mock;
@@ -63,6 +64,7 @@ describe('AuthService', () => {
     passwordResetToken: { deleteMany: jest.fn() },
     signInAttempt: { deleteMany: jest.fn() },
     $queryRaw: jest.fn(),
+    $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
     refreshToken: {
       create: jest.fn(),
       findFirst: jest.fn(),
@@ -210,11 +212,7 @@ describe('AuthService', () => {
       service.refresh({ refreshToken: 'valid-refresh-token' }),
     ).rejects.toThrow('Your account is banned');
 
-    expect(prisma.refreshToken.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'token-1' },
-      }),
-    );
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
   });
 
   it('rejects invalid refresh tokens', async () => {
@@ -227,13 +225,17 @@ describe('AuthService', () => {
   });
 
   it('revokes entire token family on refresh token reuse and rejects expired tokens', async () => {
-    prisma.refreshToken.findFirst.mockResolvedValueOnce({
+    const reused = {
       id: 'token-1',
       familyId: 'fam-1',
       revokedAt: new Date(),
       expiresAt: new Date(Date.now() + 60_000),
       user,
-    });
+    };
+    prisma.refreshToken.findFirst
+      .mockResolvedValueOnce({ userId: user.id })
+      .mockResolvedValueOnce(reused)
+      .mockResolvedValueOnce(null);
 
     await expect(
       service.refresh({ refreshToken: 'reused-token' }),
@@ -245,6 +247,7 @@ describe('AuthService', () => {
       }) as unknown,
     });
 
+    prisma.refreshToken.findFirst.mockResolvedValueOnce({ userId: user.id });
     prisma.refreshToken.findFirst.mockResolvedValueOnce({
       id: 'token-2',
       familyId: 'fam-2',

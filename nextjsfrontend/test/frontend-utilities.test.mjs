@@ -6,6 +6,7 @@ import {
   fitImageToStage,
 } from "../lib/avatar-crop.ts";
 import { encodeCode39 } from "../lib/barcode.ts";
+import { contentSecurityPolicy } from "../lib/content-security-policy.ts";
 import { createClientReference } from "../lib/client-reference.ts";
 import { calculateOrderTotals, estimateDraftTotals } from "../lib/draft-totals.ts";
 import { downloadCsv, encodeCsv, resetCsvDownloadCooldown } from "../lib/csv.ts";
@@ -234,4 +235,14 @@ test("refund estimates share the discount, settle the last cent, and never excee
   assert.equal(estimateRefundCents(order("5.00", "4.90", 1), one), 10);
   assert.equal(estimateRefundCents(order("5.00"), []), 0);
   assert.equal(estimateRefundCents({ ...order("0"), items: [{ ...line, lineTotal: 0 }] }, one), 0);
+});
+
+test("contentSecurityPolicy allows the API and only scripts with the nonce", () => {
+  const policy = contentSecurityPolicy({ nonce: "abc", apiUrl: "https://api.example.com/api", isDevelopment: false });
+  assert.match(policy, /script-src 'self' 'nonce-abc' 'strict-dynamic';/);
+  assert.match(policy, /connect-src 'self' https:\/\/api\.example\.com;/);
+  assert.doesNotMatch(policy, /unsafe-eval/);
+  const sameSite = contentSecurityPolicy({ nonce: "abc", apiUrl: "/api", isDevelopment: true });
+  assert.match(sameSite, /connect-src 'self' ws:;/);
+  assert.match(sameSite, /'unsafe-eval'/);
 });
