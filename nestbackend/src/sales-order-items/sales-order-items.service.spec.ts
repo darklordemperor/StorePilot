@@ -90,6 +90,7 @@ describe('SalesOrderItemsService', () => {
           .fn()
           .mockResolvedValue({ _sum: { lineTotal: new Decimal(30) } }),
       },
+      salesOrderPayment: { findMany: jest.fn().mockResolvedValue([]) },
       activityEvent: { create: jest.fn() },
     };
     const prisma = {

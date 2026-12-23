@@ -9,6 +9,7 @@ jest.mock('../prisma/prisma.service', () => ({
 describe('repriceDraft', () => {
   const draft = (extra: Partial<PricedDraft> = {}): PricedDraft => ({
     id: 'o-1',
+    paymentMethod: 'CASH',
     promoCodeId: null,
     pointsRedeemed: 0,
     manualDiscount: new Decimal(0),
@@ -20,6 +21,7 @@ describe('repriceDraft', () => {
     repriceDraft(
       {
         promoCode: { findUnique: () => Promise.resolve(promo ?? null) },
+        salesOrderPayment: { findMany: () => Promise.resolve([]) },
       } as unknown as Prisma.TransactionClient,
       order,
       new Decimal(subtotal),

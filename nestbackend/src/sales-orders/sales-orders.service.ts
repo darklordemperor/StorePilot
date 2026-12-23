@@ -45,6 +45,7 @@ import { SalesOrderQueryDto } from './dto/sales-order-query.dto';
 import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
 import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
+import { rebalanceDraftPayments } from './draft-payments';
 import { lockSalesOrder } from './lock-sales-order';
 import { reverseSalePoints } from './sale-points';
 import { planSalesRefund, remainingSaleItems } from './sales-refund-plan';
@@ -1109,7 +1110,6 @@ export class SalesOrdersService {
           where: { id },
           include: {
             items: { include: { product: true } },
-            payments: true,
             customer: true,
             branch: true,
             user: { select: PUBLIC_USER_SELECT },
@@ -1147,6 +1147,13 @@ export class SalesOrdersService {
                 ...existing,
                 customerId: dto.customerId ?? existing.customerId,
                 giftCardId,
+                // Drafts edited by older versions may have payments that no
+                // longer add up to the total.
+                payments: await rebalanceDraftPayments(
+                  tx,
+                  existing,
+                  existing.totalAmount,
+                ),
               },
               actorId,
               `Approved sales order ${existing.orderNumber}`,

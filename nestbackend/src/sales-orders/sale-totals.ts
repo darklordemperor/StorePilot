@@ -1,6 +1,8 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import type { Prisma } from '../generated/prisma/client';
+import type { PaymentMethod } from '../generated/prisma/enums';
 import { promoDiscountFor } from '../promo-codes/promo-codes.service';
+import { rebalanceDraftPayments } from './draft-payments';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -28,6 +30,7 @@ export function calculateSaleTotals(sale: {
 
 export interface PricedDraft {
   id: string;
+  paymentMethod: PaymentMethod;
   promoCodeId: string | null;
   pointsRedeemed: number;
   manualDiscount: Decimal;
@@ -35,7 +38,10 @@ export interface PricedDraft {
   taxRate: Decimal;
 }
 
-/** Prices a draft again after its items changed, keeping its discounts and tax. */
+/**
+ * Prices a draft again after its items changed, keeping its discounts and tax.
+ * Split payments are changed to match; the caller saves the returned totals.
+ */
 export async function repriceDraft(
   tx: Prisma.TransactionClient,
   draft: PricedDraft,
@@ -57,13 +63,15 @@ export async function repriceDraft(
           .minus(draft.manualDiscount)
           .minus(draft.pointsRedeemed),
       );
-  return calculateSaleTotals({
+  const totals = calculateSaleTotals({
     subtotal: subtotal.toNumber(),
     manualDiscount: draft.manualDiscount.toNumber(),
     promoDiscount: promoDiscount.toNumber(),
     pointsRedeemed: draft.pointsRedeemed,
     taxRate: draft.taxRate.toNumber(),
   });
+  await rebalanceDraftPayments(tx, draft, totals.totalAmount);
+  return totals;
 }
 
 /** Reads the draft's saved items and stores its new totals. */

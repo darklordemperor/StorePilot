@@ -343,6 +343,41 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
     expect(Number(restored.totalAmount)).toBe(69.55);
   });
 
+  it('keeps split payments equal to the total when a draft is edited', async () => {
+    const card = await issueCard(500);
+    // The card is the main method: it pays what the 30 in cash leaves over.
+    const draft = await sell({
+      status: 'DRAFT',
+      paymentMethod: PaymentMethod.GIFT_CARD,
+      giftCardCode: card.code,
+      payments: [
+        { method: PaymentMethod.GIFT_CARD, amount: 70 },
+        { method: PaymentMethod.CASH, amount: 30 },
+      ],
+    });
+    const amounts = async () => {
+      const rows = await prisma.salesOrderPayment.findMany({
+        where: { salesOrderId: draft.id },
+      });
+      return Object.fromEntries(
+        rows.map((row) => [row.method, Number(row.amount)]),
+      );
+    };
+    const items = app.get(SalesOrderItemsService);
+    const [line] = draft.items;
+    await items.update(line.id, { quantity: 4 }, userId);
+    expect(await amounts()).toEqual({ GIFT_CARD: 170, CASH: 30 });
+
+    // An edit from an older version left the payments behind.
+    await prisma.salesOrderPayment.updateMany({
+      where: { salesOrderId: draft.id, method: PaymentMethod.GIFT_CARD },
+      data: { amount: 70 },
+    });
+    await setStatus(draft.id, 'COMPLETED');
+    expect(await amounts()).toEqual({ GIFT_CARD: 170, CASH: 30 });
+    expect(await cardBalance(card.id)).toBe(330);
+  });
+
   it('gives the promo use back when a draft is cancelled or deleted', async () => {
     const promo = await createPromo(1);
     const order = { status: 'DRAFT', promoCode: promo.code };

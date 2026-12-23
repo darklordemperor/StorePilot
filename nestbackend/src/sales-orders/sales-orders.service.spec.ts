@@ -15,6 +15,7 @@ describe('SalesOrdersService', () => {
   const tx = {
     $queryRaw: jest.fn(),
     activityEvent: { create: jest.fn() },
+    salesOrderPayment: { findMany: jest.fn().mockResolvedValue([]) },
     giftCard: {
       findUnique: jest.fn(),
       update: jest.fn(),
