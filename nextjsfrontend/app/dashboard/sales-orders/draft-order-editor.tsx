@@ -54,7 +54,7 @@ export function DraftOrderEditor({ order, canRemove, isSaving, onSave, onCancel,
       <form aria-labelledby={headingId} onSubmit={saveDraft}>
         <fieldset disabled={isSaving} className="min-w-0 space-y-4">
           <OrderItemsEditor lines={pricedLines} storeId={order.storeId} branchId={order.branchId} onPick={remember} onChange={setLines} canRemoveSaved={canRemove} focusFirst headingId={headingId} />
-          <OrderPriceSummary {...totals} taxRate={order.taxRate ?? 0} />
+          <OrderPriceSummary {...totals} taxRate={order.taxRate ?? 0} taxInclusive={order.taxInclusive} />
           <RequestErrorNotice error={productsError} />
           <RequestErrorNotice error={error} message={draftChanged ? t("draftChanged") : undefined} />
           <div className="flex flex-wrap gap-2">

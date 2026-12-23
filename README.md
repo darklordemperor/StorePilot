@@ -45,6 +45,7 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - The Sales Orders queue searches by order number or customer name and can filter by branch and status through `GET /api/sales-orders` (`search`, `branchId`, `status`)
 - Long lists load one page at a time and search on the server (`GET /api/products`, `/api/inventory-stock/levels`, `/api/stock-movements`, `/api/stock-transfers`). CSV exports still include every match. While a page loads for the first time it shows a skeleton of its own layout, and a refresh keeps the old content on screen
 - Each store sets how much a customer spends per loyalty point and what a point is worth (Settings → Business profile). An order keeps the value that it was made with
+- Each store sets its default tax rate and whether its prices already include tax, in the same place. With included tax, the bill shows the tax as a part of the total. An order keeps the terms that it was made with
 - The queue loads 20 orders per page, and `GET /api/sales-orders/summary` supplies the overall sales cards independently of those filters.
 - Sales CSV exports use the queue search, branch and status plus an inclusive Bangkok order-creation date range. They include all matching pages, original totals and cumulative amounts refunded on each sale.
 - Refund and delete dialogs show the order number and inventory impact before submitting the action.

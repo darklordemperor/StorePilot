@@ -42,6 +42,9 @@ describe('SalesOrdersService', () => {
     product: {
       findMany: jest.fn(),
     },
+    store: {
+      findUniqueOrThrow: jest.fn(),
+    },
     inventoryStock: {
       findMany: jest.fn(),
     },
@@ -100,6 +103,12 @@ describe('SalesOrdersService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     tx.giftCardTransaction.findMany.mockResolvedValue([]);
+    tx.store.findUniqueOrThrow.mockResolvedValue({
+      taxRate: new Decimal(0),
+      taxInclusive: false,
+      pointsEarnAmount: new Decimal(0),
+      pointValue: new Decimal(1),
+    });
     tx.customerPointEntry.findMany.mockResolvedValue([]);
     inventoryDomainService.deductStockBatch.mockResolvedValue(undefined);
     inventoryDomainService.restoreStockBatch.mockResolvedValue(undefined);

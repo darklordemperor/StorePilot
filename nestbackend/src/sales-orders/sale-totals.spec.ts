@@ -1,10 +1,47 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import type { Prisma } from '../generated/prisma/client';
-import { maxPointsFor, repriceDraft, type PricedDraft } from './sale-totals';
+import {
+  calculateSaleTotals,
+  maxPointsFor,
+  repriceDraft,
+  type PricedDraft,
+} from './sale-totals';
 
 jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
+
+describe('calculateSaleTotals', () => {
+  const sale = {
+    subtotal: 107,
+    manualDiscount: 0,
+    promoDiscount: 0,
+    pointsRedeemed: 0,
+    pointValue: 1,
+    taxRate: 7,
+  };
+
+  it('adds the tax to prices without tax', () => {
+    expect(calculateSaleTotals({ ...sale, taxInclusive: false })).toEqual({
+      subtotal: 107,
+      discountAmount: 0,
+      taxAmount: 7.49,
+      totalAmount: 114.49,
+    });
+  });
+
+  it('takes the tax out of prices that contain it', () => {
+    expect(calculateSaleTotals({ ...sale, taxInclusive: true })).toEqual({
+      subtotal: 107,
+      discountAmount: 0,
+      taxAmount: 7,
+      totalAmount: 107,
+    });
+    expect(
+      calculateSaleTotals({ ...sale, manualDiscount: 7, taxInclusive: true }),
+    ).toMatchObject({ taxAmount: 6.54, totalAmount: 100 });
+  });
+});
 
 describe('repriceDraft', () => {
   const draft = (extra: Partial<PricedDraft> = {}): PricedDraft => ({
@@ -17,6 +54,7 @@ describe('repriceDraft', () => {
     manualDiscount: new Decimal(0),
     discountAmount: new Decimal(0),
     taxRate: new Decimal(0),
+    taxInclusive: false,
     ...extra,
   });
   const pointEntries = {

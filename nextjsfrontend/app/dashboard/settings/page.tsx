@@ -34,7 +34,7 @@ type SettingsPayload = {
 };
 
 type StoreProfile = Record<
-  "name" | "code" | "description" | "currency" | "timezone" | "pointsEarnAmount" | "pointValue",
+  "name" | "code" | "description" | "currency" | "timezone" | "pointsEarnAmount" | "pointValue" | "taxRate",
   string
 >;
 
@@ -79,6 +79,7 @@ export default function SettingsPage() {
   const [changingPassword, setChangingPassword] = useState(false);
 
   const [profileDraft, setProfileDraft] = useState<{ storeId: string; changes: Partial<StoreProfile> } | null>(null);
+  const [taxInclusiveDraft, setTaxInclusiveDraft] = useState<{ storeId: string; value: boolean } | null>(null);
   const [actionError, setActionError] = useState<ApiError | string>("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -91,9 +92,11 @@ export default function SettingsPage() {
     timezone: store?.timezone ?? "Asia/Bangkok",
     pointsEarnAmount: store?.pointsEarnAmount ?? "10",
     pointValue: store?.pointValue ?? "1",
+    taxRate: store?.taxRate ?? "0",
     // Changes to one store must not end up in another one.
     ...(profileDraft?.storeId === store?.id ? profileDraft?.changes : {}),
   };
+  const taxInclusive = (taxInclusiveDraft?.storeId === store?.id ? taxInclusiveDraft?.value : undefined) ?? store?.taxInclusive ?? false;
   const profileField = (key: keyof StoreProfile) => ({
     value: profile[key],
     disabled: !canManageStores || !store,
@@ -122,8 +125,11 @@ export default function SettingsPage() {
         timezone: profile.timezone.trim() || undefined,
         pointsEarnAmount: profile.pointsEarnAmount.trim() ? Number(profile.pointsEarnAmount) : undefined,
         pointValue: profile.pointValue.trim() ? Number(profile.pointValue) : undefined,
+        taxRate: profile.taxRate.trim() ? Number(profile.taxRate) : undefined,
+        taxInclusive,
       });
       setProfileDraft(null);
+      setTaxInclusiveDraft(null);
       clearResourceCache();
       reloadStores();
       setSuccessMessage(t("saveSuccess"));
@@ -252,6 +258,20 @@ export default function SettingsPage() {
             <Field label={t("timezone")} placeholder="Asia/Bangkok" {...profileField("timezone")} />
             <Field label={t("pointsEarnAmount")} type="number" min="0" step="0.01" {...profileField("pointsEarnAmount")} />
             <Field label={t("pointValue")} type="number" min="0.01" step="0.01" {...profileField("pointValue")} />
+            <Field label={t("taxRateDefault")} type="number" min="0" max="100" step="0.01" {...profileField("taxRate")} />
+            <label className="flex items-start gap-2 self-end text-sm font-semibold text-foreground-secondary">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4"
+                checked={taxInclusive}
+                disabled={!canManageStores || !store}
+                onChange={(event) => { if (store) setTaxInclusiveDraft({ storeId: store.id, value: event.target.checked }); }}
+              />
+              <span>
+                {t("pricesIncludeTax")}
+                <span className="mt-1 block text-xs font-normal">{t("pricesIncludeTaxHint")}</span>
+              </span>
+            </label>
             <div className="md:col-span-2">
               <Field label={t("productDescription")} placeholder="Primary retail business operations" {...profileField("description")} />
             </div>

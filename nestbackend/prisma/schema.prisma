@@ -255,6 +255,10 @@ model Store {
   pointsEarnAmount Decimal           @default(10) @db.Decimal(18, 2)
   /// Money that one point takes off an order.
   pointValue       Decimal           @default(1) @db.Decimal(18, 2)
+  /// Tax percentage that new orders start with.
+  taxRate          Decimal           @default(0) @db.Decimal(5, 2)
+  /// Product prices already contain the tax.
+  taxInclusive     Boolean           @default(false)
   branches         Branch[]
   users            User[]
   categories       Category[]
@@ -639,6 +643,8 @@ model SalesOrder {
   taxAmount      Decimal          @default(0) @db.Decimal(18, 2)
   manualDiscount Decimal          @default(0) @db.Decimal(18, 2)
   taxRate        Decimal          @default(0) @db.Decimal(5, 2)
+  /// The tax is part of the prices of this sale and was not added to them.
+  taxInclusive   Boolean          @default(false)
   totalAmount    Decimal          @default(0)
   refundedAmount Decimal          @default(0)
   paymentMethod  PaymentMethod        @default(CASH)

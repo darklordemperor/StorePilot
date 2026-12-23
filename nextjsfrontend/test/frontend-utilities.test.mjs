@@ -90,9 +90,11 @@ test("downloadCsv throttles rapid repeat clicks (e.g. 1000 bot clicks -> 1 downl
 });
 
 test("calculateOrderTotals takes the discount, promo code and points off before tax", () => {
-  const sale = { subtotal: 200, manualDiscount: 20, promoDiscount: 20, points: 5, pointValue: 1, taxRate: 7 };
+  const sale = { subtotal: 200, manualDiscount: 20, promoDiscount: 20, points: 5, pointValue: 1, taxRate: 7, taxInclusive: false };
   assert.deepEqual(calculateOrderTotals(sale), { subtotal: 200, discountAmount: 45, taxAmount: 10.85, totalAmount: 165.85 });
   assert.equal(calculateOrderTotals({ ...sale, points: 500 }).totalAmount, 0);
+  // Prices that contain the tax: it is a part of the total.
+  assert.deepEqual(calculateOrderTotals({ ...sale, taxInclusive: true }), { subtotal: 200, discountAmount: 45, taxAmount: 10.14, totalAmount: 155 });
   assert.equal(maxPointsFor(10.3, 0.1, 0.2, 1), 10);
   assert.equal(maxPointsFor(5, 3, 4, 1), 0);
   assert.equal(maxPointsFor(1.1, 0.2, 0, 0.1), 9);
@@ -105,6 +107,7 @@ test("calculateOrderTotals takes the discount, promo code and points off before 
 test("estimateDraftTotals matches how the API prices an edited draft", () => {
   const draft = { manualDiscount: "20", discountAmount: "35", pointsRedeemed: 5, taxRate: "7", promoCode: { type: "PERCENTAGE", value: "10", minOrderAmount: "50" } };
   assert.deepEqual(estimateDraftTotals(draft, 200), { subtotal: 200, discountAmount: 45, taxAmount: 10.85, totalAmount: 165.85 });
+  assert.equal(estimateDraftTotals({ ...draft, taxInclusive: true }, 200).totalAmount, 155);
   // Below the promo's minimum, only the manual discount and points are left.
   assert.equal(estimateDraftTotals(draft, 40).discountAmount, 25);
   assert.equal(estimateDraftTotals({ ...draft, promoCode: null }, 200).discountAmount, 35);

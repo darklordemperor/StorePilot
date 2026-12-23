@@ -25,6 +25,8 @@ export function calculateSaleTotals(sale: {
   pointsRedeemed: number;
   pointValue: number;
   taxRate: number;
+  /** The prices already contain the tax, so it is shown but not added. */
+  taxInclusive: boolean;
 }) {
   const discountAmount = Math.min(
     sale.subtotal,
@@ -35,12 +37,14 @@ export function calculateSaleTotals(sale: {
     ),
   );
   const taxable = Math.max(0, round(sale.subtotal - discountAmount));
-  const taxAmount = round(taxable * (sale.taxRate / 100));
+  const taxAmount = sale.taxInclusive
+    ? round((taxable * sale.taxRate) / (100 + sale.taxRate))
+    : round(taxable * (sale.taxRate / 100));
   return {
     subtotal: sale.subtotal,
     discountAmount,
     taxAmount,
-    totalAmount: round(taxable + taxAmount),
+    totalAmount: sale.taxInclusive ? taxable : round(taxable + taxAmount),
   };
 }
 
@@ -54,6 +58,7 @@ export interface PricedDraft {
   manualDiscount: Decimal;
   discountAmount: Decimal;
   taxRate: Decimal;
+  taxInclusive: boolean;
 }
 
 /**
@@ -117,6 +122,7 @@ export async function repriceDraft(
     pointsRedeemed,
     pointValue,
     taxRate: draft.taxRate.toNumber(),
+    taxInclusive: draft.taxInclusive,
   });
   await rebalanceDraftPayments(tx, draft, totals.totalAmount);
   return { ...totals, pointsRedeemed };

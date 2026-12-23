@@ -6985,6 +6985,15 @@
             "example": 1,
             "description": "Money that one point takes off an order."
           },
+          "taxRate": {
+            "type": "number",
+            "example": 7,
+            "description": "Tax percentage that new orders start with (0-100)."
+          },
+          "taxInclusive": {
+            "type": "boolean",
+            "description": "Whether product prices already contain the tax."
+          },
           "name": {
             "type": "string",
             "example": "Downtown Market"
@@ -7022,6 +7031,15 @@
             "type": "number",
             "example": 1,
             "description": "Money that one point takes off an order."
+          },
+          "taxRate": {
+            "type": "number",
+            "example": 7,
+            "description": "Tax percentage that new orders start with (0-100)."
+          },
+          "taxInclusive": {
+            "type": "boolean",
+            "description": "Whether product prices already contain the tax."
           },
           "name": {
             "type": "string"
@@ -8465,7 +8483,11 @@
             "minimum": 0,
             "maximum": 100,
             "example": 7,
-            "description": "Tax / VAT percentage applied after discount (0-100)."
+            "description": "Tax / VAT percentage applied after discount (0-100). Defaults to the rate of the store."
+          },
+          "taxInclusive": {
+            "type": "boolean",
+            "description": "Whether the prices already contain the tax. Defaults to the setting of the store."
           },
           "paymentMethod": {
             "type": "string",

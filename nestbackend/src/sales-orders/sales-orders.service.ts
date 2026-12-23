@@ -280,7 +280,7 @@ export class SalesOrdersService {
           }
         }
 
-        const taxRate = dto.taxRate ?? 0;
+        const { taxRate, taxInclusive } = await this.taxTerms(tx, dto);
         const totals = calculateSaleTotals({
           subtotal,
           manualDiscount,
@@ -288,6 +288,7 @@ export class SalesOrdersService {
           pointsRedeemed: pointsToRedeem,
           pointValue,
           taxRate,
+          taxInclusive,
         });
         const { totalAmount } = totals;
         const splitPayments = dto.payments?.length
@@ -329,6 +330,7 @@ export class SalesOrdersService {
             ...totals,
             manualDiscount,
             taxRate,
+            taxInclusive,
             paymentMethod,
             promoCodeId,
             pointsRedeemed: pointsToRedeem,
@@ -415,6 +417,24 @@ export class SalesOrdersService {
       branchId,
       totalAmount: sale.totalAmount,
     });
+  }
+
+  /** The store's tax settings, unless the sale says otherwise. */
+  private async taxTerms(
+    tx: Prisma.TransactionClient,
+    { storeId, taxRate, taxInclusive }: CreateSalesOrderDto,
+  ) {
+    if (taxRate !== undefined && taxInclusive !== undefined) {
+      return { taxRate, taxInclusive };
+    }
+    const store = await tx.store.findUniqueOrThrow({
+      where: { id: storeId },
+      select: { taxRate: true, taxInclusive: true },
+    });
+    return {
+      taxRate: taxRate ?? store.taxRate.toNumber(),
+      taxInclusive: taxInclusive ?? store.taxInclusive,
+    };
   }
 
   private async earnPoints(
@@ -681,6 +701,7 @@ export class SalesOrdersService {
         subtotal: true,
         discountAmount: true,
         taxAmount: true,
+        taxInclusive: true,
         totalAmount: true,
         refundedAmount: true,
         paymentMethod: true,

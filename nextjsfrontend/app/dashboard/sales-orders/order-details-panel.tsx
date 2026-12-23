@@ -239,7 +239,7 @@ function OrderDetails({ order }: { order: SalesOrderDetail }) {
           />
         ) : <p className="text-sm text-foreground-secondary">{t("empty")}</p>}
         <div className="mt-3">
-          <OrderPriceSummary subtotal={order.subtotal ?? order.totalAmount} discountAmount={order.discountAmount ?? 0} taxAmount={order.taxAmount ?? 0} taxRate={order.taxRate ?? 0} totalAmount={order.totalAmount} />
+          <OrderPriceSummary subtotal={order.subtotal ?? order.totalAmount} discountAmount={order.discountAmount ?? 0} taxAmount={order.taxAmount ?? 0} taxRate={order.taxRate ?? 0} taxInclusive={order.taxInclusive} totalAmount={order.totalAmount} />
         </div>
       </Section>
 

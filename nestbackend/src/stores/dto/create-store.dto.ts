@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsNumber,
   IsOptional,
   IsString,
@@ -80,6 +81,23 @@ export class StoreOptionalFieldsDto {
   @Min(0.01)
   @Max(1_000_000)
   pointValue?: number;
+
+  @ApiPropertyOptional({
+    example: 7,
+    description: 'Tax percentage that new orders start with (0-100).',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  taxRate?: number;
+
+  @ApiPropertyOptional({
+    description: 'Whether product prices already contain the tax.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  taxInclusive?: boolean;
 }
 
 export class CreateStoreDto extends StoreOptionalFieldsDto {

@@ -369,6 +369,7 @@ export function Field({
   required,
   minLength,
   min,
+  max,
   step,
   type = "text",
 }: {
@@ -380,6 +381,7 @@ export function Field({
   required?: boolean;
   minLength?: number;
   min?: string;
+  max?: string;
   step?: string;
   type?: string;
 }) {
@@ -394,6 +396,7 @@ export function Field({
         required={required}
         minLength={minLength}
         min={min}
+        max={max}
         step={step}
         placeholder={placeholder}
         className="mt-2 h-11 w-full rounded-lg border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field outline-none transition placeholder:text-foreground-muted focus:border-primary focus:ring-4 focus:ring-primary/20 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:shadow-none"

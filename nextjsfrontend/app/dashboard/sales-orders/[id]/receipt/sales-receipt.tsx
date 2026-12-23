@@ -198,7 +198,7 @@ function ReceiptDocument({ order }: { order: SalesOrderDetail }) {
               {Number(order.taxAmount ?? 0) > 0 ? (
                 <tr className="text-sm">
                   <th scope="row" colSpan={3} className="text-right font-normal">
-                    {t("orderTaxAmount")}
+                    {t("orderTaxAmount")}{order.taxInclusive ? ` (${t("taxIncluded")})` : ""}
                   </th>
                   <td className="text-right">{formatCurrency(order.taxAmount)}</td>
                 </tr>

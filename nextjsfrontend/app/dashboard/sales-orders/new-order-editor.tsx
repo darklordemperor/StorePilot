@@ -43,7 +43,8 @@ type NewOrderForm = {
   secondaryPaymentMethod: PaymentMethod;
   secondaryPaymentAmount: string;
   discountAmount: string;
-  taxRate: string;
+  /** Null until it is changed here: the rate of the store counts then. */
+  taxRate: string | null;
   promoCode: string;
   pointsToRedeem: string;
   giftCardCode: string;
@@ -61,7 +62,7 @@ const initialForm: NewOrderForm = {
   secondaryPaymentMethod: "QR",
   secondaryPaymentAmount: "0",
   discountAmount: "0",
-  taxRate: "0",
+  taxRate: null,
   promoCode: "",
   pointsToRedeem: "0",
   giftCardCode: "",
@@ -190,9 +191,12 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
     setError("");
   }
   const discountValue = Math.max(0, Number(form.discountAmount) || 0);
-  const taxRateValue = Math.min(100, Math.max(0, Number(form.taxRate) || 0));
+  const store = stores.find((item) => item.id === storeId);
+  const taxRate = form.taxRate ?? String(Number(store?.taxRate ?? 0));
+  const taxRateValue = Math.min(100, Math.max(0, Number(taxRate) || 0));
+  const taxInclusive = store?.taxInclusive ?? false;
   const pointsToRedeem = customerId ? Math.max(0, Math.floor(Number(form.pointsToRedeem) || 0)) : 0;
-  const pointValue = Number(stores.find((store) => store.id === storeId)?.pointValue ?? 1);
+  const pointValue = Number(store?.pointValue ?? 1);
   const maxPoints = maxPointsFor(subtotal, discountValue, promo.discount, pointValue);
   const pointBalance = points.data?.balance;
   const usablePoints = Math.max(0, Math.min(maxPoints, pointBalance ?? 0));
@@ -206,6 +210,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
     points: pointsToRedeem,
     pointValue,
     taxRate: taxRateValue,
+    taxInclusive,
   });
   const secondaryAmount = form.splitPayment ? Math.max(0, Math.round((Number(form.secondaryPaymentAmount) || 0) * 100) / 100) : 0;
   const primaryAmount = Math.round((totals.totalAmount - secondaryAmount) * 100) / 100;
@@ -293,7 +298,9 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
               ]
             : undefined,
         discountAmount: discountValue > 0 ? discountValue : undefined,
-        taxRate: taxRateValue > 0 ? taxRateValue : undefined,
+        // Always sent, so the sale has the terms that were shown here.
+        taxRate: taxRateValue,
+        taxInclusive,
         promoCode: promoCode || undefined,
         pointsToRedeem: pointsToRedeem || undefined,
         giftCardCode: form.giftCardCode.trim() || undefined,
@@ -513,8 +520,8 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
                 type="number"
                 min="0"
                 max="100"
-                step="0.5"
-                value={form.taxRate}
+                step="0.01"
+                value={taxRate}
                 onChange={(event) => setForm((current) => ({ ...current, taxRate: event.target.value }))}
                 className={orderFieldClass}
               />
@@ -565,7 +572,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
               ? t("checkingPromoCode")
               : promo.error?.message ?? (promo.discount > 0 ? `${t("promoCodeApplied")}: -${formatCurrency(promo.discount)}` : "")}
           </p>
-          <OrderPriceSummary {...totals} taxRate={taxRateValue} />
+          <OrderPriceSummary {...totals} taxRate={taxRateValue} taxInclusive={taxInclusive} />
           <RequestErrorNotice error={productsError ?? points.error} />
           <RequestErrorNotice error={error} />
           {parkedCarts.length > 0 ? (

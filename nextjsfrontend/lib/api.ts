@@ -272,6 +272,8 @@ export const api = {
     input: Partial<Pick<Store, "name" | "code" | "description" | "currency" | "timezone">> & {
       pointsEarnAmount?: number;
       pointValue?: number;
+      taxRate?: number;
+      taxInclusive?: boolean;
     },
   ) {
     return request<Store>(`/stores/${id}`, {
@@ -938,6 +940,10 @@ export type Store = {
   pointsEarnAmount?: string;
   /** Money that one point takes off an order. */
   pointValue?: string;
+  /** Tax percentage that new orders start with. */
+  taxRate?: string;
+  /** Product prices already contain the tax. */
+  taxInclusive?: boolean;
   branches?: Branch[];
   createdAt: string;
 };
@@ -1177,6 +1183,7 @@ export type SalesOrder = {
   taxAmount?: string | number;
   manualDiscount?: string | number;
   taxRate?: string | number;
+  taxInclusive?: boolean;
   pointsRedeemed?: number;
   pointValue?: string;
   giftCardId?: string | null;
@@ -1329,6 +1336,7 @@ export type CreateSalesOrderInput = {
   customerId?: string;
   discountAmount?: number;
   taxRate?: number;
+  taxInclusive?: boolean;
   paymentMethod?: PaymentMethod;
   payments?: SalesOrderPaymentInput[];
   promoCode?: string;
@@ -1784,6 +1792,7 @@ export type PublicReceiptResponse = {
   subtotal: string;
   discountAmount: string;
   taxAmount: string;
+  taxInclusive: boolean;
   totalAmount: string;
   refundedAmount: string;
   paymentMethod: PaymentMethod;

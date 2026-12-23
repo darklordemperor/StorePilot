@@ -4,6 +4,7 @@ export type DraftPricing = {
   pointsRedeemed?: number;
   pointValue?: string | number;
   taxRate?: string | number;
+  taxInclusive?: boolean;
   promoCode?: {
     type: "PERCENTAGE" | "FIXED";
     value: string | number;
@@ -20,18 +21,19 @@ export function maxPointsFor(subtotal: number, manualDiscount: number, promoDisc
 }
 
 /** Mirrors calculateSaleTotals in the API. */
-export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, points, pointValue, taxRate }: {
+export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, points, pointValue, taxRate, taxInclusive }: {
   subtotal: number;
   manualDiscount: number;
   promoDiscount: number;
   points: number;
   pointValue: number;
   taxRate: number;
+  taxInclusive: boolean;
 }) {
   const discountAmount = Math.min(subtotal, round(manualDiscount + promoDiscount + points * pointValue));
   const taxable = Math.max(0, round(subtotal - discountAmount));
-  const taxAmount = round(taxable * (taxRate / 100));
-  return { subtotal, discountAmount, taxAmount, totalAmount: round(taxable + taxAmount) };
+  const taxAmount = taxInclusive ? round((taxable * taxRate) / (100 + taxRate)) : round(taxable * (taxRate / 100));
+  return { subtotal, discountAmount, taxAmount, totalAmount: taxInclusive ? taxable : round(taxable + taxAmount) };
 }
 
 /** Mirrors the API, so the draft editor shows the total that saving will give. */
@@ -51,5 +53,5 @@ export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   } else {
     promoDiscount = Number(promo.value);
   }
-  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points: Math.min(points, maxPointsFor(subtotal, manual, promoDiscount, pointValue)), pointValue, taxRate: Number(draft.taxRate ?? 0) });
+  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points: Math.min(points, maxPointsFor(subtotal, manual, promoDiscount, pointValue)), pointValue, taxRate: Number(draft.taxRate ?? 0), taxInclusive: draft.taxInclusive ?? false });
 }

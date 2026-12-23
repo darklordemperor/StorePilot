@@ -786,6 +786,10 @@ export const translations = {
     activeSessions: "เซสชันที่เข้าสู่ระบบอยู่",
     revokeSession: "ยกเลิกเซสชัน",
     exportCsv: "ส่งออก CSV",
+    taxRateDefault: "อัตราภาษีเริ่มต้นของออเดอร์ (%)",
+    pricesIncludeTax: "ราคาสินค้ารวมภาษีแล้ว",
+    pricesIncludeTaxHint: "เปิดไว้ถ้าราคาที่ตั้งรวม VAT แล้ว ระบบจะแสดงภาษีในบิลโดยไม่บวกเพิ่ม",
+    taxIncluded: "รวมในราคาแล้ว",
   },
   en: {
     appTagline: "Store operations console",
@@ -1570,6 +1574,10 @@ export const translations = {
     activeSessions: "Active sessions",
     revokeSession: "Revoke session",
     exportCsv: "Export CSV",
+    taxRateDefault: "Default tax rate for orders (%)",
+    pricesIncludeTax: "Product prices include tax",
+    pricesIncludeTaxHint: "Turn this on if your prices already contain VAT. The tax is then shown on the bill but not added.",
+    taxIncluded: "included in prices",
   },
 } as const;
 

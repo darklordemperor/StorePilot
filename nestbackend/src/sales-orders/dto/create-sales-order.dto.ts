@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -85,7 +86,8 @@ export class CreateSalesOrderDto {
     minimum: 0,
     maximum: 100,
     example: 7,
-    description: 'Tax / VAT percentage applied after discount (0-100).',
+    description:
+      'Tax / VAT percentage applied after discount (0-100). Defaults to the rate of the store.',
   })
   @IsOptional()
   @Type(() => Number)
@@ -93,6 +95,14 @@ export class CreateSalesOrderDto {
   @Min(0)
   @Max(100)
   taxRate?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Whether the prices already contain the tax. Defaults to the setting of the store.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  taxInclusive?: boolean;
 
   @ApiPropertyOptional({ enum: PaymentMethod, default: PaymentMethod.CASH })
   @IsOptional()
