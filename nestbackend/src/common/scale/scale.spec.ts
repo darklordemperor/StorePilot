@@ -16,7 +16,7 @@ import { CacheService } from './cache.service';
 import {
   encodeRespCommand,
   parseRedisUrl,
-  parseRespReply,
+  readRespReply,
   RedisMiniClient,
 } from './redis-client';
 
@@ -73,20 +73,21 @@ describe('System Design Scale Infrastructure', () => {
     expect(encodeRespCommand(['GET', 'k1'])).toBe(
       '*2\r\n$3\r\nGET\r\n$2\r\nk1\r\n',
     );
-    expect(parseRespReply('+PONG\r\n')).toBe('PONG');
-    expect(parseRespReply(':42\r\n')).toBe(42);
-    expect(parseRespReply('$-1\r\n')).toBeNull();
-    expect(parseRespReply('$5\r\nhello\r\n')).toBe('hello');
-    expect(parseRespReply('*2\r\n$1\r\na\r\n$1\r\nb\r\n')).toEqual(['a', 'b']);
-    expect(parseRespReply('')).toBeNull();
-    expect(parseRespReply('no-crlf')).toBeNull();
-    expect(parseRespReply('*-1\r\n')).toBeNull();
-    expect(parseRespReply('?unknown\r\n')).toBeNull();
+    const read = (raw: string) => readRespReply(Buffer.from(raw))?.value;
+    expect(read('+PONG\r\n')).toBe('PONG');
+    expect(read(':42\r\n')).toBe(42);
+    expect(read('$-1\r\n')).toBeNull();
+    expect(read('*-1\r\n')).toBeNull();
+    // The length counts bytes, and Thai letters take three each.
+    expect(read('$9\r\nร้า\r\n')).toBe('ร้า');
+    expect(read('*2\r\n$1\r\na\r\n:1\r\n')).toEqual(['a', 1]);
+    for (const partial of ['', '$5', '$5\r\nhel', '*2\r\n$1\r\na\r\n']) {
+      expect(readRespReply(Buffer.from(partial))).toBeNull();
+    }
+    expect(() => read('?unknown\r\n')).toThrow('unknown reply');
     expect(resolvePaginationSkip(undefined)).toBeUndefined();
     expect(resolvePaginationSkip({ offset: 10 })).toBe(10);
-    expect(() => parseRespReply('-ERR boom\r\n')).toThrow(
-      'Redis error: ERR boom',
-    );
+    expect(() => read('-ERR boom\r\n')).toThrow('Redis error: ERR boom');
   });
 
   it('signs S3/R2 PUT requests with AWS SigV4 headers', () => {

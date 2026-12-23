@@ -296,6 +296,12 @@ retried through the job queue. See `.env.example` for the `SMTP_*` settings.
 works once within 30 minutes, and signs the user out of every device. Two-factor accounts still
 need their code to sign in. Without `SMTP_HOST`, the page says to ask an owner.
 
+### More than one backend
+
+Backends that share `REDIS_URL` pass live events to each other, so a browser connected to one
+sees sales made through another. If Redis is down, each backend only shows its own events until
+the connection returns.
+
 Webhooks are only sent to public addresses, and redirects are not followed. Set
 `WEBHOOK_ALLOW_PRIVATE_HOSTS=true` to test against a receiver on your own machine.
 

@@ -26,39 +26,59 @@ export function encodeRespCommand(args: string[]): string {
   return parts.join('');
 }
 
-export function parseRespReply(raw: string): string | number | string[] | null {
-  if (!raw.length) return null;
-  const prefix = raw[0];
-  const firstCrLf = raw.indexOf('\r\n');
-  if (firstCrLf === -1) return null;
-  const head = raw.slice(1, firstCrLf);
+type RespValue = string | number | null | RespValue[];
 
-  if (prefix === '+') return head;
-  if (prefix === ':') return Number(head);
-  if (prefix === '-') throw new Error(`Redis error: ${head}`);
-  if (prefix === '$') {
-    const len = Number(head);
-    if (len < 0) return null;
-    return raw.slice(firstCrLf + 2, firstCrLf + 2 + len);
-  }
-  if (prefix === '*') {
-    const count = Number(head);
-    if (count < 0) return null;
-    const items: string[] = [];
-    let cursor = firstCrLf + 2;
-    for (let i = 0; i < count; i += 1) {
-      const lenEnd = raw.indexOf('\r\n', cursor);
-      if (lenEnd === -1) break;
-      const itemLen = Number(raw.slice(cursor + 1, lenEnd));
-      cursor = lenEnd + 2;
-      if (itemLen >= 0) {
-        items.push(raw.slice(cursor, cursor + itemLen));
-        cursor += itemLen + 2;
-      }
+/**
+ * Reads one reply that starts at `start` and returns where it ends, or null
+ * when the rest has not arrived yet. Lengths are in bytes, so it needs a Buffer.
+ */
+export function readRespReply(
+  data: Buffer,
+  start = 0,
+): { value: RespValue; end: number } | null {
+  const lineEnd = data.indexOf('\r\n', start);
+  if (lineEnd === -1) return null;
+  const kind = String.fromCharCode(data[start]);
+  const head = data.toString('utf8', start + 1, lineEnd);
+  const next = lineEnd + 2;
+  switch (kind) {
+    case '+':
+      return { value: head, end: next };
+    case ':':
+      return { value: Number(head), end: next };
+    case '-':
+      throw new Error(`Redis error: ${head}`);
+    case '$': {
+      const length = Number(head);
+      if (length < 0) return { value: null, end: next };
+      const end = next + length + 2;
+      if (data.length < end) return null;
+      return { value: data.toString('utf8', next, next + length), end };
     }
-    return items;
+    case '*': {
+      const count = Number(head);
+      if (count < 0) return { value: null, end: next };
+      const items: RespValue[] = [];
+      let end = next;
+      while (items.length < count) {
+        const item = readRespReply(data, end);
+        if (!item) return null;
+        items.push(item.value);
+        end = item.end;
+      }
+      return { value: items, end };
+    }
+    default:
+      throw new Error('Redis sent an unknown reply');
   }
-  return null;
+}
+
+export function openRedisSocket({
+  host,
+  port,
+  tls: useTls,
+}: ParsedRedisUrl): net.Socket {
+  return useTls ? tls.connect({ host, port }) : net.connect({ host, port });
 }
 
 export class RedisMiniClient {
@@ -70,23 +90,13 @@ export class RedisMiniClient {
     this.keyPrefix = keyPrefix;
   }
 
-  async command(
-    args: string[],
-    timeoutMs = 1_500,
-  ): Promise<string | number | string[] | null> {
+  async command(args: string[], timeoutMs = 1_500): Promise<RespValue> {
     return new Promise((resolve, reject) => {
-      const socket = this.config.tls
-        ? tls.connect({ host: this.config.host, port: this.config.port })
-        : net.createConnection({
-            host: this.config.host,
-            port: this.config.port,
-          });
-      let buffer = '';
+      const socket = openRedisSocket(this.config);
+      let buffer = Buffer.alloc(0);
+      let awaitingAuth = Boolean(this.config.password);
       let settled = false;
-      const finish = (
-        err?: Error,
-        value?: string | number | string[] | null,
-      ) => {
+      const finish = (err?: Error, value?: RespValue) => {
         if (settled) return;
         settled = true;
         socket.destroy();
@@ -106,15 +116,15 @@ export class RedisMiniClient {
         socket.write(payload);
       });
       socket.on('data', (chunk: Buffer) => {
-        buffer += chunk.toString('utf8');
-        if (this.config.password && buffer.startsWith('+OK\r\n')) {
-          buffer = buffer.slice(5);
-          if (!buffer.length) return;
-        }
+        buffer = Buffer.concat([buffer, chunk]);
         try {
-          if (buffer.includes('\r\n')) {
-            finish(undefined, parseRespReply(buffer));
+          let reply = readRespReply(buffer);
+          if (reply && awaitingAuth) {
+            awaitingAuth = false;
+            buffer = buffer.subarray(reply.end);
+            reply = readRespReply(buffer);
           }
+          if (reply) finish(undefined, reply.value);
         } catch (err) {
           finish(err instanceof Error ? err : new Error(String(err)));
         }
@@ -140,7 +150,7 @@ export class RedisMiniClient {
   async delByPrefix(prefix: string): Promise<number> {
     const reply = await this.command(['KEYS', `${this.keyPrefix}${prefix}*`]);
     if (!Array.isArray(reply) || !reply.length) return 0;
-    const deleted = await this.command(['DEL', ...reply]);
+    const deleted = await this.command(['DEL', ...reply.map(String)]);
     return typeof deleted === 'number' ? deleted : reply.length;
   }
 }

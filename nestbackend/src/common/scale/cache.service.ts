@@ -15,6 +15,7 @@ export class CacheService {
     Number(process.env.CACHE_MAX_ENTRIES) || 500,
   );
   private readonly redis: RedisMiniClient | null;
+  private sharedCleanup: Promise<unknown> = Promise.resolve();
   private hits = 0;
   private misses = 0;
 
@@ -91,17 +92,27 @@ export class CacheService {
   }
 
   invalidatePrefix(prefix: string): number {
+    if (this.redis) {
+      this.sharedCleanup = this.redis.delByPrefix(prefix).catch(() => {
+        // Ignore transient Redis cleanup errors
+      });
+    }
+    return this.invalidateLocal(prefix);
+  }
+
+  /** Resolves when the last `invalidatePrefix` also reached Redis. */
+  async whenInvalidated(): Promise<void> {
+    await this.sharedCleanup;
+  }
+
+  /** Clears this process only, for when another server already cleared Redis. */
+  invalidateLocal(prefix: string): number {
     let removed = 0;
     for (const key of this.store.keys()) {
       if (key.startsWith(prefix)) {
         this.store.delete(key);
         removed += 1;
       }
-    }
-    if (this.redis) {
-      void this.redis.delByPrefix(prefix).catch(() => {
-        // Ignore transient Redis cleanup errors
-      });
     }
     return removed;
   }
