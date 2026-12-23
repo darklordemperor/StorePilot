@@ -16,6 +16,7 @@ describe('GiftCardsService', () => {
 
   function makeService() {
     const tx = {
+      $queryRaw: jest.fn(),
       giftCard: {
         findMany: jest.fn(),
         findUnique: jest.fn(),

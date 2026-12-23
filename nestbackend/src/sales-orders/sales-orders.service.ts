@@ -16,6 +16,7 @@ import {
   zonedNextDayStart,
 } from '../common/timezone';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { lockCustomerPoints } from '../customers/lock-customer-points';
 import type { Prisma } from '../generated/prisma/client';
 import {
   GiftCardTransactionType,
@@ -24,12 +25,14 @@ import {
   Role,
   SalesOrderStatus,
 } from '../generated/prisma/enums';
+import { lockGiftCardByCode } from '../gift-cards/lock-gift-card';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import {
   resolveCursorOption,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import { lockPromoCode } from '../promo-codes/lock-promo-code';
 import { computePromoDiscount } from '../promo-codes/promo-codes.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { EventsService } from '../events/events.service';
@@ -170,6 +173,7 @@ export class SalesOrdersService {
         let promoDiscount = 0;
         if (dto.promoCode?.trim()) {
           const normalizedCode = dto.promoCode.trim().toUpperCase();
+          await lockPromoCode(tx, dto.storeId, normalizedCode);
           const promo = await tx.promoCode.findUnique({
             where: {
               storeId_code: { storeId: dto.storeId, code: normalizedCode },
@@ -197,6 +201,7 @@ export class SalesOrdersService {
               'Select a customer to redeem loyalty points',
             );
           }
+          await lockCustomerPoints(tx, dto.customerId);
           const agg = await tx.customerPointEntry.aggregate({
             where: { customerId: dto.customerId },
             _sum: { points: true },
@@ -688,6 +693,7 @@ export class SalesOrdersService {
   ): Promise<string> {
     const trimmed = rawCode?.trim().toUpperCase();
     if (trimmed) {
+      await lockGiftCardByCode(tx, order.storeId, trimmed);
       const existing = await tx.giftCard.findUnique({
         where: { storeId_code: { storeId: order.storeId, code: trimmed } },
       });
@@ -776,6 +782,7 @@ export class SalesOrdersService {
     salesOrderId: string,
     orderNumber: string,
   ) {
+    await lockGiftCardByCode(tx, storeId, code);
     const card = await tx.giftCard.findUnique({
       where: { storeId_code: { storeId, code } },
     });

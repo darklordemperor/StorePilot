@@ -21,6 +21,7 @@ import {
   RedeemGiftCardDto,
   TopUpGiftCardDto,
 } from './dto/gift-card.dto';
+import { lockGiftCard, lockGiftCardByCode } from './lock-gift-card';
 
 @Injectable()
 export class GiftCardsService {
@@ -102,6 +103,7 @@ export class GiftCardsService {
     const amount = new Decimal(dto.amount).toDecimalPlaces(2);
 
     return this.prisma.$transaction(async (tx) => {
+      await lockGiftCardByCode(tx, dto.storeId, code);
       const card = await tx.giftCard.findUnique({
         where: { storeId_code: { storeId: dto.storeId, code } },
       });
@@ -144,6 +146,7 @@ export class GiftCardsService {
     }
     const delta = new Decimal(dto.amount).toDecimalPlaces(2);
     return this.prisma.$transaction(async (tx) => {
+      await lockGiftCard(tx, id);
       const card = await tx.giftCard.findUnique({ where: { id } });
       if (!card) {
         throw new NotFoundException(`Gift card ${id} not found`);
@@ -179,6 +182,7 @@ export class GiftCardsService {
       throw new BadRequestException('Top-up amount must be positive');
     }
     return this.prisma.$transaction(async (tx) => {
+      await lockGiftCard(tx, id);
       const card = await tx.giftCard.findUnique({ where: { id } });
       if (!card) {
         throw new NotFoundException(`Gift card ${id} not found`);

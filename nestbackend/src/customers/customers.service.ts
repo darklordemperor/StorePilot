@@ -18,6 +18,7 @@ import {
   CustomerSegmentRulesDto,
 } from './dto/customer-segment.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
+import { lockCustomerPoints } from './lock-customer-points';
 
 @Injectable()
 export class CustomersService {
@@ -225,6 +226,7 @@ export class CustomersService {
         select: { id: true, name: true, storeId: true },
       });
       if (dto.points < 0) {
+        await lockCustomerPoints(tx, customerId);
         const agg = await tx.customerPointEntry.aggregate({
           where: { customerId },
           _sum: { points: true },

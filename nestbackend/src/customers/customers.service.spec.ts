@@ -31,6 +31,7 @@ describe('CustomersService', () => {
       findMany: jest.fn(),
       groupBy: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     customerPointEntry: {
       aggregate: jest.fn(),
       findMany: jest.fn(),
