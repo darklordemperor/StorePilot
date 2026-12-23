@@ -244,7 +244,7 @@ npm.cmd --workspace nestbackend run test:e2e -- --runInBand
 
 ## Continuous Integration & Quality Gates
 
-The [pull request workflow](.github/workflows/ci.yml) uses Node 22 and a disposable
+The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Node 22 and a disposable
 PostgreSQL 16 service. It installs dependencies from the root lockfile, applies the
 checked-in migrations, and runs `npm run verify`, backend coverage thresholds (`test:cov`),
 frontend LCOV coverage (`test:frontend:cov`), code duplication check (`lint:cpd` `< 3%`),
@@ -354,7 +354,7 @@ Nginx is only a reverse proxy. It does not mask or rewrite API 400-series errors
 
 The staging Compose project uses its own PostgreSQL volume. Its Nginx proxy listens on loopback and serves the app and API on the same origin.
 
-Set `STAGING_DB_PASSWORD` to a random hex string, `STAGING_JWT_SECRET` to a separate random secret, and `STAGING_ORIGIN` to the preview's browser origin in the ignored `.env.staging` file. Set `STOREPILOT_DEMO_PASSWORD` in the current PowerShell session before seeding.
+Set `STAGING_DB_PASSWORD` to a random hex string, `STAGING_JWT_SECRET` to a separate random secret, and `STAGING_ORIGIN` to the preview's browser origin in the ignored `.env.staging` file. `SMTP_*` and `BACKUP_COPY_DIR` work there too. Staging has its own daily backups in `backups/auto-storepilot_staging-*`. Set `STOREPILOT_DEMO_PASSWORD` in the current PowerShell session before seeding.
 
 ```powershell
 docker compose --env-file .env.staging -f compose.staging.yml up -d --build --wait

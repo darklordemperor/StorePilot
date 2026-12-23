@@ -1,6 +1,13 @@
 name: StorePilot CI
 
-on: pull_request
+on:
+  push:
+  pull_request:
+
+# A newer push to a branch stops the run of the older one, except on master.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:
   contents: read
@@ -9,7 +16,7 @@ jobs:
   verify:
     name: Verify and test PostgreSQL
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     services:
       postgres:
@@ -115,6 +122,13 @@ jobs:
 
       - name: Prepare Compose configuration
         run: node scripts/setup-env.mjs
+
+      - name: Check the staging Compose file
+        env:
+          STAGING_DB_PASSWORD: ci-only
+          STAGING_JWT_SECRET: ci-only
+          STAGING_ORIGIN: http://localhost:3180
+        run: docker compose -f compose.staging.yml config --quiet
 
       - name: Build the application images
         run: docker compose build backend frontend

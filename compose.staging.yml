@@ -26,6 +26,13 @@ services:
       FRONTEND_ORIGIN: ${STAGING_ORIGIN:?Set STAGING_ORIGIN}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
+      # Password resets, sign-up confirmation and digests need a mail server.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - api_logs:/app/logs
       - backend_uploads:/app/uploads
@@ -37,6 +44,30 @@ services:
       interval: 5s
       timeout: 5s
       retries: 24
+
+  # Saves tested backups of the database and images as backups/auto-storepilot_staging-*.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    init: true
+    command: ["sh", "/usr/local/bin/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: storepilot_staging
+      PGPASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
+      PGDATABASE: storepilot_staging
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_COPY_DIR: ${BACKUP_COPY_DIR:-}
+    volumes:
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+      - ./backups:/backups
+      - backend_uploads:/uploads:ro
+      - ${BACKUP_COPY_DIR:-./backups}:/copy
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   frontend:
     build:
