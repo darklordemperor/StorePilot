@@ -19,6 +19,7 @@ import {
 } from "@/lib/api";
 import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency } from "@/lib/dashboard-data";
+import { calculateOrderTotals } from "@/lib/draft-totals";
 import {
   formatShortcutHint,
   getServerPlatformOs,
@@ -28,6 +29,7 @@ import {
 import { OrderItemsEditor, orderFieldClass } from "./order-items-editor";
 import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
 import { OrderPriceSummary } from "./order-price-summary";
+import { usePromoDiscount } from "./use-promo-discount";
 
 type NewOrderForm = {
   orderNumber: string;
@@ -129,6 +131,8 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   const pricedLines = priceOrderLines(form.lines, storeProducts, stock, form.status === "COMPLETED");
   const uniqueProducts = new Set(form.lines.map((line) => line.productId));
   const subtotal = pricedLines.reduce((sum, item) => sum + item.cents, 0) / 100;
+  const promoCode = form.promoCode.trim();
+  const promo = usePromoDiscount(branch?.storeId, promoCode, subtotal);
   const hasSelectedItems = form.lines.some((line) => Boolean(line.productId));
 
   function persistParked(next: ParkedCart[]) {
@@ -164,12 +168,18 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   }
   const discountValue = Math.max(0, Number(form.discountAmount) || 0);
   const taxRateValue = Math.min(100, Math.max(0, Number(form.taxRate) || 0));
-  const taxable = Math.max(0, subtotal - discountValue);
-  const taxAmount = Math.round(taxable * (taxRateValue / 100) * 100) / 100;
-  const grandTotal = Math.round((taxable + taxAmount) * 100) / 100;
+  const pointsToRedeem = customerId ? Math.max(0, Math.floor(Number(form.pointsToRedeem) || 0)) : 0;
+  const totals = calculateOrderTotals({
+    subtotal,
+    manualDiscount: discountValue,
+    promoDiscount: promo.discount,
+    points: pointsToRedeem,
+    taxRate: taxRateValue,
+  });
   const secondaryAmount = form.splitPayment ? Math.max(0, Math.round((Number(form.secondaryPaymentAmount) || 0) * 100) / 100) : 0;
-  const primaryAmount = Math.round((grandTotal - secondaryAmount) * 100) / 100;
-  const validSplit = !form.splitPayment || (secondaryAmount > 0 && primaryAmount > 0);
+  const primaryAmount = Math.round((totals.totalAmount - secondaryAmount) * 100) / 100;
+  // Split amounts must match the server's total, so the promo code has to be checked first.
+  const validSplit = !form.splitPayment || (secondaryAmount > 0 && primaryAmount > 0 && !promo.isChecking && !promo.error);
   const canSubmit =
     branch &&
     form.orderNumber.trim() &&
@@ -241,8 +251,8 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
             : undefined,
         discountAmount: discountValue > 0 ? discountValue : undefined,
         taxRate: taxRateValue > 0 ? taxRateValue : undefined,
-        promoCode: form.promoCode.trim() || undefined,
-        pointsToRedeem: customerId && Number(form.pointsToRedeem) > 0 ? Math.floor(Number(form.pointsToRedeem)) : undefined,
+        promoCode: promoCode || undefined,
+        pointsToRedeem: pointsToRedeem || undefined,
         giftCardCode: form.giftCardCode.trim() || undefined,
         items: pricedLines.map(({ line, quantity, unitPrice }) => ({ productId: line.productId, quantity, unitPrice: Number(unitPrice) })),
       };
@@ -481,7 +491,12 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
               </label>
             ) : null}
           </div>
-          <OrderPriceSummary subtotal={subtotal} discountAmount={discountValue} taxAmount={taxAmount} taxRate={taxRateValue} totalAmount={grandTotal} />
+          <p role="status" className={`text-xs font-medium empty:hidden ${promo.error ? "text-danger" : "text-foreground-secondary"}`}>
+            {promo.isChecking
+              ? t("checkingPromoCode")
+              : promo.error?.message ?? (promo.discount > 0 ? `${t("promoCodeApplied")}: -${formatCurrency(promo.discount)}` : "")}
+          </p>
+          <OrderPriceSummary {...totals} taxRate={taxRateValue} />
           <RequestErrorNotice error={error} />
           {parkedCarts.length > 0 ? (
             <div className="rounded-md border border-ui-border bg-surface-muted/50 p-2.5 text-xs">

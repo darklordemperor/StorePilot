@@ -7,7 +7,7 @@ import {
 } from "../lib/avatar-crop.ts";
 import { encodeCode39 } from "../lib/barcode.ts";
 import { createClientReference } from "../lib/client-reference.ts";
-import { estimateDraftTotals } from "../lib/draft-totals.ts";
+import { calculateOrderTotals, estimateDraftTotals } from "../lib/draft-totals.ts";
 import { downloadCsv, encodeCsv, resetCsvDownloadCooldown } from "../lib/csv.ts";
 import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
 import { invalidationPathsForLiveEvent } from "../lib/live-events.ts";
@@ -86,6 +86,12 @@ test("downloadCsv throttles rapid repeat clicks (e.g. 1000 bot clicks -> 1 downl
     globalThis.window = origWin;
     resetCsvDownloadCooldown();
   }
+});
+
+test("calculateOrderTotals takes the discount, promo code and points off before tax", () => {
+  const sale = { subtotal: 200, manualDiscount: 20, promoDiscount: 20, points: 5, taxRate: 7 };
+  assert.deepEqual(calculateOrderTotals(sale), { subtotal: 200, discountAmount: 45, taxAmount: 10.85, totalAmount: 165.85 });
+  assert.equal(calculateOrderTotals({ ...sale, points: 500 }).totalAmount, 0);
 });
 
 test("estimateDraftTotals matches how the API prices an edited draft", () => {

@@ -1266,6 +1266,72 @@ test('manager sees the full price of a draft, adds its gift card, and the card p
   });
 });
 
+test('the new order total counts the promo code and points, and a split payment pays exactly that', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch, coffee } = await catalog(token);
+    const id = randomUUID().slice(0, 8).toUpperCase();
+    const code = `TEN-${id}`;
+    const post = async (path, data) => {
+      const { status, body } = await call(path, { token, method: 'POST', data });
+      assert.equal(status, 201, path);
+      return body;
+    };
+    await post('/promo-codes', { storeId: branch.storeId, code, type: 'PERCENTAGE', value: 10, minOrderAmount: Number(coffee.price) * 2 });
+    const customer = await post('/customers', { storeId: branch.storeId, name: `Points ${id}` });
+    await post(`/customers/${customer.id}/points`, { points: 20 });
+    await openDashboardPage(page, ordersRoute);
+
+    const form = page.getByRole('form', { name: 'Create order' });
+    const row = (label) => form.getByLabel('Price summary').locator('div').filter({ hasText: label }).last().locator('dd');
+    const amount = async (label) => Number((await row(label).innerText()).replace(/[^0-9.]/g, ''));
+    const submit = form.getByRole('button', { name: 'Create order' });
+    await form.getByLabel('Order', { exact: true }).fill(`SPLIT-${id}`);
+    await form.getByLabel('Branch').selectOption(branch.id);
+    await form.getByLabel('Customer').selectOption(customer.id);
+    await form.getByLabel('Status').selectOption('DRAFT');
+    await form.getByLabel('Quick-scan SKU / barcode').fill(coffee.sku);
+    await form.getByLabel('Quick-scan SKU / barcode').press('Enter');
+    await form.getByRole('spinbutton', { name: 'Discount' }).fill('1');
+    await form.getByLabel('Tax / VAT (%)').fill('7');
+    await form.getByLabel('Redeem points').fill('5');
+    await form.getByLabel('Split payment').check();
+    await form.getByLabel('Second amount').fill('2');
+
+    // The code needs two items. With one, the reason is shown and nothing can be sent.
+    await form.getByLabel('Promo code').fill(code);
+    await form.getByText('Minimum order amount', { exact: false }).waitFor({ timeout: 5_000 });
+    assert.equal(await submit.isDisabled(), true);
+
+    await form.getByRole('spinbutton', { name: 'Qty' }).fill('3');
+    const subtotal = Math.round(Number(coffee.price) * 300) / 100;
+    const discount = Math.round((1 + 5) * 100 + Math.round(subtotal * 10)) / 100;
+    const total = Math.round((subtotal - discount) * 107) / 100;
+    await form.getByText('Promo code applied', { exact: false }).waitFor({ timeout: 5_000 });
+    assert.equal(await amount('Discount'), discount);
+    assert.equal(await amount(/^Total/), total);
+    await screenshot(form, 'new-order-promo-points');
+
+    const saved = writeResponse(page, '/sales-orders', 'POST');
+    await submit.click();
+    const response = await saved;
+    assert.equal(response.status(), 201);
+    const order = await response.json();
+    assert.equal(Number(order.totalAmount), total);
+    const { body: details } = await call(`/sales-orders/${order.id}`, { token });
+    assert.deepEqual(details.payments.map((payment) => [payment.method, Number(payment.amount)]).sort(), [['CASH', Math.round((total - 2) * 100) / 100], ['QR', 2]]);
+
+    // Without a customer, points no longer count.
+    await form.getByLabel('Customer').selectOption(customer.id);
+    await form.getByLabel('Quick-scan SKU / barcode').fill(coffee.sku);
+    await form.getByLabel('Quick-scan SKU / barcode').press('Enter');
+    await form.getByLabel('Redeem points').fill('2');
+    assert.equal(await amount('Discount'), 2);
+    await form.getByLabel('Customer').selectOption('');
+    assert.equal(await amount(/^Total/), Number(coffee.price));
+  });
+});
+
 test('a forgotten password is replaced through the emailed link, which works once', { timeout: 60_000 }, async () => {
   const email = `reset-${randomUUID().slice(0, 8)}@storepilot.local`;
   assert.equal((await call('/auth/register', { method: 'POST', data: { email, password: 'old-password' } })).status, 201);

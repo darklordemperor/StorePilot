@@ -12,6 +12,20 @@ export type DraftPricing = {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** Mirrors calculateSaleTotals in the API. */
+export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, points, taxRate }: {
+  subtotal: number;
+  manualDiscount: number;
+  promoDiscount: number;
+  points: number;
+  taxRate: number;
+}) {
+  const discountAmount = Math.min(subtotal, round(manualDiscount + promoDiscount + points));
+  const taxable = Math.max(0, round(subtotal - discountAmount));
+  const taxAmount = round(taxable * (taxRate / 100));
+  return { subtotal, discountAmount, taxAmount, totalAmount: round(taxable + taxAmount) };
+}
+
 /** Mirrors the API, so the draft editor shows the total that saving will give. */
 export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   const manual = Number(draft.manualDiscount ?? 0);
@@ -28,8 +42,5 @@ export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   } else {
     promoDiscount = Number(promo.value);
   }
-  const discountAmount = Math.min(subtotal, round(manual + promoDiscount + points));
-  const taxable = Math.max(0, round(subtotal - discountAmount));
-  const taxAmount = round(taxable * (Number(draft.taxRate ?? 0) / 100));
-  return { subtotal, discountAmount, taxAmount, totalAmount: round(taxable + taxAmount) };
+  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points, taxRate: Number(draft.taxRate ?? 0) });
 }
