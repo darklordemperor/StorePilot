@@ -29,6 +29,29 @@ services:
       timeout: 5s
       retries: 5
 
+  backup:
+    image: postgres:16-alpine
+    container_name: storepilot-backup
+    labels:
+      storepilot.logs: "true"
+    restart: unless-stopped
+    init: true
+    command: ["sh", "/usr/local/bin/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-storepilot}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      PGDATABASE: ${POSTGRES_DB:-storepilot}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+      - ./backups:/backups
+    mem_limit: 256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     container_name: storepilot-redis

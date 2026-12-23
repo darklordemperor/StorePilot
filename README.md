@@ -189,12 +189,21 @@ npm.cmd --workspace nestbackend run build
 npm.cmd --workspace nextjsfrontend run build
 ```
 
-Backup or restore PostgreSQL running in Docker Compose (add `-Staging` for `compose.staging.yml`):
+### Backups
+
+With the full stack running, the `backup` service saves the database to `backups/auto-*.dump`
+every `BACKUP_INTERVAL_HOURS` (24). It restores each backup into a temporary database before it
+counts as good, retries a failure after 15 minutes, and deletes its files after `BACKUP_KEEP_DAYS`
+(14). The files are on the same computer as the database, so copy them somewhere else too. They
+do not include uploaded images.
+
+Make an extra backup, or restore one (add `-Staging` for `compose.staging.yml`). Restoring
+replaces the current data:
 
 ```powershell
 .\scripts\backup-staging.ps1 -Action backup
 .\scripts\backup-staging.ps1 -Action backup -Staging
-.\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\storepilot-YYYYMMDD-HHMMSS.sql
+.\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\auto-storepilot-YYYYMMDD-HHMMSS.dump
 .\scripts\verify-backup-restore.ps1
 ```
 

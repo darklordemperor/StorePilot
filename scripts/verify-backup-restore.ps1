@@ -29,8 +29,8 @@ ORDER BY table_name;
 try {
   Write-Host "1. Creating backup of $SourceDb..."
   & "$PSScriptRoot\backup-staging.ps1" -Action backup -ContainerName $ContainerName -PgUser $PgUser -PgDatabase $SourceDb -OutputDir $tempDir
-  $backupFile = (Get-ChildItem $tempDir -Filter "*.sql" | Select-Object -First 1).FullName
-  if (-not $backupFile) { throw "Backup SQL file was not created." }
+  $backupFile = (Get-ChildItem $tempDir -Filter "*.dump" | Select-Object -First 1).FullName
+  if (-not $backupFile) { throw "Backup file was not created." }
 
   Write-Host "2. Creating scratch database $ScratchDb..."
   docker exec $ContainerName psql -U $PgUser -d postgres -c "DROP DATABASE IF EXISTS $ScratchDb;" | Out-Null
