@@ -10,6 +10,7 @@ import { JobQueueService } from '../common/scale/job-queue.service';
 import { resolveSmtpConfig, sendEmail } from '../notifications/smtp-client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResetPasswordDto } from './dto/password-reset.dto';
+import { clearSignInAttempts } from './sign-in-attempts';
 
 const RESET_EMAIL_JOB = 'password-reset.email';
 const TOKEN_TTL_MINUTES = 30;
@@ -114,10 +115,12 @@ export class PasswordResetService implements OnModuleInit {
         where: usable,
       });
       if (count === 0) throw invalidLink();
-      await tx.user.update({
+      const { email } = await tx.user.update({
         where: { id: reset.userId },
         data: { passwordHash },
+        select: { email: true },
       });
+      await clearSignInAttempts(tx, email);
       await tx.refreshToken.updateMany({
         where: { userId: reset.userId, revokedAt: null },
         data: { revokedAt: new Date() },

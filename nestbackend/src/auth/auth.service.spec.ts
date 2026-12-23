@@ -23,6 +23,8 @@ describe('AuthService', () => {
       count: jest.Mock;
     };
     passwordResetToken: { deleteMany: jest.Mock };
+    signInAttempt: { deleteMany: jest.Mock };
+    $queryRaw: jest.Mock;
     refreshToken: {
       create: jest.Mock;
       findFirst: jest.Mock;
@@ -59,6 +61,8 @@ describe('AuthService', () => {
       count: jest.fn(),
     },
     passwordResetToken: { deleteMany: jest.fn() },
+    signInAttempt: { deleteMany: jest.fn() },
+    $queryRaw: jest.fn(),
     refreshToken: {
       create: jest.fn(),
       findFirst: jest.fn(),
@@ -80,6 +84,9 @@ describe('AuthService', () => {
       prisma as unknown as PrismaService,
       jwtService as unknown as JwtService,
     );
+    prisma.$queryRaw.mockResolvedValue([
+      { attempts: 1, lastAttemptAt: new Date() },
+    ]);
     jwtService.signAsync.mockResolvedValue('access-token');
     prisma.refreshToken.create.mockResolvedValue({ id: 'refresh-token-row' });
   });
@@ -138,11 +145,33 @@ describe('AuthService', () => {
   });
 
   it('rejects banned users during login', async () => {
-    prisma.user.findUnique.mockResolvedValue({ ...user, isBanned: true });
+    const passwordHash = await bcrypt.hash('password123', 4);
+    prisma.user.findUnique.mockResolvedValue({
+      ...user,
+      passwordHash,
+      isBanned: true,
+    });
 
     await expect(
       service.login({ email: user.email, password: 'password123' }),
     ).rejects.toThrow('Your account is banned');
+    // Only someone who knows the password may learn that.
+    await expect(
+      service.login({ email: user.email, password: 'wrong-password' }),
+    ).rejects.toThrow('Invalid email or password');
+  });
+
+  it('checks no password while an address is locked', async () => {
+    prisma.$queryRaw.mockResolvedValue([
+      { attempts: 11, lastAttemptAt: new Date() },
+    ]);
+    await expect(
+      service.login({ email: user.email, password: 'password123' }),
+    ).rejects.toMatchObject({
+      status: 429,
+      response: { code: 'SIGN_IN_LOCKED' },
+    });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it('refreshes token successfully for active user', async () => {

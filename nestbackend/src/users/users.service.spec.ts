@@ -24,6 +24,7 @@ describe('UsersService', () => {
       updateMany: jest.fn(),
     },
     passwordResetToken: { deleteMany: jest.fn() },
+    signInAttempt: { deleteMany: jest.fn() },
   };
   const prisma = {
     ...tx,
@@ -117,7 +118,11 @@ describe('UsersService', () => {
   });
 
   it('signs the user out everywhere when an owner sets a new password', async () => {
-    prisma.user.update.mockResolvedValue({ id: 'user-1', isBanned: false });
+    prisma.user.update.mockResolvedValue({
+      id: 'user-1',
+      email: 'user@storepilot.local',
+      isBanned: false,
+    });
     tx.$queryRaw.mockResolvedValue([
       { role: Role.STAFF, isBanned: false, storeId: null, branchId: null },
     ]);

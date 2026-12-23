@@ -222,6 +222,15 @@ model RefreshToken {
   @@index([expiresAt])
 }
 
+/// Recent sign-in attempts per address, to lock it after too many.
+model SignInAttempt {
+  emailHash     String   @id
+  attempts      Int
+  lastAttemptAt DateTime
+
+  @@index([lastAttemptAt])
+}
+
 /// The newest reset link of a user. Asking again replaces it; using it deletes it.
 model PasswordResetToken {
   userId    String   @id

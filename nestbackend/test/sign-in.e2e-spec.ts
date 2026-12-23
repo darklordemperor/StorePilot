@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { PasswordResetService } from '../src/auth/password-reset.service';
+import { resolveSmtpConfig, sendEmail } from '../src/notifications/smtp-client';
+import { PrismaService } from '../src/prisma/prisma.service';
+
+jest.mock('../src/notifications/smtp-client', () => ({
+  resolveSmtpConfig: jest.fn(),
+  sendEmail: jest.fn(),
+}));
+
+// Password hashing is slow on purpose, and these tests do a lot of it.
+jest.setTimeout(60_000);
+
+const databaseUrl = process.env.STOREPILOT_TEST_DATABASE_URL;
+const describeWithDatabase = databaseUrl ? describe : describe.skip;
+
+describeWithDatabase('Sign-in (e2e)', () => {
+  const run = randomUUID();
+  const password = 'right-pass-1';
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  const address = (name: string) => `${name}-${run}@storepilot.test`;
+  const post = (path: string, body: object, accessToken?: string) => {
+    const call = request(app.getHttpServer() as Server).post(`/auth/${path}`);
+    if (accessToken) void call.auth(accessToken, { type: 'bearer' });
+    return call.send(body);
+  };
+  const status = async (path: string, body: object, accessToken?: string) =>
+    (await post(path, body, accessToken)).status;
+  const setMailServer = (on: boolean) =>
+    jest
+      .mocked(resolveSmtpConfig)
+      .mockReturnValue(on ? ({ host: 'mail.test' } as never) : null);
+  const lastEmailedToken = () => {
+    const [, message] = jest.mocked(sendEmail).mock.lastCall!;
+    return /#token=([\w.-]+)/.exec(message.text)![1];
+  };
+  async function signUp(name: string) {
+    const response = await post('register', {
+      email: address(name),
+      password,
+    });
+    return response.body as {
+      accessToken: string;
+      refreshToken: string;
+      user: { id: string };
+    };
+  }
+
+  beforeAll(async () => {
+    if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test')) {
+      throw new Error('Use a disposable PostgreSQL database named *_test');
+    }
+    process.env.DATABASE_URL = databaseUrl;
+    process.env.JWT_SECRET = randomUUID();
+    process.env.THROTTLE_DISABLED = 'true';
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  beforeEach(() => setMailServer(false));
+
+  afterAll(async () => {
+    await prisma?.user.deleteMany({ where: { email: { contains: run } } });
+    await prisma?.signInAttempt.deleteMany();
+    await app?.close();
+  });
+
+  it('locks an address after 10 wrong passwords, also when sent at once', async () => {
+    await signUp('lock');
+    for (const name of ['lock', 'nobody']) {
+      const email = address(name);
+      const replies = await Promise.all(
+        Array.from({ length: 14 }, () =>
+          status('login', { email, password: 'wrong-pass-1' }),
+        ),
+      );
+      expect(replies.filter((code) => code === 401)).toHaveLength(10);
+      expect(replies.filter((code) => code === 429)).toHaveLength(4);
+    }
+    const signIn = { email: address('lock'), password };
+    expect(await status('login', signIn)).toBe(429);
+
+    // It opens again by itself, and trying meanwhile does not delay that.
+    await prisma.$executeRaw`
+      UPDATE "SignInAttempt" SET "lastAttemptAt" = "lastAttemptAt" - INTERVAL '16 minutes'
+    `;
+    expect(await status('login', signIn)).toBe(201);
+    // Signing in starts the count again.
+    for (let i = 0; i < 9; i++) {
+      await post('login', { ...signIn, password: 'wrong-pass-1' }).expect(401);
+    }
+    expect(await status('login', signIn)).toBe(201);
+    expect(await status('login', { ...signIn, password: 'wrong-pass-1' })).toBe(
+      401,
+    );
+  });
+
+  it('opens a locked account when its password is reset', async () => {
+    const email = address('reset');
+    await signUp('reset');
+    for (let i = 0; i < 11; i++) {
+      await post('login', { email, password: 'wrong-pass-1' });
+    }
+    expect(await status('login', { email, password })).toBe(429);
+    setMailServer(true);
+    await app.get(PasswordResetService).sendResetEmail(email);
+    const token = lastEmailedToken();
+    await post('reset-password', { token, newPassword: 'new-pass-1' }).expect(
+      200,
+    );
+    expect(await status('login', { email, password: 'new-pass-1' })).toBe(201);
+  });
+
+});

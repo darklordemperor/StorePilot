@@ -35,7 +35,9 @@ export default function LoginPage() {
       if (err instanceof ApiError && /two-factor/i.test(err.message)) {
         setNeedsTotp(true);
       }
-      setError(err instanceof ApiError ? err : t("requestFailed"));
+      const code = err instanceof ApiError ? err.code : undefined;
+      if (code === "SIGN_IN_LOCKED") setError(t("signInLocked"));
+      else setError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
       setIsSubmitting(false);
     }

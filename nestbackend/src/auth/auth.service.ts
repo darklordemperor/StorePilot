@@ -20,6 +20,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtPayload } from './jwt.strategy';
+import { claimSignInAttempt, clearSignInAttempts } from './sign-in-attempts';
 import {
   buildOtpAuthUri,
   generateTotpSecret,
@@ -55,6 +56,9 @@ type PublicUser = Pick<
   | 'createdAt'
 >;
 
+/** A password hash that matches nothing, with the same cost as real ones. */
+const UNKNOWN_USER_HASH = bcrypt.hashSync(randomUUID(), 12);
+
 @Injectable()
 export class AuthService {
   private readonly accessTokenTtl = '15m';
@@ -88,25 +92,23 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto) {
+    await claimSignInAttempt(this.prisma, loginDto.email);
     const user = await this.prisma.user.findUnique({
       where: { email: loginDto.email },
     });
 
-    if (!user) {
+    // Unknown addresses take as long as known ones, so timing tells nothing.
+    const isPasswordValid = await bcrypt.compare(
+      loginDto.password,
+      user?.passwordHash ?? UNKNOWN_USER_HASH,
+    );
+
+    if (!user || !isPasswordValid) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
     if (user.isBanned) {
       throw new UnauthorizedException('Your account is banned');
-    }
-
-    const isPasswordValid = await bcrypt.compare(
-      loginDto.password,
-      user.passwordHash,
-    );
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Invalid email or password');
     }
 
     if (user.totpEnabled && user.totpSecret) {
@@ -122,6 +124,7 @@ export class AuthService {
       }
     }
 
+    await clearSignInAttempts(this.prisma, user.email);
     await this.pruneExpiredRefreshTokens(user.id);
     return this.createAuthResponse(user);
   }

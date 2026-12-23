@@ -6,6 +6,7 @@ import {
 import * as bcrypt from 'bcryptjs';
 import { recordUserAdminActivity } from '../activity/record-activity';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { clearSignInAttempts } from '../auth/sign-in-attempts';
 import { deleteReplacedImage } from '../common/image-upload.util';
 import {
   PaginationQueryDto,
@@ -160,6 +161,8 @@ export class UsersService {
         data: { ...rest, passwordHash },
         select: userSelect,
       });
+
+      if (dto.password) await clearSignInAttempts(tx, user.email);
 
       if (dto.email || dto.password || dto.isBanned) {
         // A link sent before this change must not undo it.
