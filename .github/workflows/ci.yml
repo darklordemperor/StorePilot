@@ -133,7 +133,8 @@ jobs:
           docker compose --profile logging run --rm --no-deps alloy validate /etc/alloy/config.alloy
           docker compose --profile logging run --rm --no-deps loki -config.file=/etc/loki/local-config.yaml -verify-config
 
-      # Reports only. Make this step required once the known advisories are fixed.
+      # Reports only, because Prisma is pinned at 7.7.0 and its command-line tool
+      # has known advisories. Make this step required once Prisma can be upgraded.
       - name: Scan production dependencies
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
