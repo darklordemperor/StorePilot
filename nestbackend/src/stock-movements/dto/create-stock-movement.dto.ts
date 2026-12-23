@@ -8,7 +8,10 @@ import {
   IsUUID,
   Min,
 } from 'class-validator';
-import { StockMovementType } from '../../generated/prisma/enums';
+import {
+  StockMovementReason,
+  StockMovementType,
+} from '../../generated/prisma/enums';
 
 export class CreateStockMovementDto {
   @ApiProperty({ enum: StockMovementType })
@@ -38,4 +41,19 @@ export class CreateStockMovementDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  @ApiPropertyOptional({
+    enum: StockMovementReason,
+    description: 'Why stock went out without a sale. Only for type OUT.',
+  })
+  @IsOptional()
+  @IsEnum(StockMovementReason)
+  reason?: StockMovementReason;
+
+  @ApiPropertyOptional({
+    description: 'The supplier that goods with SUPPLIER_RETURN go back to.',
+  })
+  @IsOptional()
+  @IsUUID()
+  supplierId?: string;
 }

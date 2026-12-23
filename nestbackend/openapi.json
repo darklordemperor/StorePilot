@@ -4337,6 +4337,63 @@
         ]
       }
     },
+    "/api/stock-movements/losses": {
+      "get": {
+        "operationId": "StockMovementsController_findLosses",
+        "parameters": [
+          {
+            "name": "startDate",
+            "required": true,
+            "in": "query",
+            "description": "First day in the store timezone (default Asia/Bangkok), inclusive.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": true,
+            "in": "query",
+            "description": "Last day in the store timezone (default Asia/Bangkok), inclusive.",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Value of stock that was written off or sent back to suppliers",
+        "tags": [
+          "stock-movements"
+        ]
+      }
+    },
     "/api/stock-movements/{id}": {
       "get": {
         "operationId": "StockMovementsController_findOne",
@@ -7911,6 +7968,20 @@
           },
           "note": {
             "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "DAMAGED",
+              "EXPIRED",
+              "LOST",
+              "SUPPLIER_RETURN"
+            ],
+            "description": "Why stock went out without a sale. Only for type OUT."
+          },
+          "supplierId": {
+            "type": "string",
+            "description": "The supplier that goods with SUPPLIER_RETURN go back to."
           }
         },
         "required": [

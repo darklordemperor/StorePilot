@@ -12,17 +12,19 @@ import { Pager } from "@/components/pager";
 import { SearchPicker } from "@/components/search-picker";
 import { useStoreContext } from "@/components/store-context-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
-import { api, ApiError } from "@/lib/api";
-import type { Product, StockMovement } from "@/lib/api";
+import { api, ApiError, stockLossReasons } from "@/lib/api";
+import type { Product, StockLossReason, StockMovement } from "@/lib/api";
 import { formatDateTime, movementQuantity } from "@/lib/dashboard-data";
+import { stockLossReasonLabels } from "@/lib/i18n";
 import { canManage } from "@/lib/roles";
 import { focusFormField } from "@/lib/focus-form-field";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import { usePagedList } from "@/lib/use-paged-list";
+import { StockLossesPanel } from "./stock-losses-panel";
 
 type ManualMovementType = Exclude<StockMovement["type"], "SALE">;
 
-const initialForm = { type: "IN" as ManualMovementType, branchId: "", quantity: "", note: "" };
+const initialForm = { type: "IN" as ManualMovementType, branchId: "", quantity: "", note: "", reason: "" as StockLossReason | "", supplierId: "" };
 
 export default function StockMovementsPage() {
   const { auth } = useAuth();
@@ -49,6 +51,16 @@ export default function StockMovementsPage() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const availableBranches = branches.data?.filter((branch) => !branch.archivedAt && branch.storeId === selectedProduct?.storeId) ?? [];
   const selectedBranch = availableBranches.find((branch) => branch.id === form.branchId);
+  const reason = form.type === "OUT" ? form.reason : "";
+  const supplierStoreId = reason === "SUPPLIER_RETURN" ? selectedProduct?.storeId : undefined;
+  const loadSuppliers = useCallback(
+    async (token: string) => (supplierStoreId ? api.suppliers(token, { storeId: supplierStoreId, limit: 100 }) : []),
+    [supplierStoreId],
+  );
+  const suppliers = useApiResource(loadSuppliers);
+  const availableSuppliers = suppliers.data?.filter((supplier) => !supplier.archivedAt) ?? [];
+  const supplierId = supplierStoreId && availableSuppliers.some((supplier) => supplier.id === form.supplierId) ? form.supplierId : "";
+  const [saves, setSaves] = useState(0);
   const [actionError, setActionError] = useState<ApiError | string>("");
   const [isSaving, setIsSaving] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);
@@ -65,12 +77,15 @@ export default function StockMovementsPage() {
         productId: selectedProduct.id,
         branchId: selectedBranch.id,
         note: form.note || undefined,
+        reason: reason || undefined,
+        supplierId: supplierId || undefined,
       });
       setForm(initialForm);
       setSelectedProduct(null);
       pager.setPage(0);
       clearResourceCache();
       reload();
+      setSaves((current) => current + 1);
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
@@ -106,6 +121,7 @@ export default function StockMovementsPage() {
                 return [
                   <div key="type">
                     <Badge tone={movement.type === "IN" || movement.type === "RETURN" ? "emerald" : movement.type === "ADJUSTMENT" ? "amber" : "rose"}>{movement.type}</Badge>
+                    {movement.reason ? <p className="mt-1 text-xs text-foreground-secondary">{t(stockLossReasonLabels[movement.reason])}{movement.supplier ? `: ${movement.supplier.name}` : ""}</p> : null}
                     {movement.stockTransferId ? <p title={movement.stockTransferId} className="mt-1 text-xs text-foreground-secondary">{t("transferReference")} {movement.stockTransferId.slice(0, 8)}</p> : null}
                     {movement.purchaseReceiptId ? <p title={movement.purchaseReceiptId} className="mt-1 text-xs text-foreground-secondary">{t("purchaseReceiptReference")} {movement.purchaseReceiptId.slice(0, 8)}</p> : null}
                     {movement.stockCountId ? <p title={movement.stockCountId} className="mt-1 text-xs text-foreground-secondary">{t("stockCountReference")} {movement.stockCountId.slice(0, 8)}</p> : null}
@@ -156,6 +172,24 @@ export default function StockMovementsPage() {
                   <option value="RETURN">RETURN</option>
                 </select>
               </label>
+              {form.type === "OUT" ? (
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("stockLossReason")}
+                  <select value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value as StockLossReason | "" }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
+                    <option value="">{t("stockLossReasonNone")}</option>
+                    {stockLossReasons.map((option) => <option key={option} value={option}>{t(stockLossReasonLabels[option])}</option>)}
+                  </select>
+                </label>
+              ) : null}
+              {reason === "SUPPLIER_RETURN" ? (
+                <label className="block text-sm font-semibold text-foreground-secondary">
+                  {t("supplier")}
+                  <select required disabled={isSaving || !availableSuppliers.length} value={supplierId} onChange={(event) => setForm((current) => ({ ...current, supplierId: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
+                    <option value="">{suppliers.data && selectedProduct && !availableSuppliers.length ? t("noSuppliers") : t("selectSupplier")}</option>
+                    {availableSuppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                  </select>
+                </label>
+              ) : null}
               <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("quantity")}
                 <input required type="number" min={form.type === "ADJUSTMENT" ? 0 : 1} value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} placeholder="10" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
@@ -164,8 +198,8 @@ export default function StockMovementsPage() {
                 {t("note")}
                 <input value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
               </label>
-              <RequestErrorNotice error={actionError || branches.error} />
-              <button type="submit" disabled={isSaving || !selectedProduct || !selectedBranch} className="ui-primary-depth h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{isSaving ? t("loading") : t("recordMovement")}</button>
+              <RequestErrorNotice error={actionError || branches.error || suppliers.error} />
+              <button type="submit" disabled={isSaving || !selectedProduct || !selectedBranch || (reason === "SUPPLIER_RETURN" && !supplierId)} className="ui-primary-depth h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{isSaving ? t("loading") : t("recordMovement")}</button>
             </form>
           </Section>
         ) : (
@@ -174,6 +208,7 @@ export default function StockMovementsPage() {
           </Section>
         )}
       </div>
+      {canEdit ? <div className="mt-6"><StockLossesPanel revision={saves} /></div> : null}
     </DashboardShell>
   );
 }

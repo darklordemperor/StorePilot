@@ -521,6 +521,11 @@ export const api = {
       accessToken,
     });
   },
+  stockLosses(accessToken: string, { storeId, startDate, endDate }: { storeId?: string; startDate: string; endDate: string }) {
+    const params = new URLSearchParams({ startDate, endDate });
+    if (storeId) params.set("storeId", storeId);
+    return request<StockLosses>(`/stock-movements/losses?${params.toString()}`, { accessToken });
+  },
   createStockMovement(accessToken: string, input: CreateStockMovementInput) {
     return request<StockMovement>("/stock-movements", {
       method: "POST",
@@ -1046,7 +1051,23 @@ export type StockLevel = {
 
 export type StockSummary = { value: string; units: number; lowCount: number };
 
+export const stockLossReasons = ["DAMAGED", "EXPIRED", "LOST", "SUPPLIER_RETURN"] as const;
+
+/** Why stock left without a sale. */
+export type StockLossReason = (typeof stockLossReasons)[number];
+
+type StockLossTotals = { reason: StockLossReason; units: number; value: string };
+
+export type StockLosses = {
+  reasons: StockLossTotals[];
+  /** The products that cost the most; `productCount` counts all of them. */
+  products: Array<StockLossTotals & { productId: string; product: string; sku: string }>;
+  productCount: number;
+};
+
 export type StockMovement = {
+  reason?: StockLossReason | null;
+  supplier?: Pick<Supplier, "id" | "name"> | null;
   stockTransferId?: string | null;
   purchaseReceiptId?: string | null;
   stockCountId?: string | null;
@@ -1311,6 +1332,8 @@ export type CreateStockMovementInput = {
   productId: string;
   branchId: string;
   note?: string;
+  reason?: StockLossReason;
+  supplierId?: string;
 };
 
 export type CreateCustomerInput = {

@@ -83,6 +83,14 @@ enum StockMovementType {
   RETURN
 }
 
+/// Why stock left without a sale.
+enum StockMovementReason {
+  DAMAGED
+  EXPIRED
+  LOST
+  SUPPLIER_RETURN
+}
+
 enum SalesOrderStatus {
   DRAFT
   COMPLETED
@@ -408,7 +416,10 @@ model InventoryReorderRule {
 model StockMovement {
   id                String            @id @default(uuid())
   type              StockMovementType
+  reason            StockMovementReason?
   quantity          Int
+  /// Cost of one unit when it was written off or sent back.
+  unitCost          Decimal?          @db.Decimal(18, 2)
   note              String?
   productId         String
   branchId          String
@@ -418,6 +429,7 @@ model StockMovement {
   stockTransferId   String?
   purchaseReceiptId String?
   stockCountId      String?
+  supplierId        String?
   product           Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
   branch            Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
   user              User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -426,6 +438,7 @@ model StockMovement {
   stockTransfer     StockTransfer?    @relation(fields: [stockTransferId], references: [id], onDelete: Restrict)
   purchaseReceipt   PurchaseReceipt?  @relation(fields: [purchaseReceiptId], references: [id], onDelete: Restrict)
   stockCount        StockCount?       @relation(fields: [stockCountId], references: [id], onDelete: Restrict)
+  supplier          Supplier?         @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   createdAt         DateTime          @default(now())
 
   @@unique([stockTransferId, productId, type])
@@ -437,6 +450,7 @@ model StockMovement {
   @@index([userId])
   @@index([salesOrderId])
   @@index([salesRefundId])
+  @@index([supplierId])
   @@index([branchId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
@@ -534,6 +548,7 @@ model Supplier {
   store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
   orders            PurchaseOrder[]
   preferredProducts Product[]
+  returns           StockMovement[]
 
   @@unique([storeId, name])
 }

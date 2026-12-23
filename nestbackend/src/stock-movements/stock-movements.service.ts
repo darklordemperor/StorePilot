@@ -8,7 +8,9 @@ import {
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
+import { StockLossesQueryDto } from './dto/stock-losses-query.dto';
 import { UpdateStockMovementDto } from './dto/update-stock-movement.dto';
+import { findStockLosses } from './stock-losses';
 
 @Injectable()
 export class StockMovementsService {
@@ -26,8 +28,14 @@ export class StockMovementsService {
         branchId: dto.branchId,
         userId,
         note: dto.note,
+        reason: dto.reason,
+        supplierId: dto.supplierId,
       });
     });
+  }
+
+  findLosses(query: StockLossesQueryDto) {
+    return findStockLosses(this.prisma, query);
   }
 
   findAll(query?: PaginationQueryDto) {
@@ -66,6 +74,7 @@ export class StockMovementsService {
         branch: true,
         user: { select: PUBLIC_USER_SELECT },
         salesOrder: true,
+        supplier: { select: { id: true, name: true } },
       },
     });
   }
@@ -78,6 +87,7 @@ export class StockMovementsService {
         branch: true,
         user: { select: PUBLIC_USER_SELECT },
         salesOrder: true,
+        supplier: { select: { id: true, name: true } },
       },
     });
   }

@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
-import { StockMovementType } from '../generated/prisma/enums';
+import {
+  StockMovementReason,
+  StockMovementType,
+} from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type TransactionClient = Parameters<
@@ -20,6 +23,8 @@ export type RecordMovementInput = {
   userId?: string | null;
   salesOrderId?: string | null;
   note?: string | null;
+  reason?: StockMovementReason;
+  supplierId?: string;
 };
 
 type StockCountSnapshot = {
@@ -86,6 +91,7 @@ export class InventoryDomainService {
     }
     this.requireNonNegativeQuantity(quantity);
     await this.requireAvailableTargets(tx, branchId, [productId]);
+    const loss = await this.describeLoss(tx, input);
 
     if (type === StockMovementType.OUT || type === StockMovementType.SALE) {
       await this.deductStock(tx, productId, branchId, quantity);
@@ -111,6 +117,7 @@ export class InventoryDomainService {
         userId: input.userId ?? null,
         salesOrderId: input.salesOrderId ?? null,
         note: input.note ?? null,
+        ...loss,
       },
       include: {
         product: true,
@@ -119,6 +126,40 @@ export class InventoryDomainService {
         salesOrder: true,
       },
     });
+  }
+
+  /** Checks why stock leaves without a sale, and keeps what it cost. */
+  private async describeLoss(
+    tx: TransactionClient,
+    { type, reason, productId, supplierId }: RecordMovementInput,
+  ) {
+    if (reason && type !== StockMovementType.OUT) {
+      throw new BadRequestException(
+        'A reason can only be given for stock that goes out',
+      );
+    }
+    if ((reason === StockMovementReason.SUPPLIER_RETURN) !== !!supplierId) {
+      throw new BadRequestException(
+        'Choose a supplier for goods that go back to one, and only for those',
+      );
+    }
+    if (!reason) return {};
+    const { cost, storeId } = await tx.product.findUniqueOrThrow({
+      where: { id: productId },
+      select: { cost: true, storeId: true },
+    });
+    if (supplierId) {
+      const supplier = await tx.supplier.findFirst({
+        where: { id: supplierId, storeId, archivedAt: null },
+        select: { id: true },
+      });
+      if (!supplier) {
+        throw new BadRequestException(
+          'Choose an active supplier of the product’s store',
+        );
+      }
+    }
+    return { reason, unitCost: cost, supplierId };
   }
 
   async deductStockBatch(

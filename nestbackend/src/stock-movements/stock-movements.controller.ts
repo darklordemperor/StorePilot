@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
@@ -22,6 +22,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
+import { StockLossesQueryDto } from './dto/stock-losses-query.dto';
 import { UpdateStockMovementDto } from './dto/update-stock-movement.dto';
 import { StockMovementsService } from './stock-movements.service';
 import {
@@ -40,7 +41,11 @@ export class StockMovementsController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
-  @StoreRecordBody({ branchId: 'branch', productId: 'product' })
+  @StoreRecordBody({
+    branchId: 'branch',
+    productId: 'product',
+    supplierId: 'supplier',
+  })
   @Post()
   create(
     @Body() dto: CreateStockMovementDto,
@@ -55,6 +60,22 @@ export class StockMovementsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.stockMovementsService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Get('losses')
+  @ApiOperation({
+    summary: 'Value of stock that was written off or sent back to suppliers',
+  })
+  findLosses(
+    @Query() query: StockLossesQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.stockMovementsService.findLosses({
       ...query,
       storeId: resolveTenantStoreId(user, query.storeId),
     });

@@ -1,4 +1,4 @@
-import type { SalesOrder } from "./api";
+import type { SalesOrder, StockLossReason } from "./api";
 
 export type Language = "th" | "en";
 
@@ -790,6 +790,18 @@ export const translations = {
     pricesIncludeTax: "ราคาสินค้ารวมภาษีแล้ว",
     pricesIncludeTaxHint: "เปิดไว้ถ้าราคาที่ตั้งรวม VAT แล้ว ระบบจะแสดงภาษีในบิลโดยไม่บวกเพิ่ม",
     taxIncluded: "รวมในราคาแล้ว",
+    stockLosses: "ของเสียและของที่คืนผู้ขาย",
+    stockLossesDescription: "มูลค่าตามต้นทุนของสินค้าที่ตัดออกโดยไม่ได้ขาย ยอดนี้ไม่ได้หักจากกำไรในรายงานอื่น",
+    stockLossReason: "สาเหตุ",
+    stockLossReasonNone: "อื่นๆ (ไม่นับเป็นของเสีย)",
+    stockLossCost: "มูลค่าต้นทุน",
+    stockLossDamaged: "เสียหาย",
+    stockLossExpired: "หมดอายุ",
+    stockLossLost: "สูญหาย",
+    stockLossSupplierReturn: "คืนผู้ขาย",
+    noStockLosses: "ไม่มีของเสียในช่วงนี้",
+    noStockLossesHint: "บันทึกรายการแบบ OUT แล้วเลือกสาเหตุ เพื่อให้แสดงในรายงานนี้",
+    stockLossesTop: "แสดง {count} รายการที่มีมูลค่าสูงสุด",
   },
   en: {
     appTagline: "Store operations console",
@@ -1578,6 +1590,18 @@ export const translations = {
     pricesIncludeTax: "Product prices include tax",
     pricesIncludeTaxHint: "Turn this on if your prices already contain VAT. The tax is then shown on the bill but not added.",
     taxIncluded: "included in prices",
+    stockLosses: "Losses and supplier returns",
+    stockLossesDescription: "Cost of stock that left without a sale. Other reports do not subtract it from the profit.",
+    stockLossReason: "Reason",
+    stockLossReasonNone: "Other (not counted as a loss)",
+    stockLossCost: "Cost value",
+    stockLossDamaged: "Damaged",
+    stockLossExpired: "Expired",
+    stockLossLost: "Lost",
+    stockLossSupplierReturn: "Returned to supplier",
+    noStockLosses: "No losses in this period",
+    noStockLossesHint: "Record an OUT movement and choose a reason to see it here.",
+    stockLossesTop: "Showing the {count} with the highest value",
   },
 } as const;
 
@@ -1589,3 +1613,10 @@ export const salesOrderStatusLabels = {
   CANCELLED: "orderCancelled",
   REFUNDED: "orderRefunded",
 } as const satisfies Record<SalesOrder["status"], TranslationKey>;
+
+export const stockLossReasonLabels = {
+  DAMAGED: "stockLossDamaged",
+  EXPIRED: "stockLossExpired",
+  LOST: "stockLossLost",
+  SUPPLIER_RETURN: "stockLossSupplierReturn",
+} as const satisfies Record<StockLossReason, TranslationKey>;
