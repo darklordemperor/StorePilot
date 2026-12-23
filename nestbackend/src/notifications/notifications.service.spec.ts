@@ -93,6 +93,50 @@ describe('NotificationsService', () => {
     scheduled.onModuleDestroy();
   });
 
+  it('queues one email to the store owners when SMTP is set up', async () => {
+    const digest = {
+      generatedAt: '2026-12-23T00:00:00.000Z',
+      storeId: 'store-1',
+      summary: { netSales: 500, netProfit: 200 },
+      alerts: { total: 0 },
+    };
+    const findUnique = jest.fn().mockResolvedValue({
+      name: 'Nimble',
+      currency: 'THB',
+      timezone: 'Asia/Bangkok',
+      users: [{ email: 'owner@example.com' }],
+    });
+    const jobQueue = { register: jest.fn(), enqueue: jest.fn() };
+    const service = new NotificationsService(
+      {} as never,
+      { dispatch: jest.fn().mockResolvedValue([]) } as never,
+      { store: { findUnique } } as never,
+      jobQueue as never,
+    );
+    jest.spyOn(service, 'buildDailyDigest').mockResolvedValue(digest as never);
+
+    expect((await service.sendDailyDigest('store-1')).transport).toBe(
+      'log+webhook',
+    );
+    process.env.SMTP_HOST = 'mail.test';
+    try {
+      expect((await service.sendDailyDigest('store-1')).transport).toBe('smtp');
+      expect(jobQueue.enqueue).toHaveBeenCalledTimes(1);
+      expect(jobQueue.enqueue).toHaveBeenCalledWith(
+        'email.send',
+        expect.objectContaining({ to: ['owner@example.com'] }),
+        expect.objectContaining({ maxAttempts: 5 }),
+      );
+      // Without an owner to send to, the log must not claim an email.
+      findUnique.mockResolvedValueOnce({ users: [] });
+      expect((await service.sendDailyDigest('store-1')).transport).toBe(
+        'log+webhook',
+      );
+    } finally {
+      delete process.env.SMTP_HOST;
+    }
+  });
+
   it('schedules each digest run as one shared job per interval', async () => {
     const jobQueue = {
       register: jest.fn(),

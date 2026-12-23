@@ -6,12 +6,16 @@ import {
   Optional,
 } from '@nestjs/common';
 import { JobQueueService } from '../common/scale/job-queue.service';
+import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { buildDigestEmail } from './digest-email';
 import type { UpdateDailyDigestConfigDto } from './dto/update-daily-digest-config.dto';
+import { type EmailMessage, resolveSmtpConfig, sendEmail } from './smtp-client';
 
 const DAILY_DIGEST_JOB = 'daily-digest.run';
+const SEND_EMAIL_JOB = 'email.send';
 
 @Injectable()
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
@@ -28,6 +32,11 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     this.jobQueue?.register(DAILY_DIGEST_JOB, async () => {
       await this.runScheduledDigest();
+    });
+    this.jobQueue?.register<EmailMessage>(SEND_EMAIL_JOB, async (message) => {
+      const config = resolveSmtpConfig();
+      if (!config) throw new Error('SMTP_HOST is not set');
+      await sendEmail(config, message);
     });
     const intervalMs = Number(process.env.DAILY_DIGEST_INTERVAL_MS);
     if (
@@ -176,6 +185,38 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /** Queued on its own, so a mail server outage is retried without a second webhook. */
+  private async queueDigestEmail(
+    storeId: string,
+    digest: Awaited<ReturnType<NotificationsService['buildDailyDigest']>>,
+  ) {
+    if (!resolveSmtpConfig() || !this.prisma || !this.jobQueue) return false;
+    const store = await this.prisma.store.findUnique({
+      where: { id: storeId },
+      select: {
+        name: true,
+        currency: true,
+        timezone: true,
+        // Only owners can see the digest in the dashboard.
+        users: {
+          where: { role: Role.OWNER, isBanned: false },
+          select: { email: true },
+        },
+      },
+    });
+    if (!store?.users.length) return false;
+    const message = buildDigestEmail(
+      store.users.map(({ email }) => email),
+      { ...digest, storeName: store.name, ...store },
+    );
+    await this.jobQueue.enqueue(
+      SEND_EMAIL_JOB,
+      { ...message },
+      { name: `digest-email:${storeId}`, maxAttempts: 5, backoffMs: 60_000 },
+    );
+    return true;
+  }
+
   async sendDailyDigest(storeId?: string) {
     const digest = await this.buildDailyDigest(storeId);
     this.logger.log(
@@ -190,7 +231,10 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     const deliveries = storeId
       ? await this.webhooksService.dispatch(storeId, 'DAILY_DIGEST', digest)
       : [];
-    const transport = process.env.SMTP_HOST ? 'smtp' : 'log+webhook';
+    const emailed = storeId
+      ? await this.queueDigestEmail(storeId, digest)
+      : false;
+    const transport = emailed ? 'smtp' : 'log+webhook';
     if (this.prisma?.dailyDigestLog?.create) {
       await this.prisma.dailyDigestLog.create({
         data: {
