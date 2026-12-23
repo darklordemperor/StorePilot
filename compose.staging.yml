@@ -28,6 +28,7 @@ services:
       TRUST_PROXY_HOPS: ${STAGING_PROXY_HOPS:-2}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
+      HISTORY_RETENTION_DAYS: ${HISTORY_RETENTION_DAYS:-90}
       # Password resets, sign-up confirmation and digests need a mail server.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

@@ -951,6 +951,7 @@ model WebhookDelivery {
   webhookEndpoint   WebhookEndpoint @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
 
   @@index([webhookEndpointId, createdAt])
+  @@index([createdAt])
 }
 
 model CurrencyRate {
@@ -1002,6 +1003,7 @@ model DailyDigestLog {
   store             Store?   @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
   @@index([storeId, createdAt])
+  @@index([createdAt])
 }
 
 model BackgroundJob {

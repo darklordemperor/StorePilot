@@ -350,6 +350,9 @@ need their code to sign in. Without `SMTP_HOST`, the page says to ask an owner.
 New accounts must open an emailed link within 24 hours before they can sign in. Without
 `SMTP_HOST`, they can sign in at once. Accounts that owners create need no confirmation.
 
+Webhook deliveries and daily digest logs are deleted after `HISTORY_RETENTION_DAYS` days (90 unless
+you set it). Set it to `0` to keep them.
+
 ### More than one backend
 
 Backends that share `REDIS_URL` pass live events to each other, so a browser connected to one
