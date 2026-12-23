@@ -93,6 +93,15 @@ services:
       postgres:
         condition: service_healthy
 
+  # On Linux, Docker creates these folders as root, but the app runs as user 1000.
+  folders:
+    image: redis:7-alpine
+    container_name: storepilot-folders
+    entrypoint: ["find", "/app", "!", "-user", "1000", "-exec", "chown", "1000:1000", "{}", "+"]
+    volumes:
+      - ./nestbackend/logs:/app/logs
+      - ./nestbackend/uploads:/app/uploads
+
   backend:
     build:
       context: ./nestbackend
@@ -119,6 +128,8 @@ services:
       - ./nestbackend/uploads:/app/uploads
     mem_limit: 512m
     depends_on:
+      folders:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
@@ -152,6 +163,8 @@ services:
       - ./nestbackend/uploads:/app/uploads
     mem_limit: 512m
     depends_on:
+      folders:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
