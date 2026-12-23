@@ -57,8 +57,8 @@ export function SupplierScorecardPanel() {
           columns={[t("supplier"), t("leadTimeDays"), t("purchaseOrders"), t("totalSpend"), t("fulfillmentRate"), t("onTimeRate")]}
           rows={rows.map((row) => [
             <span key="name" className="font-semibold text-foreground">{row.supplierName}</span>,
-            `${row.leadTimeDays}d`,
-            `${row.orderCount} (${row.openOrders} open)`,
+            t("daysCount").replace("{count}", String(row.leadTimeDays)),
+            `${row.orderCount} (${t("openOrdersCount").replace("{count}", String(row.openOrders))})`,
             formatCurrency(row.totalSpend),
             <Badge key="ful" tone={row.fulfillmentPct >= 90 ? "emerald" : row.fulfillmentPct >= 70 ? "amber" : "rose"}>
               {row.fulfillmentPct.toFixed(1)}%

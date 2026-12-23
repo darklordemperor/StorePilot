@@ -88,16 +88,16 @@ export function SystemHealthPanel() {
             <div className="rounded-md border border-ui-border bg-surface-muted p-3">
               <div className="text-xs font-semibold text-foreground-secondary">{t("cacheHitRate")}</div>
               <div className="mt-1 text-lg font-bold tabular-nums">
-                {hitRate}% <span className="text-xs font-normal text-foreground-secondary">({snapshot.cache?.size ?? 0} keys)</span>
+                {hitRate}% <span className="text-xs font-normal text-foreground-secondary">({t("cacheKeys").replace("{count}", String(snapshot.cache?.size ?? 0))})</span>
               </div>
             </div>
             <div className="rounded-md border border-ui-border bg-surface-muted p-3">
               <div className="text-xs font-semibold text-foreground-secondary">{t("queueStats")}</div>
               <div className="mt-1 flex items-center gap-2 text-sm font-bold tabular-nums">
-                <span>Q:{snapshot.queue?.queued ?? 0}</span>
-                <span>OK:{snapshot.queue?.completed ?? 0}</span>
+                <span>{t("queueWaiting")}: {snapshot.queue?.queued ?? 0}</span>
+                <span>{t("queueDone")}: {snapshot.queue?.completed ?? 0}</span>
                 <Badge tone={(snapshot.queue?.deadLetters ?? 0) > 0 ? "rose" : "emerald"}>
-                  DLQ:{snapshot.queue?.deadLetters ?? 0}
+                  {t("queueFailed")}: {snapshot.queue?.deadLetters ?? 0}
                 </Badge>
               </div>
             </div>
@@ -108,7 +108,7 @@ export function SystemHealthPanel() {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-danger">
-                <Activity size={14} aria-hidden="true" /> Dead-Letter Queue ({snapshot.deadLetters.length})
+                <Activity size={14} aria-hidden="true" /> {t("failedJobs")} ({snapshot.deadLetters.length})
               </div>
               <button
                 type="button"
@@ -121,7 +121,7 @@ export function SystemHealthPanel() {
             </div>
             <DataTable
               stackOnMobile
-              columns={[t("name"), "Error", "Attempts", t("time"), t("actions")]}
+              columns={[t("name"), t("errorMessage"), t("attempts"), t("time"), t("actions")]}
               rows={snapshot.deadLetters.map((job) => [
                 <span key="name" className="font-mono text-xs">{job.name}</span>,
                 <span key="err" className="text-xs text-danger">{job.error}</span>,

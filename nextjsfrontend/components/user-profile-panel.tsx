@@ -198,7 +198,7 @@ export function UserProfilePanel({
       <div className="grid gap-4 md:grid-cols-2">
         <Field
           label={t("displayName")}
-          placeholder="Store Owner"
+          placeholder={t("displayName")}
           value={displayName}
           onChange={(e) => {
             setDraftName(e.target.value);

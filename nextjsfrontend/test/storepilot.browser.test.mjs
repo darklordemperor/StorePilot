@@ -1710,7 +1710,7 @@ test('every page shows its own shape while it loads, and keeps its content durin
       await page.goto(`${site}/receipt/unknown-token`);
       assert.equal(await animation(), expected);
       release();
-      await page.getByText('Digital Receipt Unavailable').waitFor();
+      await page.getByRole('heading', { name: /This receipt cannot be opened|เปิดใบเสร็จนี้ไม่ได้/ }).waitFor();
     }
   });
 });

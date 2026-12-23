@@ -6,7 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
-import { api } from "@/lib/api";
+import { api, type OperationalAlertItem } from "@/lib/api";
+import { formatCurrency } from "@/lib/dashboard-data";
+import type { TranslationKey } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
 
 export function AlertsBell() {
@@ -20,6 +22,25 @@ export function AlertsBell() {
   );
   const { data, reload } = useApiResource(load);
   const total = data?.total ?? 0;
+
+  /** The API sends English text, and its parts for other languages. */
+  function describe(item: OperationalAlertItem) {
+    const fill = (key: TranslationKey) =>
+      t(key)
+        .replace("{branch}", item.branch ?? "")
+        .replace("{count}", String(item.quantity ?? 0))
+        .replace("{amount}", formatCurrency(item.variance ?? 0));
+    switch (item.type) {
+      case "LOW_STOCK":
+        return { title: item.title, detail: fill("alertLowStock") };
+      case "TRANSFER_PENDING":
+        return { title: fill("alertTransfers"), detail: t("alertTransfersHint") };
+      case "STOCK_COUNT_REVIEW":
+        return { title: fill("alertCounts"), detail: t("alertCountsHint") };
+      default:
+        return { title: fill("alertCashVariance"), detail: fill("alertCashVarianceDetail") };
+    }
+  }
 
   useEffect(() => {
     if (eventVersion > 0) {
@@ -39,7 +60,8 @@ export function AlertsBell() {
         <Bell size={18} aria-hidden="true" />
         {liveConnected ? (
           <span
-            aria-label="Live"
+            role="img"
+            aria-label={t("liveConnected")}
             className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-emerald-500"
           />
         ) : null}
@@ -69,9 +91,9 @@ export function AlertsBell() {
                     className="block rounded-md border border-ui-border/70 bg-surface-muted/60 px-3 py-2 text-xs hover:bg-surface-muted"
                   >
                     <div className={`font-semibold ${item.severity === "danger" ? "text-danger" : "text-warning"}`}>
-                      {item.title}
+                      {describe(item).title}
                     </div>
-                    <div className="mt-0.5 text-foreground-secondary">{item.detail}</div>
+                    <div className="mt-0.5 text-foreground-secondary">{describe(item).detail}</div>
                   </Link>
                 </li>
               ))}

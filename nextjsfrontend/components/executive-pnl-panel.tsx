@@ -5,8 +5,9 @@ import { CardsSkeleton, LoadingState } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Section, StatCard } from "@/components/dashboard-ui";
 import { useStoreContext } from "@/components/store-context-provider";
-import { api } from "@/lib/api";
+import { api, type PaymentMethod } from "@/lib/api";
 import { formatCurrency } from "@/lib/dashboard-data";
+import { paymentMethodLabels } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
 
 export function ExecutivePnlPanel() {
@@ -47,7 +48,7 @@ export function ExecutivePnlPanel() {
               return (
                 <div key={method} className="rounded-md border border-ui-border bg-surface-muted px-3 py-2 text-xs">
                   <div className="flex items-center justify-between font-semibold">
-                    <span>{method}</span>
+                    <span>{method in paymentMethodLabels ? t(paymentMethodLabels[method as PaymentMethod]) : method}</span>
                     <span>{pct}%</span>
                   </div>
                   <div className="mt-1 tabular-nums text-foreground-secondary">{formatCurrency(amount)}</div>

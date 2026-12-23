@@ -171,7 +171,7 @@ export function WebhooksSettingsPanel() {
       <div className="space-y-4">
         <form onSubmit={handleCreate} className="space-y-3 rounded-lg border border-ui-border bg-surface-muted p-4">
           <Field
-            label="Webhook URL"
+            label={t("webhookUrl")}
             type="url"
             required
             placeholder="https://example.com/webhooks/storepilot"
@@ -217,13 +217,13 @@ export function WebhooksSettingsPanel() {
           </div>
         ) : null}
 
-        <RequestErrorNotice error={error} />
+        <RequestErrorNotice error={error || endpoints.error} />
 
         {endpoints.isLoading && !endpoints.data ? <LoadingState><TableSkeleton columns={4} rows={3} stackOnMobile /></LoadingState> : null}
         {(endpoints.data ?? []).length > 0 ? (
           <DataTable
             stackOnMobile
-            columns={["URL", "Events", t("status"), t("actions")]}
+            columns={["URL", t("webhookEvents"), t("status"), t("actions")]}
             rows={(endpoints.data ?? []).map((ep) => [
               <span key="url" className="break-all font-mono text-xs">{ep.url}</span>,
               editingId === ep.id ? (
@@ -319,7 +319,7 @@ export function WebhooksSettingsPanel() {
             <h3 className="mb-2 text-sm font-bold">{t("webhookDeliveries")}</h3>
             {deliveries.rows.length ? (
               <DataTable
-                columns={[t("time"), "Event", t("status"), "Attempts", t("actions")]}
+                columns={[t("time"), t("webhookEvent"), t("status"), t("attempts"), t("actions")]}
                 rows={deliveries.rows.map((d) => [
                   formatDateTime(d.createdAt),
                   d.event,

@@ -110,14 +110,14 @@ export function PromoCodesPanel() {
           <form onSubmit={handleCreate} className="grid gap-3 md:grid-cols-6 md:items-end">
             <Field label={t("code")} required placeholder="SAVE10" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
             <label className="block text-sm font-semibold">
-              Type
+              {t("discountType")}
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as "PERCENTAGE" | "FIXED")}
                 className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2.5 text-sm text-foreground"
               >
                 <option value="PERCENTAGE">%</option>
-                <option value="FIXED">Fixed</option>
+                <option value="FIXED">{t("fixedAmount")}</option>
               </select>
             </label>
             <Field label={t("value")} type="number" step="0.01" min="0.01" required value={value} onChange={(e) => setValue(e.target.value)} />

@@ -65,13 +65,13 @@ export function FxRatesPanel() {
             required
           />
           <Field
-            label="Quote"
+            label={t("quoteCurrency")}
             value={quoteCurrency}
             onChange={(e) => setQuoteCurrency(e.target.value.toUpperCase())}
             required
           />
           <Field
-            label="Rate"
+            label={t("exchangeRate")}
             type="number"
             step="0.000001"
             min="0.000001"
@@ -86,7 +86,7 @@ export function FxRatesPanel() {
         {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={2} rows={3} /></LoadingState> : null}
         {rates.length > 0 ? (
           <DataTable
-            columns={["Pair", "Rate"]}
+            columns={[t("currencyPair"), t("exchangeRate")]}
             rows={rates.map((r) => [`${r.baseCurrency} / ${r.quoteCurrency}`, Number(r.rate).toFixed(4)])}
           />
         ) : null}
@@ -114,17 +114,17 @@ export function FxRatesPanel() {
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <StatCard label={t("branchNetSales")} value={`${pnl.totals.netSales.toFixed(2)} ${pnl.baseCurrency}`} change={t("salesOrders")} tone="blue" />
-              <StatCard label={t("branchGrossProfit")} value={`${pnl.totals.grossProfit.toFixed(2)} ${pnl.baseCurrency}`} change="COGS" tone="emerald" />
+              <StatCard label={t("branchGrossProfit")} value={`${pnl.totals.grossProfit.toFixed(2)} ${pnl.baseCurrency}`} change={t("branchCogs")} tone="emerald" />
               <StatCard label={t("expenses")} value={`${pnl.totals.operatingExpenses.toFixed(2)} ${pnl.baseCurrency}`} change={t("expenses")} tone="amber" />
               <StatCard label={t("netProfit")} value={`${pnl.totals.netProfit.toFixed(2)} ${pnl.baseCurrency}`} change={pnl.baseCurrency} tone="emerald" />
             </div>
             {pnl.stores.length > 0 ? (
               <DataTable
-                columns={[t("customerStore"), "Currency", "FX Rate", t("branchNetSales"), t("netProfit")]}
+                columns={[t("customerStore"), t("currency"), t("exchangeRate"), t("branchNetSales"), t("netProfit")]}
                 rows={pnl.stores.map((row) => [
                   row.storeName,
                   row.storeCurrency,
-                  row.missingRate ? "1.0000 (missing)" : row.rateApplied.toFixed(4),
+                  row.missingRate ? `1.0000 (${t("missingRate")})` : row.rateApplied.toFixed(4),
                   `${row.netSales.toFixed(2)} ${pnl.baseCurrency}`,
                   `${row.netProfit.toFixed(2)} ${pnl.baseCurrency}`,
                 ])}

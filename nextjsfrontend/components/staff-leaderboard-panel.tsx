@@ -51,7 +51,7 @@ export function StaffLeaderboardPanel() {
             className="h-9 rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
           />
           <label className="flex items-center gap-1.5 text-xs font-semibold text-foreground-secondary">
-            <span>%</span>
+            <span>{t("commissionRate")}</span>
             <input
               type="number"
               min={0}
@@ -93,7 +93,7 @@ export function StaffLeaderboardPanel() {
       {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={7} rows={3} /></LoadingState> : null}
       {rows.length > 0 ? (
         <DataTable
-          columns={[t("name"), t("role"), t("salesOrders"), t("branchNetSales"), "Avg", "Refund %", t("estimatedCommission")]}
+          columns={[t("name"), t("role"), t("salesOrders"), t("branchNetSales"), t("averageBasket"), t("refundShare"), t("estimatedCommission")]}
           rows={rows.map((row) => [
             row.name,
             row.role,

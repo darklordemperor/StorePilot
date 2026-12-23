@@ -181,7 +181,7 @@ export function ApiKeysPanel() {
           </div>
         ) : null}
 
-        <RequestErrorNotice error={error} />
+        <RequestErrorNotice error={error || keys.error} />
 
         {keys.isLoading && !keys.data ? <LoadingState><TableSkeleton columns={7} rows={3} stackOnMobile /></LoadingState> : null}
         {(keys.data ?? []).length > 0 ? (

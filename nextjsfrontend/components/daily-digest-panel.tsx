@@ -100,7 +100,7 @@ export function DailyDigestPanel() {
             <StatCard label={t("branchNetSales")} value={formatCurrency(summaryData.summary.netSales)} change={t("salesOrders")} tone="blue" />
             <StatCard label={t("netProfit")} value={formatCurrency(summaryData.summary.netProfit)} change={t("expenses")} tone="emerald" />
             <StatCard label={t("operationalAlerts")} value={String(summaryData.alerts.total)} change={t("lowStock")} tone="amber" />
-            <StatCard label={t("cashShifts")} value={String(summaryData.alerts.cashVarianceShifts)} change="Variance" tone="amber" />
+            <StatCard label={t("cashShifts")} value={String(summaryData.alerts.cashVarianceShifts)} change={t("cashVariance")} tone="amber" />
           </div>
         ) : null}
         {effectiveStoreId ? (
@@ -140,7 +140,7 @@ export function DailyDigestPanel() {
               {t("digestHistoryTitle")}
             </h3>
             <DataTable
-              columns={[t("time"), t("status"), "Transport", t("branchNetSales"), t("netProfit"), t("operationalAlerts")]}
+              columns={[t("time"), t("status"), t("transport"), t("branchNetSales"), t("netProfit"), t("operationalAlerts")]}
               rows={logs.slice(0, 8).map((log) => [
                 formatDateTime(log.createdAt),
                 <Badge key="status" tone="emerald">{log.status}</Badge>,

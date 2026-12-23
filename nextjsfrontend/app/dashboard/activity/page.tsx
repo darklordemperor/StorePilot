@@ -304,7 +304,7 @@ function ApiErrorDiagnostics() {
       >
         <DataTable
           stackOnMobile
-          columns={["X-Error-Id", t("status"), "Code", "Route", "Time"]}
+          columns={[t("errorReference"), t("status"), t("errorCode"), t("errorRoute"), t("time")]}
           rows={(data?.entries ?? []).map((entry) => [
             <code key="id" className="text-xs break-all">{entry.id}</code>,
             <Badge key="status" tone={entry.statusCode >= 500 ? "rose" : "amber"}>{entry.statusCode}</Badge>,

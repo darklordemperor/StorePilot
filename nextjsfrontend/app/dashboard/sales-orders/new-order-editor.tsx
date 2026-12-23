@@ -172,7 +172,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
     const itemCount = form.lines.filter((l) => l.productId).length;
     const entry: ParkedCart = {
       id: createClientReference(),
-      label: `${customerName ? `${customerName} · ` : ""}${itemCount} item(s) · ${formatCurrency(subtotal)}`,
+      label: `${customerName ? `${customerName} · ` : ""}${t("cartItems").replace("{count}", String(itemCount))} · ${formatCurrency(subtotal)}`,
       savedAt: new Date().toISOString(),
       form: { ...form, branchId: branch?.id ?? form.branchId },
     };

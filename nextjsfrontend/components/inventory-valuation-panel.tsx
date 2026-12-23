@@ -46,7 +46,7 @@ export function InventoryValuationPanel() {
           >
             {[30, 60, 90].map((d) => (
               <option key={d} value={d}>
-                {d}d
+                {t("daysCount").replace("{count}", String(d))}
               </option>
             ))}
           </select>
@@ -79,10 +79,10 @@ export function InventoryValuationPanel() {
       {data ? (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard label={t("totalCostValue")} value={formatCurrency(data.totalCostValue)} change={`${data.totalUnits} units`} tone="blue" />
-            <StatCard label={t("totalRetailValue")} value={formatCurrency(data.totalRetailValue)} change="Retail" tone="emerald" />
-            <StatCard label={t("deadStockCount")} value={String(data.deadStockCount)} change={`${data.deadStockDays}d`} tone="amber" />
-            <StatCard label={t("deadStockCount")} value={formatCurrency(data.deadStockCostValue)} change="Cost tied up" tone="amber" />
+            <StatCard label={t("totalCostValue")} value={formatCurrency(data.totalCostValue)} change={`${data.totalUnits} ${t("unitUnits")}`} tone="blue" />
+            <StatCard label={t("totalRetailValue")} value={formatCurrency(data.totalRetailValue)} change={t("retailPrice")} tone="emerald" />
+            <StatCard label={t("deadStockCount")} value={String(data.deadStockCount)} change={t("daysCount").replace("{count}", String(data.deadStockDays))} tone="amber" />
+            <StatCard label={t("deadStockCount")} value={formatCurrency(data.deadStockCostValue)} change={t("costTiedUp")} tone="amber" />
           </div>
           {visibleItems.length > 0 ? (
             <DataTable
@@ -94,7 +94,7 @@ export function InventoryValuationPanel() {
                 formatCurrency(item.costValue),
                 formatCurrency(item.retailValue),
                 <Badge key="dead" tone={item.isDeadStock ? "amber" : "emerald"}>
-                  {item.isDeadStock ? `${data.deadStockDays}d+` : t("active")}
+                  {item.isDeadStock ? `${t("daysCount").replace("{count}", String(data.deadStockDays))}+` : t("active")}
                 </Badge>,
               ])}
             />

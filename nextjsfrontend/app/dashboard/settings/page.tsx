@@ -273,7 +273,7 @@ export default function SettingsPage() {
               </span>
             </label>
             <div className="md:col-span-2">
-              <Field label={t("productDescription")} placeholder="Primary retail business operations" {...profileField("description")} />
+              <Field label={t("businessDescription")} placeholder="Primary retail business operations" {...profileField("description")} />
             </div>
           </div>
         </Section>

@@ -411,6 +411,7 @@ function SummaryCard({
 }
 
 function MetricCard({ item }: { item: MetricBreakdown }) {
+  const { t } = usePreferences();
   return (
     <div className="rounded-md border border-ui-border bg-surface p-4 shadow-ui-control">
       <div className="flex items-center gap-2">
@@ -421,13 +422,13 @@ function MetricCard({ item }: { item: MetricBreakdown }) {
       </div>
       <dl className="mt-4 space-y-2 text-xs">
         <div className="flex justify-between gap-3">
-          <dt className="text-foreground-secondary">Value</dt>
+          <dt className="text-foreground-secondary">{t("value")}</dt>
           <dd className="font-semibold text-foreground">
             {item.value.toLocaleString()} {item.unit}
           </dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-foreground-secondary">Meaning</dt>
+          <dt className="text-foreground-secondary">{t("metricMeaning")}</dt>
           <dd className="text-right font-semibold text-foreground">
             {item.detail}
           </dd>
