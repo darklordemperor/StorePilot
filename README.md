@@ -221,6 +221,8 @@ PostgreSQL 16 service. It installs dependencies from the root lockfile, applies 
 checked-in migrations, and runs `npm run verify`, backend coverage thresholds (`test:cov`),
 frontend LCOV coverage (`test:frontend:cov`), code duplication check (`lint:cpd` `< 3%`),
 the full PostgreSQL HTTP E2E suite, and Chromium browser scenarios for Owner, Manager, and Staff.
+A second job builds the Docker images, starts the backend until it is healthy, checks the
+monitoring configuration, and reports known vulnerabilities in production dependencies.
 [sonar-project.properties](sonar-project.properties) wires both `nestbackend/coverage/lcov.info`
 and `nextjsfrontend/coverage/lcov.info` for SonarQube / SonarCloud analysis.
 
@@ -243,18 +245,26 @@ Run only the database for local development:
 docker compose up -d postgres
 ```
 
+The backend image runs in production mode and does not start while `JWT_SECRET` is empty or
+still the example value, because anyone could sign in with tokens made from it. Generate one
+and put it in `.env`:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
 Run the full stack:
 
 ```powershell
 docker compose up --build
 ```
 
-Run with the optional Nginx proxy, scaling (Redis + PgBouncer + Worker), or observability (Loki + Prometheus + Grafana) profiles:
+Run with the optional Nginx proxy, scaling (Redis + PgBouncer + Worker), or observability (Alloy + Loki + Prometheus + Alertmanager + Grafana) profiles:
 
 ```powershell
 docker compose --profile proxy up --build
 docker compose --profile scale up -d
-docker compose --profile logging up -d loki prometheus grafana
+docker compose --profile logging up -d loki alloy prometheus alertmanager grafana
 ```
 
 Background jobs (webhook deliveries and scheduled digests) are stored in the PostgreSQL
@@ -265,8 +275,25 @@ both with `true` is safe: each job is claimed by one process. A job interrupted 
 runs again, so webhook receivers should tolerate an occasional duplicate.
 
 - Prometheus: `http://localhost:9090` (scrapes `/api/metrics`)
-- Loki: `http://localhost:3100`
+- Loki: `http://localhost:3100` (keeps logs for 7 days)
+- Alertmanager: `http://localhost:9093` (this computer only)
 - Grafana: `http://localhost:3005` (`admin` / `storepilot`, Loki & Prometheus pre-provisioned)
+
+To read logs, open the StorePilot dashboard in Grafana. Filter by service or level, or paste an
+`X-Request-Id` or `X-Error-Id` into Search to follow one request. Alloy collects logs only from
+the backend, worker, and frontend containers, so an API started with `npm.cmd run dev` does not
+appear there. Alloy uses the Docker socket, which gives it control of Docker on that machine.
+
+Alerts go to `ALERT_EMAIL_TO` (through the `SMTP_*` mail server) and to `ALERT_WEBHOOK_URL`
+(Slack, Discord, or any other webhook). With neither set, they only show in Alertmanager.
+
+### Email and webhooks
+
+With `SMTP_HOST` set, each daily digest is also emailed to the store's owners. Failed emails are
+retried through the job queue. See `.env.example` for the `SMTP_*` settings.
+
+Webhooks are only sent to public addresses, and redirects are not followed. Set
+`WEBHOOK_ALLOW_PRIVATE_HOSTS=true` to test against a receiver on your own machine.
 
 Nginx listens on `http://localhost:8080` by default:
 
@@ -343,9 +370,9 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/customers` (including `GET/POST /api/customers/:id/points` for customer loyalty points ledger and `POST /api/customers/import` for dry-run/commit bulk CSV import)
 - `/api/customers/directory` supports `search`, `storeId`, `segmentId`, and pagination. `/api/customers/:id/purchases` lists completed and refunded purchase history.
 - `/api/customers/segments` lists saved segments. Owners and managers can create segments, replace their rules via `PUT /api/customers/segments/:id`, and delete segments.
-- `/api/sales-orders`
+- `/api/sales-orders` (`POST` accepts an `idempotencyKey` UUID: sending the same sale again with the same key returns the original order instead of recording it twice). `PATCH /:id` to `COMPLETED` charges the draft's gift card and awards loyalty points; send `giftCardCode` if the draft has none
 - `/api/sales-orders/report` and `/api/sales-orders/report/stream` (chunked cursor-batched UTF-8 CSV stream, rate-limited at `10 req/min`) with required `startDate` and `endDate` and optional `branchId`, `status`, `search`, and `storeId`
-- `POST /api/sales-orders/:id/refunds` records `{ refundId, items: [{ salesOrderItemId, quantity }] }` for an owner or manager. Reuse the same refund ID and quantities when retrying. The full-refund action refunds any remaining units.
+- `POST /api/sales-orders/:id/refunds` records `{ refundId, items: [{ salesOrderItemId, quantity }] }` for an owner or manager. Reuse the same refund ID and quantities when retrying. The full-refund action refunds any remaining units. Refunds return what the customer paid after discounts and tax, give back redeemed points, and take back earned points in proportion.
 - `/api/stock-transfers` for listing and requesting transfers, with `PATCH /api/stock-transfers/:id/approve`, `PATCH /api/stock-transfers/:id/receive`, and `PATCH /api/stock-transfers/:id/cancel`
 - `/api/suppliers` for listing store suppliers. Owners and managers can add suppliers and update their contact details; owners can archive suppliers (`DELETE /api/suppliers/:id`) once open purchase orders are closed.
 - `/api/purchase-orders` for listing and viewing purchases (plus `GET /api/purchase-orders/supplier-scorecard` for supplier spend, fulfillment %, and on-time delivery rate). Owners and managers can place orders with a supplier and products from the branch store, or cancel/short-close open orders via `PATCH /api/purchase-orders/:id/cancel`. Filter by `view=awaiting`, `view=received`, or `view=cancelled`, branch, or supplier/order search.
