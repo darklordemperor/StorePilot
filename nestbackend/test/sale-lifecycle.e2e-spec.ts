@@ -343,6 +343,29 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
     expect(Number(restored.totalAmount)).toBe(69.55);
   });
 
+  it('gives the promo use back when a draft is cancelled or deleted', async () => {
+    const promo = await createPromo(1);
+    const order = { status: 'DRAFT', promoCode: promo.code };
+    const usedCount = async () =>
+      (await prisma.promoCode.findUniqueOrThrow({ where: { id: promo.id } }))
+        .usedCount;
+
+    const cancelled = await sell(order);
+    await expect(sell(order)).rejects.toThrow('usage limit reached');
+    await setStatus(cancelled.id, 'CANCELLED');
+    expect(await usedCount()).toBe(0);
+
+    const deleted = await sell(order);
+    await orders.remove(deleted.id, userId);
+    expect(await usedCount()).toBe(0);
+    // Deleting the cancelled draft must not give its use back a second time.
+    const completed = await sell({ promoCode: promo.code });
+    await orders.remove(cancelled.id, userId);
+    expect(await usedCount()).toBe(1);
+    await setStatus(completed.id, 'REFUNDED');
+    expect(await usedCount()).toBe(1);
+  });
+
   it('retries transactions that PostgreSQL stops because of a deadlock', async () => {
     const [first, second] = await Promise.all([issueCard(0), issueCard(0)]);
     let attempts = 0;

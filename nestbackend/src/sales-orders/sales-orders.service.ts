@@ -34,6 +34,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { lockPromoCode } from '../promo-codes/lock-promo-code';
 import { computePromoDiscount } from '../promo-codes/promo-codes.service';
+import { releasePromoCode } from '../promo-codes/release-promo-code';
 import { calculateSaleTotals, repriceDraft } from './sale-totals';
 import { StatisticsService } from '../statistics/statistics.service';
 import { EventsService } from '../events/events.service';
@@ -1179,7 +1180,8 @@ export class SalesOrdersService {
             existing.status === SalesOrderStatus.DRAFT &&
             dto.status === SalesOrderStatus.CANCELLED
           ) {
-            // No stock moved yet, but the draft may have spent loyalty points.
+            // No stock moved yet, but the draft may hold a promo use and points.
+            await releasePromoCode(tx, existing.promoCodeId);
             await reverseSalePoints(tx, existing);
           } else {
             throw new BadRequestException(
@@ -1247,6 +1249,7 @@ export class SalesOrdersService {
           `Deleted sales order ${existing.orderNumber}`,
         );
       } else if (existing.status === SalesOrderStatus.DRAFT) {
+        await releasePromoCode(tx, existing.promoCodeId);
         await reverseSalePoints(tx, existing);
       }
 
