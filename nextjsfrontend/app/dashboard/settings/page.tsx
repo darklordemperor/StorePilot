@@ -534,12 +534,10 @@ export default function SettingsPage() {
         </div>
       ) : null}
 
-      {canManageStores ? (
-        <div className="mt-6 space-y-6">
-          <TotpSecurityPanel />
-          <PromoCodesPanel />
-        </div>
-      ) : null}
+      <div className="mt-6 space-y-6">
+        <TotpSecurityPanel />
+        {canManageStores ? <PromoCodesPanel /> : null}
+      </div>
 
       {isOwner ? (
         <div className="mt-6 space-y-6">

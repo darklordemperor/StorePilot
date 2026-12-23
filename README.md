@@ -47,6 +47,7 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Each store sets how much a customer spends per loyalty point and what a point is worth (Settings → Business profile). An order keeps the value that it was made with
 - Each store sets its default tax rate and whether its prices already include tax, in the same place. With included tax, the bill shows the tax as a part of the total. An order keeps the terms that it was made with
 - Stock that leaves without a sale can have a reason: damaged, expired, lost, or returned to a supplier. Owners and managers see what it had cost, by reason and product, on the Stock movements page. Other reports do not subtract this from the profit
+- Every user can turn on two-factor sign-in under Settings
 - The queue loads 20 orders per page, and `GET /api/sales-orders/summary` supplies the overall sales cards independently of those filters.
 - Sales CSV exports use the queue search, branch and status plus an inclusive Bangkok order-creation date range. They include all matching pages, original totals and cumulative amounts refunded on each sale.
 - Refund and delete dialogs show the order number and inventory impact before submitting the action.

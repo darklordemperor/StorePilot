@@ -259,8 +259,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.MANAGER)
+  @UseGuards(JwtAuthGuard)
   @Throttle(authThrottle)
   @Post('2fa/setup')
   setupTotp(@CurrentUser() user: CurrentUser) {
@@ -268,8 +267,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.MANAGER)
+  @UseGuards(JwtAuthGuard)
   @Throttle(authThrottle)
   @Post('2fa/enable')
   enableTotp(@CurrentUser() user: CurrentUser, @Body() dto: TotpCodeDto) {
@@ -277,8 +275,7 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.MANAGER)
+  @UseGuards(JwtAuthGuard)
   @Throttle(authThrottle)
   @Post('2fa/disable')
   disableTotp(@CurrentUser() user: CurrentUser, @Body() dto: SecondFactorDto) {

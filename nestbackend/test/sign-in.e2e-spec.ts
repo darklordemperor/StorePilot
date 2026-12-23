@@ -7,7 +7,6 @@ import { AppModule } from '../src/app.module';
 import { EmailConfirmationService } from '../src/auth/email-confirmation.service';
 import { PasswordResetService } from '../src/auth/password-reset.service';
 import { generateTotpCode } from '../src/auth/totp.util';
-import { Role } from '../src/generated/prisma/enums';
 import { resolveSmtpConfig, sendEmail } from '../src/notifications/smtp-client';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -169,11 +168,8 @@ describeWithDatabase('Sign-in (e2e)', () => {
 
   it('accepts each recovery code once', async () => {
     const email = address('codes');
-    const { user } = await signUp('codes');
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { role: Role.OWNER },
-    });
+    // New accounts are staff, who can protect their accounts too.
+    await signUp('codes');
     const signedIn = await post('login', { email, password });
     const { accessToken } = signedIn.body as { accessToken: string };
     const setup = await post('2fa/setup', {}, accessToken);
