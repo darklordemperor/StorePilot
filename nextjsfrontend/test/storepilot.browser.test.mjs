@@ -1826,3 +1826,89 @@ test('the order forms search products and customers without loading every one', 
     assert.deepEqual(lists, []);
   });
 });
+
+test('a store sets its tax once, writes off damaged stock, and searches its gift cards', { timeout: 90_000 }, async () => {
+  const { body: { accessToken: token } } = await call('/auth/login', { method: 'POST', data: { email: 'manager@storepilot.local', password: 'password123' } });
+  const { branch, coffee } = await catalog(token);
+  const { body: before } = await call(`/stores/${branch.storeId}`, { token });
+  const codes = [1, 2].map((number) => `GC-${number}-${randomUUID().slice(0, 8).toUpperCase()}`);
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'manager');
+    try {
+      await openDashboardPage(page, '/dashboard/settings');
+      await page.getByLabel('Default tax rate for orders (%)').fill('7');
+      await page.getByRole('checkbox', { name: 'Product prices include tax' }).check();
+      await screenshot(page, 'store-tax');
+      await page.getByRole('button', { name: 'Save changes' }).first().click();
+      await page.getByText('Saved', { exact: false }).first().waitFor();
+      const { body: saved } = await call(`/stores/${branch.storeId}`, { token });
+      assert.deepEqual([Number(saved.taxRate), saved.taxInclusive], [7, true]);
+
+      // A new sale starts with these terms, and its total stays the price.
+      await openDashboardPage(page, ordersRoute);
+      const form = page.getByRole('form', { name: 'Create order' });
+      assert.equal(await form.getByLabel('Tax / VAT (%)').inputValue(), '7');
+      const number = `TAX-${randomUUID().slice(0, 8)}`;
+      await form.getByLabel('Order', { exact: true }).fill(number);
+      await form.getByLabel('Branch').selectOption(branch.id);
+      await form.getByLabel('Quick-scan SKU / barcode').fill(coffee.sku);
+      await form.getByLabel('Quick-scan SKU / barcode').press('Enter');
+      await form.getByText('Tax (VAT) (7%, included in prices)').waitFor();
+      const created = writeResponse(page, '/sales-orders', 'POST');
+      await form.getByRole('button', { name: 'Create order' }).click();
+      const { id } = await (await created).json();
+      const { body: order } = await call(`/sales-orders/${id}`, { token });
+      assert.equal(order.taxInclusive, true);
+      assert.equal(Number(order.totalAmount), Number(coffee.price));
+      assert.equal(Number(order.taxAmount), Math.round((Number(coffee.price) * 700) / 107) / 100);
+
+      // The shared receipt says so too, in Thai for a visitor who never signed in.
+      const visitor = await app.browser.newContext(mobile);
+      try {
+        const receipt = await visitor.newPage();
+        await receipt.goto(`${site}/receipt/${order.receiptToken}`);
+        await receipt.getByText('รวมในราคาแล้ว').waitFor();
+        await screenshot(receipt, 'receipt-thai');
+      } finally { await visitor.close(); }
+
+      await openDashboardPage(page, '/dashboard/stock-movements');
+      const movement = page.locator('form').filter({ has: page.getByRole('combobox', { name: 'Type', exact: true }) });
+      await field(movement, 'Type').selectOption('OUT');
+      await field(movement, 'Reason').selectOption('DAMAGED');
+      await pick(field(movement, 'Product'), coffee);
+      await field(movement, 'Branch').selectOption(branch.id);
+      await movement.getByRole('spinbutton', { name: 'Qty' }).fill('1');
+      const recorded = writeResponse(page, '/stock-movements', 'POST');
+      await movement.locator('button[type=submit]').click();
+      assert.equal((await recorded).status(), 201);
+      const losses = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Losses and supplier returns' }) });
+      await losses.getByRole('row').filter({ hasText: coffee.sku }).filter({ hasText: 'Damaged' }).waitFor();
+      await screenshot(page, 'stock-losses', { fullPage: true });
+
+      await field(movement, 'Type').selectOption('OUT');
+      await field(movement, 'Reason').selectOption('SUPPLIER_RETURN');
+      await field(movement, 'Supplier').waitFor();
+      assert.equal(await movement.locator('button[type=submit]').isDisabled(), true);
+
+      for (const code of codes) assert.equal((await call('/gift-cards', { method: 'POST', token, data: { storeId: branch.storeId, code, initialBalance: 10 } })).status, 201);
+      await openDashboardPage(page, '/dashboard/gift-cards');
+      await page.getByText(codes[1]).waitFor();
+      await page.getByLabel('Search gift cards').fill(codes[0]);
+      await page.getByText(codes[1]).waitFor({ state: 'detached' });
+      await page.getByText(codes[0]).waitFor();
+    } finally {
+      await call(`/stores/${branch.storeId}`, { method: 'PATCH', token, data: { taxRate: Number(before.taxRate), taxInclusive: before.taxInclusive } });
+    }
+  });
+});
+
+test('staff turn on two-factor sign-in themselves', { timeout: 60_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'staff');
+    await openDashboardPage(page, '/dashboard/settings');
+    const section = page.locator('section').filter({ hasText: 'Protect your account with an authenticator app' });
+    const started = writeResponse(page, '/auth/2fa/setup', 'POST');
+    await section.getByRole('button').first().click();
+    assert.ok((await started).ok());
+  });
+});

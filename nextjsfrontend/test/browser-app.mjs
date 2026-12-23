@@ -103,7 +103,8 @@ async function startBrowserApp() {
     });
     start('Next', [next, 'start', '--hostname', 'localhost', '--port', '3100'], frontendDirectory);
 
-    const deadline = Date.now() + 30_000;
+    // A busy computer can need most of a minute to load the API.
+    const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
       const ready = await Promise.all([api, `${site}/login`].map((url) =>
         fetch(url, { signal: AbortSignal.timeout(1_000) }).then((response) => response.ok).catch(() => false),
