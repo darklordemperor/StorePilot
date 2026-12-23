@@ -1,6 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-import { ExpressAdapter } from '@nestjs/platform-express';
+import {
+  ExpressAdapter,
+  type NestExpressApplication,
+} from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as classTransformer from 'class-transformer';
 import * as classValidator from 'class-validator';
@@ -13,14 +16,20 @@ import {
   ApiExceptionFilter,
 } from './common/filters/api-exception.filter';
 import { responseCompressionMiddleware } from './common/middleware/compression.middleware';
+import { trustedProxyHops } from './common/user-throttler.guard';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, new ExpressAdapter(), {
-    bufferLogs: true,
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    new ExpressAdapter(),
+    {
+      bufferLogs: true,
+    },
+  );
   app.useLogger(app.get(Logger));
 
   app.enableShutdownHooks();
+  app.set('trust proxy', trustedProxyHops());
   app.use(json({ limit: '4mb' }));
   app.use(urlencoded({ extended: true, limit: '4mb' }));
   app.use(responseCompressionMiddleware);

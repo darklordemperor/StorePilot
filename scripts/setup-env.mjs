@@ -21,12 +21,16 @@ function create(path, values) {
   }
   writeFileSync(fileURLToPath(new URL(path, root)), fill(read(`${path}.example`), values), { mode: 0o600 });
   console.log(`Created ${path}`);
+  if (values.BACKUP_PASSWORD) {
+    console.log("Copy BACKUP_PASSWORD from it to a password manager. Backups cannot be read without it");
+  }
 }
 
 create(".env", {
   POSTGRES_PASSWORD: secret(24),
   JWT_SECRET: secret(48),
   GRAFANA_ADMIN_PASSWORD: secret(12),
+  BACKUP_PASSWORD: secret(24),
 });
 const settings = Object.fromEntries(
   [...read(".env").matchAll(/^([A-Z_]+)=(.*?)\r?$/gm)].map(([, name, value]) => [name, value]),

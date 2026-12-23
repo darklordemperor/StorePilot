@@ -20,6 +20,7 @@
     "prisma:seed:big": "tsx prisma/seed-big-data.ts",
     "prisma:studio": "prisma studio",
     "test": "jest",
+    "typecheck": "tsc --noEmit --incremental false -p tsconfig.json",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",

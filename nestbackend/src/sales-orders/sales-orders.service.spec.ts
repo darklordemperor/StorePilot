@@ -14,12 +14,16 @@ jest.mock('../prisma/prisma.service', () => ({
 describe('SalesOrdersService', () => {
   const tx = {
     $queryRaw: jest.fn(),
+    $executeRaw: jest.fn(),
     activityEvent: { create: jest.fn() },
     salesOrderPayment: { findMany: jest.fn().mockResolvedValue([]) },
     giftCard: {
+      create: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
     },
+    salesRefund: { findUnique: jest.fn(), createMany: jest.fn() },
+    salesRefundLine: { createMany: jest.fn() },
     giftCardTransaction: {
       create: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
@@ -53,6 +57,7 @@ describe('SalesOrdersService', () => {
     $transaction: jest.Mock;
     salesOrder: {
       findMany: jest.Mock;
+      findUnique: jest.Mock;
       findUniqueOrThrow: jest.Mock;
       groupBy: jest.Mock;
     };
@@ -64,6 +69,7 @@ describe('SalesOrdersService', () => {
     ),
     salesOrder: {
       findMany: jest.fn(),
+      findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       groupBy: jest.fn(),
     },
@@ -747,6 +753,7 @@ describe('SalesOrdersService', () => {
       status: SalesOrderStatus.DRAFT,
       promoCodeId: null,
       pointsRedeemed: 0,
+      pointValue: new Decimal(1),
       discountAmount: new Decimal(0),
       manualDiscount: new Decimal(0),
       taxRate: new Decimal(0),
@@ -1032,8 +1039,7 @@ describe('SalesOrdersService', () => {
   });
 
   it('serves completed public receipts by signed token and hides drafts or invalid tokens', async () => {
-    prisma.salesOrder.findUnique = jest
-      .fn()
+    prisma.salesOrder.findUnique
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ status: SalesOrderStatus.DRAFT })
       .mockResolvedValueOnce({
@@ -1080,15 +1086,10 @@ describe('SalesOrdersService', () => {
     };
     tx.$queryRaw = jest.fn().mockResolvedValue([{ id: refundOrder.id }]);
     tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(refundOrder);
-    tx.salesRefund = {
-      findUnique: jest.fn().mockResolvedValueOnce(null),
-      createMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
-    };
-    tx.salesRefundLine = {
-      createMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
-    };
-    const createGiftCard = jest.fn().mockResolvedValue({ id: 'gc-new' });
-    tx.giftCard.create = createGiftCard;
+    tx.salesRefund.findUnique.mockResolvedValueOnce(null);
+    tx.salesRefund.createMany.mockResolvedValueOnce({ count: 1 });
+    tx.salesRefundLine.createMany.mockResolvedValueOnce({ count: 1 });
+    tx.giftCard.create.mockResolvedValueOnce({ id: 'gc-new' });
     tx.salesOrder.update.mockResolvedValueOnce({
       ...refundOrder,
       status: SalesOrderStatus.REFUNDED,
@@ -1104,13 +1105,18 @@ describe('SalesOrdersService', () => {
       },
       'user-1',
     );
-    expect(createGiftCard).toHaveBeenCalledWith(
+    expect(tx.giftCard.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           storeId: 'store-1',
           code: 'SC-SO5001-111111',
           customerId: 'cust-1',
         }) as unknown,
+      }),
+    );
+    expect(tx.salesRefund.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ toGiftCard: true }) as unknown,
       }),
     );
     expect(res).toEqual(

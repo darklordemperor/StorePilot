@@ -30,7 +30,9 @@ services:
       retries: 5
 
   backup:
-    image: postgres:16-alpine
+    build:
+      context: ./scripts
+      dockerfile: backup.Dockerfile
     container_name: storepilot-backup
     labels:
       storepilot.logs: "true"
@@ -45,6 +47,8 @@ services:
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_COPY_DIR: ${BACKUP_COPY_DIR:-}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      BACKUP_DRILL_DAYS: ${BACKUP_DRILL_DAYS:-7}
     volumes:
       - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
       - ./backups:/backups
@@ -123,6 +127,7 @@ services:
       # Set to false in .env when the worker runs, so it handles all background jobs.
       JOB_PROCESSING_ENABLED: ${JOB_PROCESSING_ENABLED:-true}
       JWT_SECRET: ${JWT_SECRET:-}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
     ports:

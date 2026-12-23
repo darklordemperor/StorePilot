@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
+import { ListSkeleton, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -222,6 +223,7 @@ function Timeline() {
       >
         <div aria-busy={isLoading}>
           <ResourceState
+            skeleton={<ListSkeleton rows={6} />}
             isLoading={isLoading}
             error={error}
             isEmpty={!data?.events.length}
@@ -288,6 +290,7 @@ function ApiErrorDiagnostics() {
         </PageAction>
       </form>
       <ResourceState
+        skeleton={<TableSkeleton columns={5} stackOnMobile />}
         isLoading={isLoading}
         error={error}
         isEmpty={!data?.entries.length}

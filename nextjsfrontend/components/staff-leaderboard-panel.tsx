@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { useCallback, useState } from "react";
+import { LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { DataTable, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -89,6 +90,7 @@ export function StaffLeaderboardPanel() {
       }
     >
       <RequestErrorNotice error={resource.error} className="mb-3" />
+      {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={7} rows={3} /></LoadingState> : null}
       {rows.length > 0 ? (
         <DataTable
           columns={[t("name"), t("role"), t("salesOrders"), t("branchNetSales"), "Avg", "Refund %", t("estimatedCommission")]}

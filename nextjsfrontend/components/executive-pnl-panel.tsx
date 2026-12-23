@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { CardsSkeleton, LoadingState } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Section, StatCard } from "@/components/dashboard-ui";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -15,9 +16,11 @@ export function ExecutivePnlPanel() {
     (token: string) => api.executiveSummary(token, activeStoreId || undefined),
     [activeStoreId],
   );
-  const { data } = useApiResource(load);
+  const { data, isLoading } = useApiResource(load);
 
-  if (!data) return null;
+  if (!data) {
+    return isLoading ? <Section title={t("executivePnl")}><LoadingState><CardsSkeleton /></LoadingState></Section> : null;
+  }
 
   const mixEntries = Object.entries(data.paymentMix).filter(([, amount]) => amount > 0);
   const mixTotal = mixEntries.reduce((sum, [, amount]) => sum + amount, 0) || 1;

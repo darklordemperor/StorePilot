@@ -1,32 +1,38 @@
 "use client";
 
 import { Archive, Download, Pencil, Plus, Printer } from "lucide-react";
-import { FormEvent, useCallback, useRef, useState } from "react";
+import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { Pager } from "@/components/pager";
+import { SearchPicker } from "@/components/search-picker";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError, resolveProductImageUrl } from "@/lib/api";
-import type { Branch, Category, InventoryStock, Product, Store, Supplier, UpdateProductInput } from "@/lib/api";
+import type { Branch, Category, Product, Store, Supplier, UpdateProductInput } from "@/lib/api";
 import { useStoreContext } from "@/components/store-context-provider";
 import { ProductCsvImport } from "./product-csv-import";
 import { downloadCsv } from "@/lib/csv";
-import { formatCurrency, productStock } from "@/lib/dashboard-data";
+import { formatCurrency } from "@/lib/dashboard-data";
 import { focusFormField } from "@/lib/focus-form-field";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { useDebounced } from "@/lib/use-debounced";
+import { usePagedList } from "@/lib/use-paged-list";
 
-type ProductsPayload = {
-  products: Product[];
-  inventory: InventoryStock[];
+type ProductLookups = {
   stores: Store[];
   branches: Branch[];
   suppliers: Supplier[];
   categories: Category[];
 };
+type ListPage = { limit: number; offset: number };
+type PickedProduct = { id: string; name: string };
 
+const pickerClass = "mt-2 h-10 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field";
 const maxImageBytes = 2 * 1024 * 1024;
 const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 
@@ -39,11 +45,11 @@ const emptyForm = {
   categoryId: "",
   price: "",
   cost: "",
-  parentProductId: "",
+  parentProduct: null as PickedProduct | null,
   variantSize: "",
   variantColor: "",
   isBundle: false,
-  bundleComponents: [{ componentProductId: "", quantity: "1" }],
+  bundleComponents: [{ product: null as PickedProduct | null, quantity: "1" }],
 };
 type ProductForm = typeof emptyForm;
 
@@ -51,37 +57,51 @@ export default function ProductsPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
   const { activeStoreId, defaultBranchId } = useStoreContext();
-  const loadProducts = useCallback(
-    async (token: string): Promise<ProductsPayload> => {
-      const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
-      const [products, inventory, stores, branches, suppliers, categories] = await Promise.all([
-        api.products(token, scope),
-        api.inventory(token, scope),
+  const loadLookups = useCallback(
+    async (token: string): Promise<ProductLookups> => {
+      const [stores, branches, suppliers, categories] = await Promise.all([
         api.stores(token),
         api.branches(token),
-        api.suppliers(token, scope),
+        api.suppliers(token, activeStoreId ? { storeId: activeStoreId } : undefined),
         api.categories(token),
       ]);
-      return { products, inventory, stores, branches, suppliers, categories };
+      return { stores, branches, suppliers, categories };
     },
     [activeStoreId],
   );
-  const { data, error, isLoading, reload } = useApiResource(loadProducts, `dashboard:products:${activeStoreId || "all"}`);
+  const lookups = useApiResource(loadLookups);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const query = useDebounced(search.trim());
+  const filter = useMemo(
+    () => ({ storeId: activeStoreId || undefined, search: query, categoryId: categoryFilter || undefined }),
+    [activeStoreId, categoryFilter, query],
+  );
+  const loadCurrent = useCallback(
+    (token: string, { limit, offset }: ListPage) => api.products(token, { ...filter, view: "current", limit: limit + 1, offset }),
+    [filter],
+  );
+  const loadArchived = useCallback(
+    (token: string, { limit, offset }: ListPage) => api.products(token, { ...filter, view: "archived", limit: limit + 1, offset }),
+    [filter],
+  );
+  const current = usePagedList(loadCurrent);
+  const archived = usePagedList(loadArchived, { pageSize: 10 });
+  const products = current.items;
+  const loadPicks = useCallback(
+    async (token: string, usableAs: "parent" | "component", { search, limit }: { search: string; limit: number }) => {
+      const items = await api.products(token, { storeId: activeStoreId || undefined, search, limit, usableAs, view: "current" });
+      return { items, hasMore: items.length === limit };
+    },
+    [activeStoreId],
+  );
+  const loadParents = useCallback((token: string, page: { search: string; limit: number }) => loadPicks(token, "parent", page), [loadPicks]);
+  const loadComponents = useCallback((token: string, page: { search: string; limit: number }) => loadPicks(token, "component", page), [loadPicks]);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const query = search.trim().toLowerCase();
-  const categories = (data?.categories ?? []).filter((cat) => !activeStoreId || !cat.storeId || cat.storeId === activeStoreId);
-  const matchingProducts = data?.products.filter(({ name, sku, barcode, description, categoryId, category }) => {
-    if (categoryFilter && categoryId !== categoryFilter) return false;
-    return !query || [name, sku, barcode, description, category?.name].some((value) => value?.toLowerCase().includes(query));
-  }) ?? [];
-  const products = matchingProducts.filter((product) => !product.archivedAt);
-  const archivedProducts = matchingProducts.filter((product) => product.archivedAt);
-  const inventory = data?.inventory ?? [];
-  const stores = data?.stores ?? [];
-  const branches = data?.branches ?? [];
-  const suppliers = (data?.suppliers ?? []).filter((supplier) => !supplier.archivedAt);
+  const categories = (lookups.data?.categories ?? []).filter((cat) => !activeStoreId || !cat.storeId || cat.storeId === activeStoreId);
+  const stores = lookups.data?.stores ?? [];
+  const branches = lookups.data?.branches ?? [];
+  const suppliers = (lookups.data?.suppliers ?? []).filter((supplier) => !supplier.archivedAt);
   const canEdit = canManage(auth?.user.role);
   const canArchive = canDeleteOwnerOnly(auth?.user.role);
   const [createForm, setCreateForm] = useState(emptyForm);
@@ -89,7 +109,8 @@ export default function ProductsPage() {
   const [actionError, setActionError] = useState<ApiError | string>("");
   const [isSaving, setIsSaving] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
-  const [showLabels, setShowLabels] = useState(false);
+  const [labels, setLabels] = useState<Product[] | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
   const [success, setSuccess] = useState<"productAdded" | "productUpdated" | null>(null);
   const [imageFile, setImageFile] = useState<{ name: string; dataUrl: string } | null>(null);
   const [imageFileError, setImageFileError] = useState("");
@@ -164,11 +185,11 @@ export default function ProductsPage() {
         categoryId: product.categoryId ?? "",
         price: Number(product.price).toFixed(2),
         cost: Number(product.cost).toFixed(2),
-        parentProductId: product.parentProductId ?? "",
+        parentProduct: null,
         variantSize: attrs.size ?? "",
         variantColor: attrs.color ?? "",
         isBundle: Boolean(product.isBundle),
-        bundleComponents: [{ componentProductId: "", quantity: "1" }],
+        bundleComponents: emptyForm.bundleComponents,
       };
       setSuccess(null);
       setActionError("");
@@ -184,6 +205,41 @@ export default function ProductsPage() {
     clearImageFile();
     setActionError("");
     focusFormField(productName.current);
+  }
+
+  function reload() {
+    lookups.reload();
+    current.reload();
+    archived.reload();
+  }
+
+  /** Files and labels need every match, not only the page on screen. */
+  async function withEveryMatch(onLoaded: (matches: Product[]) => void) {
+    if (!auth?.accessToken || isExporting) return;
+    setActionError("");
+    setIsExporting(true);
+    try {
+      onLoaded(await api.products(auth.accessToken, { ...filter, view: "current" }));
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
+  function exportProducts(matches: Product[]) {
+    downloadCsv("storepilot-products.csv", [
+      ["SKU", "Barcode", "Name", "Price", "Cost", "Stock", "Status"],
+      ...matches.map((product) => [
+        product.sku,
+        product.barcode ?? "",
+        product.name,
+        product.price,
+        product.cost ?? "",
+        product.stock ?? 0,
+        product.isActive ? "ACTIVE" : "INACTIVE",
+      ]),
+    ]);
   }
 
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
@@ -220,16 +276,14 @@ export default function ProductsPage() {
           cost: form.cost ? Number(form.cost) : undefined,
           storeId,
           isActive: true,
-          parentProductId: form.parentProductId || undefined,
+          parentProductId: form.parentProduct?.id,
           variantAttributes: Object.keys(variantAttributes).length ? variantAttributes : undefined,
           isBundle: form.isBundle || undefined,
           bundleComponents: form.isBundle
             ? form.bundleComponents
-                .filter((c) => c.componentProductId)
-                .map((c) => ({
-                  componentProductId: c.componentProductId,
-                  quantity: Math.max(1, Number(c.quantity) || 1),
-                }))
+                .flatMap(({ product, quantity }) =>
+                  product ? [{ componentProductId: product.id, quantity: Math.max(1, Number(quantity) || 1) }] : [],
+                )
             : undefined,
         });
         if (imageFile) await api.uploadProductImage(auth.accessToken, created.id, imageFile.dataUrl);
@@ -270,29 +324,16 @@ export default function ProductsPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={!products.length}
-            onClick={() =>
-              downloadCsv("storepilot-products.csv", [
-                ["SKU", "Barcode", "Name", "Price", "Cost", "Stock", "Status"],
-                ...products.map((product) => [
-                  product.sku,
-                  product.barcode ?? "",
-                  product.name,
-                  product.price,
-                  product.cost ?? "",
-                  productStock(product, inventory),
-                  product.archivedAt ? "ARCHIVED" : product.isActive ? "ACTIVE" : "INACTIVE",
-                ]),
-              ])
-            }
+            disabled={!products.length || isExporting}
+            onClick={() => void withEveryMatch(exportProducts)}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
           >
             <Download size={16} aria-hidden="true" /> {t("exportCsv")}
           </button>
           <button
             type="button"
-            disabled={!products.length}
-            onClick={() => setShowLabels((current) => !current)}
+            disabled={!products.length || isExporting}
+            onClick={() => (labels ? setLabels(null) : void withEveryMatch(setLabels))}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-control hover:bg-surface-muted disabled:opacity-50"
           >
             <Printer size={16} /> {t("printLabels")}
@@ -377,16 +418,17 @@ export default function ProductsPage() {
             </div>
           ) : null}
           <ResourceState
-            isLoading={isLoading}
-            error={error}
+            skeleton={<TableSkeleton columns={8} stackOnMobile />}
+            isLoading={current.isLoading}
+            error={current.error}
             isEmpty={!products.length}
-            emptyTitle={t(query ? "noMatchingProducts" : "empty")}
-            emptyDescription={t(query ? "noMatchingProductsDescription" : "emptyDescription")}
+            emptyTitle={t(query || categoryFilter ? "noMatchingProducts" : "empty")}
+            emptyDescription={t(query || categoryFilter ? "noMatchingProductsDescription" : "emptyDescription")}
             forbiddenTitle={t("forbidden")}
             forbiddenDescription={t("forbiddenDescription")}
             errorTitle={t("requestFailed")}
             retryLabel={t("retry")}
-            onRetry={reload}
+            onRetry={current.reload}
           >
             <DataTable
               columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canEdit ? [t("actions")] : [])]}
@@ -415,7 +457,7 @@ export default function ProductsPage() {
                 </div>,
                 product.sku ?? "-",
                 formatCurrency(product.price),
-                productStock(product, inventory),
+                product.stock ?? 0,
                 <Badge key="status" tone={product.isActive ? "emerald" : "slate"}>{product.isActive ? t("active") : t("inactive")}</Badge>,
                 ...(canEdit ? [
                   <div key="actions" className="flex flex-wrap gap-1">
@@ -432,6 +474,7 @@ export default function ProductsPage() {
               ])}
             />
           </ResourceState>
+          <Pager {...current} label={t("productPages")} onChange={current.setPage} />
         </Section>
 
         {canEdit ? (
@@ -512,15 +555,16 @@ export default function ProductsPage() {
                 </div>
                 {!editing ? (
                   <>
-                    <label className="block text-sm font-semibold text-foreground-secondary">
-                      {t("parentProduct")}
-                      <select value={form.parentProductId} onChange={(event) => changeField("parentProductId", event.target.value)} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
-                        <option value="">{t("noParentProduct")}</option>
-                        {products.filter((p) => !p.parentProductId && !p.isBundle).map((p) => (
-                          <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
-                        ))}
-                      </select>
-                    </label>
+                    <SearchPicker
+                      label={t("parentProduct")}
+                      selected={form.parentProduct}
+                      placeholder={t("noParentProduct")}
+                      noneLabel={t("noParentProduct")}
+                      describe={(product) => product.sku}
+                      load={loadParents}
+                      onPick={(product) => changeField("parentProduct", product)}
+                      className={pickerClass}
+                    />
                     <label className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
                       <input type="checkbox" checked={form.isBundle} onChange={(event) => changeField("isBundle", event.target.checked)} className="h-4 w-4 rounded border-control-border" />
                       {t("bundleKitToggle")}
@@ -529,26 +573,21 @@ export default function ProductsPage() {
                       <div className="space-y-2">
                         {form.bundleComponents.map((row, idx) => (
                           <div key={idx} className="grid grid-cols-[1fr_72px_auto] items-end gap-2">
-                            <label className="block text-xs font-semibold text-foreground-secondary">
-                              {t("bundleComponent")} #{idx + 1}
-                              <select
-                                value={row.componentProductId}
-                                onChange={(event) =>
-                                  changeField(
-                                    "bundleComponents",
-                                    form.bundleComponents.map((item, i) =>
-                                      i === idx ? { ...item, componentProductId: event.target.value } : item,
-                                    ),
-                                  )
-                                }
-                                className="mt-1 h-10 w-full rounded-md border border-control-border bg-surface px-2 text-xs text-foreground"
-                              >
-                                <option value="">{t("selectProduct")}</option>
-                                {products.filter((p) => !p.isBundle).map((p) => (
-                                  <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
-                                ))}
-                              </select>
-                            </label>
+                            <SearchPicker
+                              label={`${t("bundleComponent")} #${idx + 1}`}
+                              selected={row.product}
+                              placeholder={t("selectProduct")}
+                              disabledIds={new Set(form.bundleComponents.flatMap(({ product }) => (product ? [product.id] : [])))}
+                              describe={(product) => product.sku}
+                              load={loadComponents}
+                              onPick={(product) =>
+                                changeField(
+                                  "bundleComponents",
+                                  form.bundleComponents.map((item, i) => (i === idx ? { ...item, product } : item)),
+                                )
+                              }
+                              className={pickerClass}
+                            />
                             <label className="block text-xs font-semibold text-foreground-secondary">
                               {t("quantity")}
                               <input
@@ -588,7 +627,7 @@ export default function ProductsPage() {
                           onClick={() =>
                             changeField("bundleComponents", [
                               ...form.bundleComponents,
-                              { componentProductId: "", quantity: "1" },
+                              { product: null, quantity: "1" },
                             ])
                           }
                           className="text-xs font-semibold text-primary hover:underline"
@@ -621,7 +660,7 @@ export default function ProductsPage() {
                   </select>
                 </label>
               </fieldset>
-              <RequestErrorNotice error={actionError} />
+              <RequestErrorNotice error={actionError || lookups.error} />
               {success ? <p role="status" className="rounded-md bg-success-surface px-3 py-2 text-sm font-medium text-success">{t(success)}</p> : null}
               <div className="flex gap-2">
                 <button type="submit" disabled={isBusy || (editing ? !hasChanges : !storeId)} className="ui-primary-depth h-10 flex-1 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{t(isSaving ? "loading" : editing ? "saveChanges" : "saveProduct")}</button>
@@ -641,7 +680,7 @@ export default function ProductsPage() {
         )}
       </div>
 
-      {showLabels && products.length ? (
+      {labels ? (
         <div className="mt-6">
           <Section
             title={t("printLabels")}
@@ -656,7 +695,7 @@ export default function ProductsPage() {
             }
           >
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-              {products.map((product) => (
+              {labels.map((product) => (
                 <div key={product.id} className="rounded-md border border-dashed border-ui-border bg-surface p-3 text-center">
                   <div className="truncate text-xs font-bold text-foreground">{product.name}</div>
                   <div className="mt-1 text-base font-extrabold text-primary tabular-nums">{formatCurrency(product.price)}</div>
@@ -696,16 +735,31 @@ export default function ProductsPage() {
         </div>
       ) : null}
 
-      {data && (!query || archivedProducts.length) ? <div className="mt-6">
-        <Section title={t("archivedProducts")}>
-          {archivedProducts.length ? (
-            <DataTable
-              columns={[t("name"), t("sku"), t("stock")]}
-              rows={archivedProducts.map((product) => [product.name, product.sku, productStock(product, inventory)])}
-            />
-          ) : <EmptyState title={t("noArchivedProducts")} description={t("noArchivedProductsDescription")} />}
-        </Section>
-      </div> : null}
+      {!query || archived.items.length ? (
+        <div className="mt-6">
+          <Section title={t("archivedProducts")}>
+            <ResourceState
+              skeleton={<TableSkeleton columns={3} rows={3} />}
+              isLoading={archived.isLoading}
+              error={archived.error}
+              isEmpty={!archived.items.length}
+              emptyTitle={t("noArchivedProducts")}
+              emptyDescription={t("noArchivedProductsDescription")}
+              forbiddenTitle={t("forbidden")}
+              forbiddenDescription={t("forbiddenDescription")}
+              errorTitle={t("requestFailed")}
+              retryLabel={t("retry")}
+              onRetry={archived.reload}
+            >
+              <DataTable
+                columns={[t("name"), t("sku"), t("stock")]}
+                rows={archived.items.map((product) => [product.name, product.sku, product.stock ?? 0])}
+              />
+            </ResourceState>
+            <Pager {...archived} label={t("archivedProductPages")} onChange={archived.setPage} />
+          </Section>
+        </div>
+      ) : null}
     </DashboardShell>
   );
 }

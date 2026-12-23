@@ -1,10 +1,11 @@
 "use client";
 
 import { ApiError } from "@/lib/api";
-import { usePreferences } from "./app-preferences-provider";
-import { EmptyState, ErrorState, LoadingRows } from "./dashboard-ui";
+import { EmptyState, ErrorState } from "./dashboard-ui";
 import { RequestErrorNotice } from "./request-error-notice";
+import { LoadingState, TableSkeleton } from "./skeleton";
 
+/** Shows what was loaded, or why it cannot. A refresh keeps the old content until the new one is there. */
 export function ResourceState({
   isLoading,
   error,
@@ -16,6 +17,7 @@ export function ResourceState({
   errorTitle,
   retryLabel,
   onRetry,
+  skeleton = <TableSkeleton />,
   children,
 }: {
   isLoading: boolean;
@@ -28,12 +30,11 @@ export function ResourceState({
   errorTitle: string;
   retryLabel: string;
   onRetry: () => void;
+  /** What stands in for the content during the first load. */
+  skeleton?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const { t } = usePreferences();
-  if (isLoading) {
-    return <div role="status"><span className="sr-only">{t("loading")}</span><div aria-hidden="true"><LoadingRows /></div></div>;
-  }
+  if (isLoading && isEmpty) return <LoadingState>{skeleton}</LoadingState>;
 
   if (error) {
     const forbidden = error instanceof ApiError && error.status === 403;

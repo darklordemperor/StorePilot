@@ -2,6 +2,7 @@
 
 import { Send } from "lucide-react";
 import { useCallback, useState } from "react";
+import { CardsSkeleton, LoadingState } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
@@ -93,6 +94,7 @@ export function DailyDigestPanel() {
             {sentNotice}
           </p>
         ) : null}
+        {digest.isLoading && !digest.data ? <LoadingState><CardsSkeleton className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" /></LoadingState> : null}
         {summaryData ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label={t("branchNetSales")} value={formatCurrency(summaryData.summary.netSales)} change={t("salesOrders")} tone="blue" />

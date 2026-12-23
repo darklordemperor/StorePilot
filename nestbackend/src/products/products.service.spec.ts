@@ -48,7 +48,11 @@ describe('ProductsService', () => {
     const prisma = {
       product: {
         create: jest.fn().mockResolvedValue(product),
-        findMany: jest.fn().mockResolvedValue([product]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { ...product, inventoryStock: [{ quantity: 4 }, { quantity: 3 }] },
+          ]),
         findUniqueOrThrow: jest.fn().mockResolvedValue(product),
         update: jest.fn().mockResolvedValue(product),
       },
@@ -60,7 +64,7 @@ describe('ProductsService', () => {
     ).resolves.toBe(product);
     await expect(
       service.findAll({ storeId: 's-1', search: 'Latte', page: 1, limit: 10 }),
-    ).resolves.toEqual([product]);
+    ).resolves.toEqual([{ ...product, stock: 7 }]);
     await expect(service.findOne('p-1')).resolves.toBe(product);
     await expect(service.update('p-1', { price: 6 })).resolves.toBe(product);
   });

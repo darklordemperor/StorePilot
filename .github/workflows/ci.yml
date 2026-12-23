@@ -136,6 +136,12 @@ jobs:
       - name: Start the stack and wait until it is healthy
         run: docker compose up -d --wait --wait-timeout 120 backend
 
+      - name: Back up, encrypt and restore the database and images
+        run: |
+          docker compose run --rm -T backup sh /usr/local/bin/backup.sh once
+          docker compose run --rm -T backup sh /usr/local/bin/backup.sh drill
+          sudo sh -c 'ls backups/auto-storepilot-*.dump.gpg backups/auto-storepilot-*-images.tar.gpg'
+
       - name: Show container logs
         if: failure()
         run: docker compose logs --no-color --tail 200

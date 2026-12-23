@@ -31,6 +31,8 @@ type AuthContextValue = {
   logout: () => Promise<void>;
   refresh: () => Promise<AuthState | null>;
   updateUser: (user: AuthUser) => void;
+  /** Ends every session of this user and starts a new one here. */
+  changePassword: (input: { currentPassword: string; newPassword: string }) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -135,6 +137,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     endSession();
   }, []);
 
+  const changePassword = useCallback(
+    async (input: { currentPassword: string; newPassword: string }) => {
+      if (session) signIn(await api.changePassword(session.accessToken, input));
+    },
+    [signIn],
+  );
+
   const updateUser = useCallback((user: AuthUser) => {
     if (session) setSession({ ...session, user: { ...session.user, ...user } });
   }, []);
@@ -148,8 +157,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       refresh: restoreSession,
       updateUser,
+      changePassword,
     }),
-    [auth, isReady, login, register, logout, updateUser],
+    [auth, isReady, login, register, logout, updateUser, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
+import { CardsSkeleton, LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DataTable, Field, PageAction, Section, StatCard } from "@/components/dashboard-ui";
@@ -82,6 +83,7 @@ export function FxRatesPanel() {
             {saving ? t("loading") : t("saveChanges")}
           </PageAction>
         </form>
+        {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={2} rows={3} /></LoadingState> : null}
         {rates.length > 0 ? (
           <DataTable
             columns={["Pair", "Rate"]}
@@ -107,6 +109,7 @@ export function FxRatesPanel() {
           </select>
         }
       >
+        {resource.isLoading && !pnl ? <LoadingState><CardsSkeleton className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" /></LoadingState> : null}
         {pnl ? (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

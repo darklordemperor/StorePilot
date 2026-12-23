@@ -87,8 +87,9 @@ export function LiveEventsProvider({ children }: { children: React.ReactNode }) 
           }
         }
       } catch {
-        setConnected(false);
+        // Handled below, like a stream that the server ends.
       }
+      if (!controller.signal.aborted) setConnected(false);
     }
 
     void listen();

@@ -211,6 +211,7 @@ async function main() {
       orderNumber: 'SO-1001',
       receiptToken: 'demo_so1001_receipt_token',
       status: SalesOrderStatus.COMPLETED,
+      completedAt: new Date(),
       totalAmount: 33.75,
       storeId: store.id,
       branchId: central.id,
@@ -397,8 +398,8 @@ function createStatisticSeedData() {
     productReturnCount: number;
     customerCount: number;
   }> = [];
-  const start = new Date(Date.UTC(2025, 0, 1));
-  const end = new Date(Date.UTC(2026, 5, 30));
+  const end = new Date();
+  const start = new Date(Date.UTC(end.getUTCFullYear() - 1, 0, 1));
   const current = new Date(start);
 
   while (current <= end) {

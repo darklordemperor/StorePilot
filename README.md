@@ -43,6 +43,8 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Observability & Quality Gates: structured JSON request logging with `X-Request-Id`, enriched `/api/health`, owner API error log lookup (`X-Error-Id`), OpenAPI schema contract check (`npm run openapi:check`), PostgreSQL backup/restore script (`scripts/backup-staging.ps1` with `-Staging`), non-root hardened Dockerfiles with `HEALTHCHECK`, Jest + Node LCOV coverage (`sonar-project.properties`), and `jscpd` duplication gate (`npm run lint:cpd`)
 - The customer directory shows net spend and completed purchase counts after refunds. Each customer has paginated purchase history with items and refunded amounts. Owners and managers can save store-specific segments using minimum completed purchases and net spend. Segment membership updates with sales and refunds.
 - The Sales Orders queue searches by order number or customer name and can filter by branch and status through `GET /api/sales-orders` (`search`, `branchId`, `status`)
+- Long lists load one page at a time and search on the server (`GET /api/products`, `/api/inventory-stock/levels`, `/api/stock-movements`, `/api/stock-transfers`). CSV exports still include every match. While a page loads for the first time it shows a skeleton of its own layout, and a refresh keeps the old content on screen
+- Each store sets how much a customer spends per loyalty point and what a point is worth (Settings → Business profile). An order keeps the value that it was made with
 - The queue loads 20 orders per page, and `GET /api/sales-orders/summary` supplies the overall sales cards independently of those filters.
 - Sales CSV exports use the queue search, branch and status plus an inclusive Bangkok order-creation date range. They include all matching pages, original totals and cumulative amounts refunded on each sale.
 - Refund and delete dialogs show the order number and inventory impact before submitting the action.
@@ -56,7 +58,7 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Request a stock transfer with one or more products between active branches of the same store from Inventory. Owners and managers approve or cancel before receipt, and signed-in staff can record receipt. Receipt updates all balances and writes linked OUT and IN entries in one transaction. Approval and receipt both check available stock.
 - Stock movements use explicit product and branch selection. Owners and managers can approve orders and record refunds in the dashboard, with the acting user recorded in the ledger
 - Owners can archive products and branches while keeping existing balances, movement history, and order refunds available
-- Seeded business statistics from January 2025 through June 2026
+- Seeded business statistics from January of last year through today
 - Dashboard graphs for KPI cards, category mix, stacked activity, donut share, and ranked days
 - Branch performance compares completed order counts, gross and net sales, refunds, cancellations, and end-of-period stock for an inclusive Bangkok date range. Refunds and cancellations count on the day they were recorded. For legacy orders the report uses the available movement date or order timestamp. Incomplete stock history is shown with its known subtotal and the number of affected products.
 - Activity history gives owners a searchable timeline of sales order changes, refunds, stock transfers, stock adjustments, and user role changes. Entries retain the actor, affected records, and timestamp after a user or order is removed. Filter by activity type and Bangkok dates. The migration backfills retained operational records with evidence of the action. Role and order edits enter the timeline from the date the migration is deployed.
@@ -155,6 +157,7 @@ ENABLE_SWAGGER=true
 API_THROTTLE_LIMIT=120
 AUTH_THROTTLE_LIMIT=15
 REFRESH_THROTTLE_LIMIT=120
+TRUST_PROXY_HOPS=0
 API_ERROR_LOG_MAX_BYTES=5242880
 ```
 
@@ -194,30 +197,40 @@ npm.cmd --workspace nextjsfrontend run build
 
 ### Backups
 
-With the full stack running, the `backup` service saves the database to `backups/auto-*.dump`
-every `BACKUP_INTERVAL_HOURS` (24), and the uploaded images next to it as `auto-*-images.tar`. It
-restores each database backup into a temporary database before it counts as good, retries a failure
-after 15 minutes, and deletes its files after `BACKUP_KEEP_DAYS` (14). Images kept in S3 are not
-included.
+With the full stack running, the `backup` service saves the database to `backups/auto-*.dump.gpg`
+every `BACKUP_INTERVAL_HOURS` (24), and the uploaded images next to it as `auto-*-images.tar.gpg`.
+It restores each database backup into a temporary database before it counts as good, retries a
+failure after 15 minutes, and deletes its files after `BACKUP_KEEP_DAYS` (14). Images kept in S3
+are not included.
 
-Set `BACKUP_COPY_DIR` in `.env` to keep a second copy away from this computer, for example a
-network share or a folder that OneDrive or Google Drive syncs. The service checks each copy, and
-sends the missing ones later if the folder was not available. The files hold customer data, so
-keep that folder private. Without this setting, all backups are on the same disk as the database.
+`BACKUP_PASSWORD` in `.env` encrypts the files (AES-256, readable with `gpg`). `npm run setup:env`
+creates one for a new `.env`; add it yourself to an older one. **Keep a copy in a password manager:
+without it, nobody can read the backups.** Files keep the password they were made with. Unencrypted
+files from before stay until they are `BACKUP_KEEP_DAYS` old.
 
-Make an extra backup, or restore one (add `-Staging` for `compose.staging.yml`). Restoring
-replaces the current data:
+Set `BACKUP_COPY_DIR` to keep a second copy away from this computer, for example a network share or
+a folder that OneDrive or Google Drive syncs. The service checks each copy, and sends the missing
+ones later if the folder was not available. Without this setting, all backups are on the same disk
+as the database, and the service warns about it in its log and with an alert.
+
+Every `BACKUP_DRILL_DAYS` (7) the service restores the newest saved files, from the second folder if
+there is one. The drill passes when the database restores with its data, no image that it shows is
+missing, and the images equal the ones in use. It does not touch your data.
+
+Make an extra backup, restore one, or run the drill now (add `-Staging` for `compose.staging.yml`).
+Restoring replaces the current data:
 
 ```powershell
 .\scripts\backup-staging.ps1 -Action backup
 .\scripts\backup-staging.ps1 -Action backup -Staging
-.\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\auto-storepilot-YYYYMMDD-HHMMSS.dump
+.\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\auto-storepilot-YYYYMMDD-HHMMSS.dump.gpg
 .\scripts\verify-backup-restore.ps1
 ```
 
-Put the images from a backup back, on this computer or in staging:
+Put the images from a backup back, on this computer or in staging. Delete the decrypted `.tar` afterwards:
 
 ```powershell
+.\scripts\backup-staging.ps1 -Action decrypt -BackupFile .\backups\auto-storepilot-YYYYMMDD-HHMMSS-images.tar.gpg
 tar -xf .\backups\auto-storepilot-YYYYMMDD-HHMMSS-images.tar -C .\nestbackend\uploads
 docker compose --env-file .env.staging -f compose.staging.yml cp .\backups\auto-storepilot_staging-YYYYMMDD-HHMMSS-images.tar backend:/tmp/images.tar
 docker compose --env-file .env.staging -f compose.staging.yml exec backend tar -xf /tmp/images.tar -C /app/uploads
@@ -318,8 +331,8 @@ appear there. Alloy uses the Docker socket, which gives it control of Docker on 
 Alerts go to `ALERT_EMAIL_TO` (through the `SMTP_*` mail server) and to `ALERT_WEBHOOK_URL`
 (Slack, Discord, or any other webhook). With neither set, they only show in Alertmanager. They
 cover the backend being down, 5xx errors, slow responses, failed or waiting background jobs, a
-stopped worker or backup service, failed or missing backups, copies that do not reach the second
-folder, and less than 10% free disk space.
+stopped worker or backup service, failed or missing backups, backups without a password or a second
+folder, copies that do not reach that folder, failed restore drills, and less than 10% free disk space.
 
 ### Email and webhooks
 
@@ -350,11 +363,16 @@ Nginx listens on `http://localhost:8080` by default:
 
 Nginx is only a reverse proxy. It does not mask or rewrite API 400-series errors.
 
+Request limits count each signed-in user separately, and everyone else by address. Behind Nginx,
+set `TRUST_PROXY_HOPS=1` so that the address is the visitor's and not the one of Nginx. Do this
+only when nobody can reach `BACKEND_PORT` directly, because such a visitor could fake an address.
+Staging sets 2, for Nginx and Tailscale Serve.
+
 ### Private staging demo
 
 The staging Compose project uses its own PostgreSQL volume. Its Nginx proxy listens on loopback and serves the app and API on the same origin.
 
-Set `STAGING_DB_PASSWORD` to a random hex string, `STAGING_JWT_SECRET` to a separate random secret, and `STAGING_ORIGIN` to the preview's browser origin in the ignored `.env.staging` file. `SMTP_*` and `BACKUP_COPY_DIR` work there too. Staging has its own daily backups in `backups/auto-storepilot_staging-*`. Set `STOREPILOT_DEMO_PASSWORD` in the current PowerShell session before seeding.
+Set `STAGING_DB_PASSWORD` to a random hex string, `STAGING_JWT_SECRET` to a separate random secret, and `STAGING_ORIGIN` to the preview's browser origin in the ignored `.env.staging` file. `SMTP_*`, `BACKUP_PASSWORD` and `BACKUP_COPY_DIR` work there too. Staging has its own daily backups in `backups/auto-storepilot_staging-*`. Set `STOREPILOT_DEMO_PASSWORD` in the current PowerShell session before seeding.
 
 ```powershell
 docker compose --env-file .env.staging -f compose.staging.yml up -d --build --wait

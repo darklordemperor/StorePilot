@@ -231,7 +231,7 @@ export class StatisticsService {
       where: { storeId: query.storeId },
       orderBy: { date: 'desc' },
     });
-    const latestDate = latest?.date ?? new Date(Date.UTC(2026, 5, 30));
+    const latestDate = latest?.date ?? new Date();
     const period = query.period ?? 'week';
     const range = this.getRange(period, latestDate, query.month, query.year);
     // Without a store, each day adds up every store.

@@ -1,9 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
+  Max,
+  Min,
   Validate,
   ValidatorConstraint,
   type ValidatorConstraintInterface,
@@ -57,6 +60,26 @@ export class StoreOptionalFieldsDto {
   @IsString()
   @Validate(IsIanaTimeZoneConstraint)
   timezone?: string;
+
+  @ApiPropertyOptional({
+    example: 10,
+    description: 'Money spent for each point earned. Zero turns earning off.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000)
+  pointsEarnAmount?: number;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description: 'Money that one point takes off an order.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(1_000_000)
+  pointValue?: number;
 }
 
 export class CreateStoreDto extends StoreOptionalFieldsDto {

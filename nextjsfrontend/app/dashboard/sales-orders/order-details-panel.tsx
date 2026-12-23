@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { DetailsSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
@@ -117,13 +118,14 @@ export function OrderDetailsPanel({ order, canManageOrder, canRemoveDraftItems, 
         </button>
       </header>
 
-      <p role="status" className="sr-only">{isLoading ? t("loading") : ""}</p>
+      <p role="status" className="sr-only">{isLoading && detail ? t("loading") : ""}</p>
       <div aria-busy={isLoading || isSaving} className="space-y-4 p-4 sm:p-6">
         {editingOrder ? (
           <DraftOrderEditor order={editingOrder} canRemove={canRemoveDraftItems} isSaving={isSaving} onSave={saveDraft} onCancel={closeEditor} onReload={reloadOrder} />
         ) : refunding && detail ? (
           <RefundItemsEditor order={detail} onSaved={saveRefund} onReload={reloadOrder} onCancel={closeRefund} onBusyChange={setIsSaving} />
         ) : <ResourceState
+          skeleton={<DetailsSkeleton facts={6} />}
           isLoading={isLoading}
           error={error}
           isEmpty={!detail}

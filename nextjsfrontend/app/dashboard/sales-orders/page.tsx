@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { CardsSkeleton, FormSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -128,7 +129,7 @@ export default function SalesOrdersPage() {
     <DashboardShell title={t("salesOrders")} description={t("salesOrdersDescription")} action={canCreate ? (
       <PageAction disabled={!catalog.data || busy} onClick={() => focusFormField(orderNumber.current)}><Plus size={16} aria-hidden="true" /> {t("newOrder")}</PageAction>
     ) : null}>
-      <ResourceState {...resourceLabels} isLoading={summary.isLoading && !summary.data} error={summary.error} isEmpty={!summary.data} onRetry={summary.reload}>
+      <ResourceState skeleton={<CardsSkeleton count={3} className="grid gap-4 sm:grid-cols-3" />} {...resourceLabels} isLoading={summary.isLoading && !summary.data} error={summary.error} isEmpty={!summary.data} onRetry={summary.reload}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
           <StatCard label={t("salesAfterRefunds")} value={formatCurrency(total)} change={t("completed")} tone="emerald" />
           <StatCard label={t("averageOrder")} value={formatCurrency(count ? total / count : 0)} change={String(count)} tone="blue" />
@@ -141,7 +142,7 @@ export default function SalesOrdersPage() {
           <NewOrderEditor stores={catalog.data.stores} branches={catalog.data.branches.filter((branch) => !branch.archivedAt)} stockRevision={stockRevision} orderNumberRef={orderNumber} busy={busy || catalog.isLoading} saving={creating} onCreate={createOrder} />
         ) : (
           <Section title={t("createOrder")}>
-            {canCreate ? <ResourceState {...resourceLabels} isLoading={catalog.isLoading} error={catalog.error} isEmpty onRetry={catalog.reload}>{null}</ResourceState> : <EmptyState title={t("readOnly")} description={t("forbiddenDescription")} />}
+            {canCreate ? <ResourceState skeleton={<FormSkeleton fields={6} />} {...resourceLabels} isLoading={catalog.isLoading} error={catalog.error} isEmpty onRetry={catalog.reload}>{null}</ResourceState> : <EmptyState title={t("readOnly")} description={t("forbiddenDescription")} />}
           </Section>
         )}
       </div>

@@ -7,32 +7,12 @@ import {
   activeBranchCount,
   formatCurrency,
   formatDateTime,
-  inventoryValue,
-  lowStockCount,
   movementQuantity,
-  productStock,
   setActiveStoreFormatting,
-  totalInventoryValue,
   totalSales,
 } from "../lib/dashboard-data.ts";
 import { salesOrderStatusLabels, translations } from "../lib/i18n.ts";
 import { canAdminUsers, canCreateSales, canDeleteOwnerOnly, canManage } from "../lib/roles.ts";
-import { inventoryReorderRows } from "../app/dashboard/inventory/inventory-reorder-data.ts";
-
-test("reorder suggestions respect branch targets, zero balances and archived records", () => {
-  const product = { id: "p", name: "Coffee", isActive: true };
-  const branch = (id) => ({ id, name: id });
-  const stock = (branchId, quantity) => ({ productId: "p", branchId, quantity, product, branch: branch(branchId) });
-  const rule = (branchId, minimum, target) => ({ productId: "p", branchId, minimum, target, product, branch: branch(branchId) });
-  const rows = inventoryReorderRows([
-    stock("at-minimum", 4), stock("above-minimum", 8), stock("default", 10),
-    { ...stock("archived", 0), branch: { ...branch("archived"), archivedAt: "2026-01-01" } },
-  ], [rule("at-minimum", 4, 12), rule("above-minimum", 4, 12), rule("no-balance", 0, 3)]);
-
-  assert.deepEqual(rows.map(({ branch, isLow, quantity, needed }) => [branch, isLow, quantity, needed]), [
-    ["at-minimum", true, 4, 8], ["above-minimum", false, 8, 0], ["default", true, 10, 1], ["archived", false, 0, 0], ["no-balance", true, 0, 3],
-  ]);
-});
 
 test("encodes Thai CSV text, preserves delimiters and neutralizes spreadsheet formulas", () => {
   const csv = encodeCsv([["สินค้า", "ยอดคืนเงิน"], ['Coffee, "iced"', "12.50"], [" =SUM(1)", 3]]);
@@ -127,17 +107,6 @@ test("dashboard-data formats active store currency/timezone and aggregates metri
   assert(formatDateTime("2026-12-07T01:00:00Z").length > 0);
   assert(formatDateTime("2026-12-07T01:00:00Z", "Invalid/Zone").length > 0);
   setActiveStoreFormatting({});
-
-  const prod = { id: "p1", price: "25.00" };
-  const inv = [
-    { productId: "p1", quantity: 4, product: prod },
-    { productId: "p1", quantity: 12, product: prod },
-    { productId: "p2", quantity: 2 },
-  ];
-  assert.equal(productStock(prod, inv), 16);
-  assert.equal(inventoryValue(inv[0]), 100);
-  assert.equal(totalInventoryValue(inv), 400);
-  assert.equal(lowStockCount(inv), 2);
 
   assert.equal(
     activeBranchCount([], [{ id: "b1", archivedAt: null }, { id: "b2", archivedAt: "2026-01-01" }]),

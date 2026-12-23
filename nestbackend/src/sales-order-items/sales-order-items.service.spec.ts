@@ -53,6 +53,7 @@ describe('SalesOrderItemsService', () => {
       totalAmount: 20,
       promoCodeId: null,
       pointsRedeemed: 0,
+      pointValue: new Decimal(1),
       discountAmount: new Decimal(5),
       manualDiscount: new Decimal(5),
       taxRate: new Decimal(10),

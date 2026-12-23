@@ -2,6 +2,7 @@
 
 import { Gift, Plus } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
+import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -96,6 +97,7 @@ export default function GiftCardsPage() {
         <Section title={t("giftCards")}>
           <RequestErrorNotice error={actionError} />
           <ResourceState
+            skeleton={<TableSkeleton columns={5} stackOnMobile />}
             isLoading={cards.isLoading}
             error={cards.error}
             isEmpty={!rows.length}

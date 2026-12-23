@@ -2,6 +2,7 @@
 
 import { Download, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -261,6 +262,7 @@ function PurchaseOrderQueue({ revision, select }: { revision: number; select: (i
         </form>
       </div>
       <ResourceState
+        skeleton={<TableSkeleton columns={7} stackOnMobile />}
         {...labels}
         isLoading={orders.isLoading}
         error={orders.error}

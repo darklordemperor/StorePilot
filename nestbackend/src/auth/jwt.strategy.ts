@@ -3,12 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { activeSessionWhere } from './active-session';
 import { resolveJwtKeyring, resolveSecretForToken } from './jwt-keyring';
 
 export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
+  /** The refresh token family, so that ending a session also ends this token. */
+  sid: string;
 }
 
 @Injectable()
@@ -36,6 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
+    if (!payload.sid) throw new UnauthorizedException('Session has ended');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
@@ -45,6 +49,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         isBanned: true,
         storeId: true,
         branchId: true,
+        refreshTokens: {
+          where: activeSessionWhere(payload.sid),
+          take: 1,
+          select: { id: true },
+        },
       },
     });
 
@@ -53,6 +62,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         user?.isBanned ? 'Your account is banned' : 'User no longer exists',
       );
     }
+    if (!user.refreshTokens.length) {
+      throw new UnauthorizedException('Session has ended');
+    }
 
     return {
       userId: user.id,
@@ -60,6 +72,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       role: user.role,
       storeId: user.storeId,
       branchId: user.branchId,
+      sessionId: payload.sid,
     };
   }
 }

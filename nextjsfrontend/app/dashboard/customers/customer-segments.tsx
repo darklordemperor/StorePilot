@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -196,6 +197,7 @@ export function CustomerSegments({
           </p>
         ) : null}
         <ResourceState
+          skeleton={<TableSkeleton columns={5} rows={3} stackOnMobile />}
           {...labels}
           isLoading={isLoading}
           error={error}

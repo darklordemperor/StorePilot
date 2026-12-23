@@ -3,6 +3,7 @@
 import { Archive, Building2, MapPin, Plus } from "lucide-react";
 import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { TableSkeleton } from "@/components/skeleton";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ApiError } from "@/lib/api";
 import { Badge, DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
@@ -85,14 +86,15 @@ export default function StoresPage() {
       action={canEdit ? <PageAction onClick={() => focusFormField(firstField.current)}><Plus size={16} /> {t("addBranch")}</PageAction> : null}
     >
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label={t("stores")} value={String(stores.length)} change={canCreateStore ? t("management") : t("readOnly")} tone="blue" />
-        <StatCard label={t("branch")} value={String(activeBranchCount(stores, branches))} change={t("active")} tone="emerald" />
+        <StatCard label={t("stores")} value={isLoading && !data ? null : String(stores.length)} change={canCreateStore ? t("management") : t("readOnly")} tone="blue" />
+        <StatCard label={t("branch")} value={isLoading && !data ? null : String(activeBranchCount(stores, branches))} change={t("active")} tone="emerald" />
         <StatCard label={t("management")} value={canEdit ? t("active") : t("readOnly")} change={auth?.user.role ?? "STAFF"} tone="amber" />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("branchDirectory")} aside={<MapPin size={16} className="text-foreground-muted" />}>
           <ResourceState
+            skeleton={<TableSkeleton columns={6} />}
             isLoading={isLoading}
             error={error}
             isEmpty={!branches.length}

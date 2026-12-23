@@ -14,7 +14,6 @@ import {
 } from '../common/image-upload.util';
 import { assertStoreAccess } from '../common/tenant-scope';
 import {
-  PaginationQueryDto,
   resolveCursorOption,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
@@ -25,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BulkPriceUpdateDto } from './dto/bulk-price-update.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ImportProductsDto } from './dto/import-products.dto';
+import type { ProductsQueryDto } from './dto/products-query.dto';
 import { SellableProductsQueryDto } from './dto/sellable-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
@@ -58,32 +58,43 @@ export class ProductsService {
     });
   }
 
-  findAll(query?: PaginationQueryDto) {
-    const where: Record<string, unknown> = {};
-
-    if (query?.storeId) {
-      where.storeId = query.storeId;
-    }
-
-    if (query?.search?.trim()) {
-      const search = query.search.trim();
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { sku: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
-    }
-
+  /** Every match, or one page of them. `stock` is the total of all branches. */
+  async findAll(query: ProductsQueryDto = {}) {
+    const search = query.search?.trim();
+    const contains = { contains: search, mode: 'insensitive' as const };
     const cursor = resolveCursorOption(query);
-
-    return this.prisma.product.findMany({
-      where,
-      take: query?.limit,
+    const products = await this.prisma.product.findMany({
+      where: {
+        storeId: query.storeId,
+        categoryId: query.categoryId,
+        archivedAt:
+          query.view && (query.view === 'archived' ? { not: null } : null),
+        isBundle: query.usableAs ? false : undefined,
+        parentProductId: query.usableAs === 'parent' ? null : undefined,
+        OR: search
+          ? [
+              { name: contains },
+              { sku: contains },
+              { barcode: contains },
+              { description: contains },
+              { category: { name: contains } },
+            ]
+          : undefined,
+      },
+      take: query.limit,
       skip: resolvePaginationSkip(query),
       ...(cursor ? { cursor } : {}),
-      orderBy: { createdAt: 'desc' },
-      include: { store: true, category: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: {
+        store: true,
+        category: true,
+        inventoryStock: { select: { quantity: true } },
+      },
     });
+    return products.map(({ inventoryStock, ...product }) => ({
+      ...product,
+      stock: inventoryStock.reduce((sum, { quantity }) => sum + quantity, 0),
+    }));
   }
 
   /** What an order form needs, without loading the whole catalogue. */

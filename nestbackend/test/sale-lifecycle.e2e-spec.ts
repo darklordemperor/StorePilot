@@ -3,9 +3,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
+import { CashShiftsService } from '../src/cash-shifts/cash-shifts.service';
 import { CustomersService } from '../src/customers/customers.service';
 import { PaymentMethod, Role } from '../src/generated/prisma/enums';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { StoresService } from '../src/stores/stores.service';
 import { ProductsService } from '../src/products/products.service';
 import { SalesOrderItemsService } from '../src/sales-order-items/sales-order-items.service';
 import { SalesOrdersService } from '../src/sales-orders/sales-orders.service';
@@ -87,6 +89,7 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
       await prisma.customerPointEntry.deleteMany({
         where: { customer: { storeId } },
       });
+      await prisma.cashShift.deleteMany({ where: { branchId } });
       await prisma.salesRefund.deleteMany({ where: { branchId } });
       await prisma.salesOrder.deleteMany({ where: { storeId } });
       await prisma.inventoryStock.deleteMany({ where: { branchId } });
@@ -121,6 +124,88 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
       },
       userId,
     );
+
+  const cashier = () => ({
+    userId,
+    email: 'life@storepilot.local',
+    role: Role.OWNER,
+    storeId,
+  });
+  const openShift = () =>
+    app.get(CashShiftsService).open({ branchId, openingFloat: 0 }, cashier());
+  const closeShift = async (id: string) =>
+    Number(
+      (
+        await app
+          .get(CashShiftsService)
+          .close(id, { countedCash: 0 }, cashier())
+      ).expectedCash,
+    );
+
+  it('counts money in the shift that handled it, and keeps old reports the same', async () => {
+    const first = await openShift();
+    const [sale, cancelled, credited] = [
+      await sell(),
+      await sell(),
+      await sell(),
+    ];
+    const draft = await sell({ status: 'DRAFT' });
+    expect(await closeShift(first.id)).toBe(300);
+    const report = async () => ({
+      ...(await app.get(CashShiftsService).zReport(first.id, cashier())),
+      shift: undefined,
+    });
+    const before = await report();
+
+    const second = await openShift();
+    await refundUnits(sale, 1);
+    await setStatus(cancelled.id, 'CANCELLED');
+    await setStatus(draft.id, 'COMPLETED');
+    await orders.refund(
+      credited.id,
+      {
+        refundId: randomUUID(),
+        items: [{ salesOrderItemId: credited.items[0].id, quantity: 1 }],
+        refundToGiftCard: true,
+      },
+      userId,
+    );
+    // -50 refund, -100 cancelled, +100 approved draft; the store credit is no cash.
+    expect(await closeShift(second.id)).toBe(-50);
+    expect(await report()).toEqual(before);
+  });
+
+  it('loses no sale that is saved while the shift closes', async () => {
+    const first = await openShift();
+    const sales = Array.from({ length: 12 }, () => sell());
+    await delay(15);
+    const [early] = await Promise.all([closeShift(first.id), ...sales]);
+    const second = await openShift();
+    const late = await Promise.all([sell(), closeShift(second.id)]);
+    const third = await openShift();
+    const rest = await closeShift(third.id);
+    const between = await prisma.salesOrder.count({
+      where: {
+        branchId,
+        completedAt: { gt: (await shiftEnd(first.id))!, lt: second.openedAt },
+      },
+    });
+    const between2 = await prisma.salesOrder.count({
+      where: {
+        branchId,
+        completedAt: { gt: (await shiftEnd(second.id))!, lt: third.openedAt },
+      },
+    });
+    // Sales without an open shift belong to none; every other one is counted.
+    expect(early + late[1] + rest + (between + between2) * 100).toBe(1_300);
+    const opened = await Promise.allSettled([openShift(), openShift()]);
+    expect(opened.filter(({ status }) => status === 'fulfilled')).toHaveLength(
+      1,
+    );
+  });
+
+  const shiftEnd = async (id: string) =>
+    (await prisma.cashShift.findUniqueOrThrow({ where: { id } })).closedAt;
 
   async function issueCard(balance: number) {
     const code = `GC-${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -373,6 +458,44 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
 
     await setStatus(draft.id, 'CANCELLED');
     expect(await pointBalance(customerId)).toBe(200);
+  });
+
+  it('earns and spends points at the rate of the store', async () => {
+    const stores = app.get(StoresService);
+    const customerId = await customerWithPoints(200);
+    const rate = (pointsEarnAmount: number, pointValue: number) =>
+      stores.update(storeId, { pointsEarnAmount, pointValue });
+    try {
+      await rate(25, 0.5);
+      // 100 - 40 points x 0.5 = 80, which earns 3 points.
+      const draft = await sell({
+        customerId,
+        pointsToRedeem: 40,
+        status: 'DRAFT',
+      });
+      expect(Number(draft.totalAmount)).toBe(80);
+      await setStatus(draft.id, 'COMPLETED');
+      expect(await pointBalance(customerId)).toBe(163);
+
+      // A new rate does not change a sale that was made before it.
+      const older = await sell({
+        customerId,
+        pointsToRedeem: 40,
+        status: 'DRAFT',
+      });
+      await rate(0, 2);
+      const items = app.get(SalesOrderItemsService);
+      await items.update(older.items[0].id, { quantity: 1 }, userId);
+      const repriced = await prisma.salesOrder.findUniqueOrThrow({
+        where: { id: older.id },
+      });
+      expect(Number(repriced.totalAmount)).toBe(30);
+      await setStatus(older.id, 'COMPLETED');
+      // Earning is off now.
+      expect(await pointBalance(customerId)).toBe(123);
+    } finally {
+      await rate(10, 1);
+    }
   });
 
   it('finds products for an order by code or name, with stock at the branch', async () => {

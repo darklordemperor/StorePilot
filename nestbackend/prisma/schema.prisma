@@ -251,6 +251,10 @@ model Store {
   description      String?
   currency         String            @default("USD")
   timezone         String            @default("Asia/Bangkok")
+  /// Money spent for each point earned. Zero turns earning off.
+  pointsEarnAmount Decimal           @default(10) @db.Decimal(18, 2)
+  /// Money that one point takes off an order.
+  pointValue       Decimal           @default(1) @db.Decimal(18, 2)
   branches         Branch[]
   users            User[]
   categories       Category[]
@@ -640,6 +644,8 @@ model SalesOrder {
   paymentMethod  PaymentMethod        @default(CASH)
   promoCodeId    String?
   pointsRedeemed Int                  @default(0)
+  /// What a point took off this sale. The store's rate can change later.
+  pointValue     Decimal              @default(1) @db.Decimal(18, 2)
   giftCardId     String?
   idempotencyKey String?
   requestHash    String?
@@ -661,6 +667,8 @@ model SalesOrder {
   giftCardTransactions GiftCardTransaction[]
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
+  completedAt    DateTime?            @db.Timestamptz(3)
+  cancelledAt    DateTime?            @db.Timestamptz(3)
 
   @@unique([storeId, orderNumber])
   @@unique([storeId, idempotencyKey])
@@ -670,6 +678,8 @@ model SalesOrder {
   @@index([customerId, status, createdAt, id])
   @@index([storeId, status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([branchId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([branchId, completedAt])
+  @@index([branchId, cancelledAt])
   @@index([userId])
   @@index([promoCodeId])
   @@index([giftCardId])
@@ -700,6 +710,8 @@ model SalesRefund {
   branchId       String
   userId         String?
   amount         Decimal
+  /// Paid back as store credit, so no money left the drawer.
+  toGiftCard     Boolean           @default(false)
   createdAt      DateTime          @default(now()) @db.Timestamptz(3)
   salesOrder     SalesOrder?       @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   branch         Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)

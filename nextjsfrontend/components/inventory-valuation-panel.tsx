@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { useCallback, useState } from "react";
+import { CardsSkeleton, LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Badge, DataTable, Section, StatCard } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -74,6 +75,7 @@ export function InventoryValuationPanel() {
       }
     >
       <RequestErrorNotice error={resource.error} className="mb-3" />
+      {resource.isLoading && !data ? <LoadingState><div className="space-y-4"><CardsSkeleton className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" /><TableSkeleton columns={6} /></div></LoadingState> : null}
       {data ? (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

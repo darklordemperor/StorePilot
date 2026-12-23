@@ -1,15 +1,50 @@
+"use client";
+
 import { BarChart3 } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { AppChromeControls } from "./app-chrome-controls";
+import { CardsSkeleton, ChartSkeleton, FormSkeleton, ListSkeleton, LoadingState, ReceiptSkeleton, SkeletonBlock, StatisticsSkeleton, TableSkeleton } from "./skeleton";
 
-function SkeletonBlock({ className = "" }: { className?: string }) {
-  return (
-    <div
-      className={`animate-pulse rounded-md bg-placeholder ${className}`}
-    />
-  );
-}
+const threeCards = <CardsSkeleton count={3} className="grid gap-4 md:grid-cols-3" />;
+const tableAndForm = (
+  <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <TableSkeleton columns={6} stackOnMobile />
+    <FormSkeleton fields={5} />
+  </div>
+);
+const layouts: Record<string, React.ReactNode> = {
+  "/dashboard": <StatisticsSkeleton />,
+  "/dashboard/settings": (
+    <div className="grid gap-6 xl:grid-cols-2">
+      <FormSkeleton fields={5} />
+      <FormSkeleton fields={5} />
+    </div>
+  ),
+  "/dashboard/branch-performance": (
+    <div className="space-y-6">
+      <ChartSkeleton />
+      <TableSkeleton columns={6} stackOnMobile />
+    </div>
+  ),
+  "/dashboard/activity": <ListSkeleton rows={8} />,
+  "/dashboard/purchases": <TableSkeleton columns={6} stackOnMobile />,
+  "/dashboard/inventory/counts": <TableSkeleton columns={6} stackOnMobile />,
+  "/dashboard/products": tableAndForm,
+  "/dashboard/stock-movements": tableAndForm,
+  "/dashboard/gift-cards": tableAndForm,
+  "/dashboard/cash-shifts": tableAndForm,
+};
 
+/** Stands in for a dashboard page until its code and the session are ready. */
 export function DashboardSkeleton() {
+  const pathname = usePathname();
+  if (/\/(print|receipt)$/.test(pathname)) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+        <LoadingState><ReceiptSkeleton /></LoadingState>
+      </main>
+    );
+  }
   return (
     <div className="min-h-screen bg-background text-foreground">
       <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-ui-border bg-surface shadow-ui-card lg:flex lg:flex-col">
@@ -59,39 +94,9 @@ export function DashboardSkeleton() {
         </header>
 
         <main className="px-5 py-6 lg:px-8">
-          <span className="sr-only">Loading dashboard</span>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="rounded-md border border-ui-border bg-surface p-5 shadow-ui-card"
-              >
-                <SkeletonBlock className="h-4 w-24" />
-                <SkeletonBlock className="mt-4 h-8 w-20" />
-                <SkeletonBlock className="mt-5 h-6 w-28" />
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 rounded-md border border-ui-border bg-surface shadow-ui-card">
-            <div className="border-b border-ui-border px-5 py-4">
-              <SkeletonBlock className="h-5 w-40" />
-            </div>
-            <div className="space-y-3 p-5">
-              {[0, 1, 2, 3, 4].map((item) => (
-                <div
-                  key={item}
-                  className="grid grid-cols-5 gap-3 rounded-md border border-ui-border p-4"
-                >
-                  <SkeletonBlock className="h-4" />
-                  <SkeletonBlock className="h-4" />
-                  <SkeletonBlock className="h-4" />
-                  <SkeletonBlock className="h-4" />
-                  <SkeletonBlock className="h-4" />
-                </div>
-              ))}
-            </div>
-          </div>
+          <LoadingState>
+            {layouts[pathname] ?? <div className="space-y-6">{threeCards}{tableAndForm}</div>}
+          </LoadingState>
         </main>
       </div>
     </div>

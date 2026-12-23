@@ -60,7 +60,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard/expenses", labelKey: "expenses", icon: Receipt },
   { href: "/dashboard/gift-cards", labelKey: "giftCards", icon: Gift },
   { href: "/dashboard/activity", labelKey: "activityHistory", icon: History, roles: ["OWNER"] },
-  { href: "/dashboard/settings", labelKey: "settings", icon: Settings, roles: ["OWNER"] },
+  { href: "/dashboard/settings", labelKey: "settings", icon: Settings },
 ];
 
 const SIDEBAR_WIDTH_KEY = "storepilot.sidebarWidth";

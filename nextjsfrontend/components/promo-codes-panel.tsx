@@ -2,6 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
+import { LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -119,6 +120,7 @@ export function PromoCodesPanel() {
             </PageAction>
           </form>
         ) : null}
+        {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={6} rows={3} /></LoadingState> : null}
         {codes.length > 0 ? (
           <DataTable
             columns={[t("code"), t("value"), t("minOrderAmount"), t("maxUses"), t("status"), t("actions")]}

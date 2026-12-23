@@ -2688,10 +2688,26 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       .send({ refreshToken: rt2 })
       .expect(401);
 
-    const changed = await http
+    // The access tokens of the ended session stop working too.
+    const change = {
+      currentPassword: initialPassword,
+      newPassword: 'newpassword456',
+    };
+    await http
       .patch('/api/auth/password')
       .auth(acc1, { type: 'bearer' })
-      .send({ currentPassword: initialPassword, newPassword: 'newpassword456' })
+      .send(change)
+      .expect(401);
+    const signedIn = await http
+      .post('/api/auth/login')
+      .send({ email, password: initialPassword })
+      .expect(201);
+    const changed = await http
+      .patch('/api/auth/password')
+      .auth((signedIn.body as { accessToken: string }).accessToken, {
+        type: 'bearer',
+      })
+      .send(change)
       .expect(200);
     expect((changed.body as { accessToken: string }).accessToken).toBeTruthy();
 

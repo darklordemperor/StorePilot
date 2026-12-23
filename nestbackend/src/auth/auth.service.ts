@@ -516,10 +516,10 @@ export class AuthService {
 
   private async createAuthResponse(
     user: AuthUserRecord,
-    familyId?: string,
+    familyId: string = randomUUID(),
     db: Prisma.TransactionClient = this.prisma,
   ) {
-    const accessToken = await this.signAccessToken(user);
+    const accessToken = await this.signAccessToken(user, familyId);
     const refreshToken = this.createRefreshToken();
     const refreshTokenHash = this.hashRefreshToken(refreshToken);
     const expiresAt = new Date();
@@ -527,7 +527,7 @@ export class AuthService {
 
     await db.refreshToken.create({
       data: {
-        familyId: familyId ?? randomUUID(),
+        familyId,
         tokenHash: refreshTokenHash,
         expiresAt,
         userId: user.id,
@@ -541,11 +541,12 @@ export class AuthService {
     };
   }
 
-  private signAccessToken(user: AuthUserRecord) {
+  private signAccessToken(user: AuthUserRecord, sessionId: string) {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
       role: user.role,
+      sid: sessionId,
     };
 
     return this.jwtService.signAsync(payload, {

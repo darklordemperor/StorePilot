@@ -4,6 +4,7 @@ import { Download, Plus, Trash2, Users } from "lucide-react";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { FormSkeleton, TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -47,6 +48,7 @@ export default function CustomersPage() {
     [search, effectiveStoreId, segmentId, page],
   );
   const directory = useApiResource(loadDirectory);
+  const noNumber = directory.isLoading ? null : "—";
   const customerStores = stores.data ?? [];
   const groups = segments.data ?? [];
   const topCustomer = directory.data?.topCustomer;
@@ -152,19 +154,19 @@ export default function CustomersPage() {
       <div className="grid gap-4 md:grid-cols-3">
         <StatCard
           label={t("customers")}
-          value={directory.data ? String(directory.data.total) : "—"}
+          value={directory.data ? String(directory.data.total) : noNumber}
           change={t("active")}
           tone="emerald"
         />
         <StatCard
           label={t("customerPurchaseCount")}
-          value={directory.data ? String(directory.data.purchases) : "—"}
+          value={directory.data ? String(directory.data.purchases) : noNumber}
           change={t("completed")}
           tone="blue"
         />
         <StatCard
           label={t("topAccount")}
-          value={topCustomer?.name ?? "—"}
+          value={topCustomer?.name ?? noNumber}
           change={topCustomer ? formatCurrency(topCustomer.netSpend) : "—"}
           tone="amber"
         />
@@ -242,6 +244,7 @@ export default function CustomersPage() {
             </div>
             <RequestErrorNotice error={actionError} className="mb-3 text-sm text-danger" />
             <ResourceState
+              skeleton={<TableSkeleton columns={5} stackOnMobile />}
               {...labels}
               isLoading={directory.isLoading}
               error={directory.error}
@@ -325,6 +328,7 @@ export default function CustomersPage() {
         <Section title={t("customerProfile")}>
           {canEdit ? (
             <ResourceState
+              skeleton={<FormSkeleton fields={5} />}
               {...labels}
               isLoading={stores.isLoading}
               error={stores.error}

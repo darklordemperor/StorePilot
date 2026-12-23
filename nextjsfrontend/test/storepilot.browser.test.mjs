@@ -275,8 +275,8 @@ test('reuses fresh reads across navigation and reviews the mobile dashboard by r
     await signIn(page, 'owner');
     await openDashboardPage(page, '/dashboard/products');
     await page.getByRole('heading', { name: 'Product catalog' }).waitFor();
-    await page.getByText('Cold Brew Coffee', { exact: true }).first().waitFor();
-    const productReads = () => requests.filter((url) => url.pathname === '/api/products' && !url.search).length;
+    await page.getByRole('row').nth(1).waitFor();
+    const productReads = () => requests.filter((url) => url.pathname === '/api/products').length;
     const initial = productReads();
     assert(initial > 0);
     await openDashboardPage(page, ordersRoute);
@@ -286,6 +286,8 @@ test('reuses fresh reads across navigation and reviews the mobile dashboard by r
     await queue(page).getByRole('row').nth(1).waitFor();
     const reads = queueReadCount();
     await openDashboardPage(page, '/dashboard/products');
+    await page.getByRole('row').nth(1).waitFor();
+    assert.equal(productReads(), initial);
     await openDashboardPage(page, ordersRoute);
     await queue(page).getByRole('row').nth(1).waitFor();
     assert.equal(queueReadCount(), reads);
@@ -297,9 +299,8 @@ test('reuses fresh reads across navigation and reviews the mobile dashboard by r
       await page.route('**/api/events/stream**', (route) => route.abort());
       const english = role === 'manager';
       await signIn(page, role, english ? 'en' : 'th');
-      const routes = ['products', 'stores', 'inventory', 'purchases', 'stock-movements', 'customers', 'sales-orders'];
-      if (role === 'owner') routes.push('settings');
-      else assert.equal(await page.getByRole('navigation').getByRole('link', { name: english ? 'Settings' : 'ตั้งค่า' }).count(), 0);
+      const routes = ['products', 'stores', 'inventory', 'purchases', 'stock-movements', 'customers', 'sales-orders', 'settings'];
+      await page.getByRole('navigation').getByRole('link', { name: english ? 'Settings' : 'ตั้งค่า' }).first().waitFor();
       await screenshot(page, `${role}/overview-mobile`);
 
       for (const route of routes) {
@@ -413,12 +414,13 @@ test('staff move multiple transfer items after manager approval and managers can
     await form.getByRole('combobox', { name: 'Source branch' }).selectOption(source.id);
     assert.equal(await form.getByRole('combobox', { name: 'Destination branch' }).locator(`option[value="${source.id}"]`).count(), 0);
     await form.getByRole('combobox', { name: 'Destination branch' }).selectOption(destination.id);
-    await form.getByRole('combobox', { name: 'Product' }).selectOption(product.id);
+    await pick(form.getByRole('combobox', { name: 'Product' }), product);
+    await form.getByText(`Available stock ${stockBefore[0]}`).waitFor();
     await form.getByRole('spinbutton', { name: 'Qty' }).fill('4');
     await form.getByRole('button', { name: 'Add item' }).tap();
     const secondProduct = form.getByRole('combobox', { name: 'Product' }).nth(1);
     assert(await secondProduct.evaluate((input) => input === document.activeElement));
-    await secondProduct.selectOption(pastry.id);
+    await pick(secondProduct, pastry);
     await form.getByRole('spinbutton', { name: 'Qty' }).nth(1).fill('2');
     await screenshot(form, 'transfer-request-mobile');
     const created = writeResponse(page, '/stock-transfers', 'POST');
@@ -488,7 +490,7 @@ test('manager sets branch reorder levels and staff can see the suggested repleni
     await openDashboardPage(page, route);
     const editor = page.getByRole('form', { name: 'Reorder rules' });
     await editor.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
-    await editor.getByRole('combobox', { name: 'Product', exact: true }).selectOption(product.id);
+    await pick(field(editor, 'Product'), product);
     await editor.getByRole('spinbutton', { name: 'Minimum stock' }).fill(String(onHand));
     await editor.getByRole('spinbutton', { name: 'Target stock' }).fill(String(onHand + 9));
     const saved = writeResponse(page, '/inventory-stock/reorder-rules', 'PUT');
@@ -536,11 +538,11 @@ test('manager places a purchase order and staff receives it in two deliveries af
     await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
     await page.getByRole('textbox', { name: 'Purchase order number' }).fill(orderNumber);
     await page.getByRole('combobox', { name: 'Supplier', exact: true }).selectOption(supplier.id);
-    await page.getByRole('combobox', { name: 'Product', exact: true }).selectOption(coffee.id);
+    await pick(field(page, 'Product'), coffee);
     await page.getByRole('spinbutton', { name: 'Qty', exact: true }).fill('3');
     await page.getByRole('spinbutton', { name: 'Unit cost', exact: true }).fill('15.25');
     await page.getByRole('button', { name: 'Add product' }).click();
-    await page.getByRole('combobox', { name: 'Product', exact: true }).last().selectOption(pastry.id);
+    await pick(field(page, 'Product').last(), pastry);
     await page.getByRole('spinbutton', { name: 'Qty', exact: true }).last().fill('2');
     await page.getByRole('spinbutton', { name: 'Unit cost', exact: true }).last().fill('5.50');
     await screenshot(page, 'purchasing-manager-create-order');
@@ -632,8 +634,11 @@ test('staff submits a physical count and a manager reconciles differences or req
     await openCounts(page);
     await page.getByRole('button', { name: 'Start stock count' }).tap();
     await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
-    await page.getByRole('checkbox', { name: `${coffee.name} ${coffee.sku}`, exact: true }).check();
-    await page.getByRole('checkbox', { name: `${pastry.name} ${pastry.sku}`, exact: true }).check();
+    for (const item of [coffee, pastry]) {
+      await page.getByRole('searchbox', { name: 'Search products by name or SKU' }).fill(item.sku);
+      await page.getByRole('checkbox', { name: `${item.name} ${item.sku}`, exact: true }).check();
+    }
+    await page.getByText('Products selected 2/100').waitFor();
     const opened = writeResponse(page, '/stock-counts', 'POST');
     await page.getByRole('button', { name: 'Start stock count' }).tap();
     assert.equal((await opened).status(), 201);
@@ -1547,6 +1552,62 @@ test('a new account starts after its email is confirmed, and an owner can set it
   });
 });
 
+test('staff change their own password in Settings, which signs out their other devices', { timeout: 60_000 }, async () => {
+  const email = `settings-${randomUUID().slice(0, 8)}@storepilot.local`;
+  const signInByApi = (password) => call('/auth/login', { method: 'POST', data: { email, password } });
+  const { body: { accessToken: owner } } = await call('/auth/login', { method: 'POST', data: { email: 'owner@storepilot.local', password: 'password123' } });
+  const { body: [store] } = await call('/stores', { token: owner });
+  assert.equal((await call('/users', { method: 'POST', token: owner, data: { email, password: 'first-password', role: 'STAFF', storeId: store.id } })).status, 201);
+  const { body: { accessToken: otherDevice } } = await signInByApi('first-password');
+
+  await withPage(desktop, async (page) => {
+    await page.addInitScript(() => localStorage.setItem('storepilot.language', 'en'));
+    await page.goto(`${site}/login`);
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('first-password');
+    await page.locator('form button[type=submit]').click();
+    await page.waitForURL(`${site}/dashboard`);
+    await page.getByRole('navigation').getByRole('link', { name: 'Settings' }).first().click();
+    await page.waitForURL(`${site}/dashboard/settings`);
+    await page.getByLabel('Current password').fill('first-password');
+    await page.getByLabel('New password').fill('second-password');
+    await page.getByRole('button', { name: 'Change password' }).click();
+    await page.getByText('Password updated', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'User admin' }).count(), 0);
+    assert.equal(await page.getByLabel('Business name').isDisabled(), true);
+    await screenshot(page, 'staff-settings');
+    assert.equal((await call('/auth/me', { token: otherDevice })).status, 401);
+
+    // This device keeps working with its new session.
+    await page.getByRole('button', { name: 'Sign out all sessions' }).waitFor();
+    await openDashboardPage(page, '/dashboard/customers');
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/dashboard/customers');
+  });
+  assert.equal((await signInByApi('first-password')).status, 401);
+});
+
+test('an owner sets how points are earned and spent, and the order form uses it', { timeout: 60_000 }, async () => {
+  const { body: { accessToken: token } } = await call('/auth/login', { method: 'POST', data: { email: 'owner@storepilot.local', password: 'password123' } });
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/settings');
+    const storeId = await page.evaluate(() => localStorage.getItem('storepilot.activeStoreId'));
+    const { body: stores } = await call('/stores', { token });
+    const store = stores.find((item) => item.id === storeId) ?? stores[0];
+    try {
+      await page.getByLabel('Spend per point earned (0 = none)').fill('20');
+      await page.getByLabel('Discount per point used').fill('0.5');
+      await page.getByRole('button', { name: 'Save changes' }).first().click();
+      await page.getByText('Saved', { exact: false }).first().waitFor();
+      const saved = (await call(`/stores/${store.id}`, { token })).body;
+      assert.deepEqual([Number(saved.pointsEarnAmount), Number(saved.pointValue)], [20, 0.5]);
+    } finally {
+      await call(`/stores/${store.id}`, { method: 'PATCH', token, data: { pointsEarnAmount: 10, pointValue: 1 } });
+    }
+  });
+});
+
 test('an owner signs in with a recovery code when the 2FA app is gone', { timeout: 60_000 }, async () => {
   const email = `2fa-${randomUUID().slice(0, 8)}@storepilot.local`;
   const { body: { accessToken: token } } = await call('/auth/login', { method: 'POST', data: { email: 'owner@storepilot.local', password: 'password123' } });
@@ -1598,6 +1659,111 @@ function authenticatorCode(secret) {
   const value = digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff;
   return String(value % 1_000_000).padStart(6, '0');
 }
+
+test('every page shows its own shape while it loads, and keeps its content during a refresh', { timeout: 100_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'owner');
+    let waiting = [];
+    let hold = true;
+    await page.route(`${api}/**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (hold && route.request().method() === 'GET' && !pathname.endsWith('/events')) await new Promise((resolve) => waiting.push(resolve));
+      await route.continue().catch(() => undefined);
+    });
+    const release = () => { hold = false; for (const resolve of waiting) resolve(); waiting = []; };
+    const skeletons = page.locator('[data-skeleton]');
+    const name = (route) => route.replaceAll('/', '-');
+    for (const route of ['', '/products', '/inventory', '/sales-orders', '/customers', '/purchases', '/branch-performance', '/cash-shifts', '/expenses', '/gift-cards', '/activity', '/stock-movements', '/stores', '/inventory/counts', '/settings']) {
+      hold = true;
+      await page.goto(`${site}/dashboard${route}`);
+      await page.locator('h1').first().waitFor();
+      await skeletons.first().waitFor();
+      assert.equal(await skeletons.first().getByText('Loading', { exact: false }).count(), 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${route} fits`);
+      await screenshot(page, `skeleton${name(route)}`);
+      release();
+      await page.waitForFunction(() => !document.querySelector('[data-skeleton]'), null, { timeout: 15_000 });
+    }
+
+    // A refresh leaves the rows where they are.
+    const { coffee, branch } = await catalog(token);
+    await page.goto(`${site}/dashboard/stock-movements`);
+    const rows = page.getByRole('row');
+    await rows.nth(1).waitFor();
+    await pick(field(page, 'Product'), coffee);
+    await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption(branch.id);
+    await page.getByRole('spinbutton').first().fill('1');
+    hold = true;
+    const posted = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/stock-movements'));
+    await page.getByRole('button', { name: 'Record movement' }).last().click();
+    assert.equal((await posted).status(), 201);
+    while (!waiting.length) await page.waitForTimeout(50);
+    assert.ok((await rows.count()) > 1);
+    assert.equal(await skeletons.count(), 0);
+    release();
+
+    // The bars move, except for people who asked for less motion.
+    const animation = () => page.locator('[data-skeleton] .bg-placeholder').first().evaluate((bar) => getComputedStyle(bar).animationName);
+    for (const [reducedMotion, expected] of [['no-preference', 'pulse'], ['reduce', 'none']]) {
+      await page.emulateMedia({ reducedMotion });
+      hold = true;
+      await page.goto(`${site}/receipt/unknown-token`);
+      assert.equal(await animation(), expected);
+      release();
+      await page.getByText('Digital Receipt Unavailable').waitFor();
+    }
+  });
+});
+
+test('pages load long lists one page at a time, and search on the server', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch } = await catalog(token);
+    const tag = `Paged${randomUUID().slice(0, 6)}`;
+    const names = Array.from({ length: 24 }, (_, index) => `${tag} ${String(index).padStart(2, '0')}`);
+    for (const name of names) {
+      const created = await call('/products', { method: 'POST', token, data: { storeId: branch.storeId, name, sku: name.replace(' ', '-'), price: 3 } });
+      assert.equal(created.status, 201);
+      assert.equal((await call('/stock-movements', { method: 'POST', token, data: { type: 'IN', branchId: branch.id, productId: created.body.id, quantity: 20 } })).status, 201);
+    }
+    const unlimited = [];
+    page.on('request', (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      const isList = ['products', 'customers', 'inventory-stock', 'inventory-stock/levels', 'stock-movements', 'stock-transfers', 'sales-orders'].includes(pathname.replace('/api/', ''));
+      if (isList && request.method() === 'GET' && !searchParams.get('limit')) unlimited.push(request.url());
+    });
+    for (const [route, label, heading, own] of [
+      ['products', 'Product pages', 'Product catalog', true],
+      ['inventory', 'Branch stock pages', 'Branch stock', true],
+      ['stock-movements', 'Stock movements', 'Movement ledger', false],
+    ]) {
+      await page.goto(`${site}/dashboard/${route}`);
+      const section = page.locator('section').filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
+      const pages = section.getByRole('navigation', { name: label });
+      const rows = section.getByRole('row').filter({ hasText: tag });
+      if (own) {
+        const searched = page.waitForResponse((response) => response.url().includes(`search=${tag}`));
+        await section.getByRole('searchbox', { name: 'Search products' }).fill(tag);
+        await searched;
+      }
+      await rows.nth(19).waitFor();
+      const first = await rows.allTextContents();
+      assert.equal(first.length, 20);
+      await pages.getByRole('button', { name: 'Next' }).click();
+      await pages.getByText('Page 2').waitFor();
+      await rows.nth(3).waitFor();
+      const second = await rows.allTextContents();
+      assert.equal(new Set([...first, ...second]).size, 24);
+      if (own) assert.equal(await pages.getByRole('button', { name: 'Next' }).getAttribute('aria-disabled'), 'true');
+      await screenshot(page, `paged-${route}`);
+    }
+    await page.goto(`${site}/dashboard`);
+    await page.getByRole('heading', { name: 'Recent orders' }).waitFor();
+    await openDashboardPage(page, '/dashboard/purchases');
+    await page.goto(`${site}/dashboard/inventory/counts`);
+    assert.deepEqual(unlimited, []);
+  });
+});
 
 test('the order forms search products and customers without loading every one', { timeout: 90_000 }, async () => {
   await withPage(desktop, async (page) => {

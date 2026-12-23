@@ -4,6 +4,7 @@ import { Download, Printer } from "lucide-react";
 import { FormEvent, useCallback, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, Field, PageAction, PaginationBar, Section } from "@/components/dashboard-ui";
+import { TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { useAuth } from "@/components/auth-provider";
@@ -187,6 +188,7 @@ export default function CashShiftsPage() {
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("cashShifts")}>
           <ResourceState
+            skeleton={<TableSkeleton columns={7} />}
             isLoading={isLoading}
             error={error}
             isEmpty={!shifts.length}
@@ -398,6 +400,7 @@ export default function CashShiftsPage() {
                   <div className="flex justify-between"><span>{t("paymentCard")}</span><span>{formatCurrency(zReport.paymentBreakdown.CARD)}</span></div>
                   <div className="flex justify-between"><span>{t("paymentQr")}</span><span>{formatCurrency(zReport.paymentBreakdown.QR)}</span></div>
                   <div className="flex justify-between"><span>{t("paymentTransfer")}</span><span>{formatCurrency(zReport.paymentBreakdown.TRANSFER)}</span></div>
+                  <div className="flex justify-between"><span>{t("paymentGiftCard")}</span><span>{formatCurrency(zReport.paymentBreakdown.GIFT_CARD)}</span></div>
                 </div>
               </div>
             </Section>

@@ -8,7 +8,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
+import type { StockLevelsQueryDto } from './dto/stock-levels-query.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
+import { findStockLevels, summarizeStock } from './stock-levels';
 import { InventoryDomainService } from './inventory-domain.service';
 
 @Injectable()
@@ -61,6 +63,14 @@ export class InventoryService {
       where: { id },
       include: { product: true, branch: true },
     });
+  }
+
+  findLevels(query: StockLevelsQueryDto) {
+    return findStockLevels(this.prisma, query);
+  }
+
+  summarize(query: StockLevelsQueryDto) {
+    return summarizeStock(this.prisma, query);
   }
 
   findReorderRules(query: PaginationQueryDto) {

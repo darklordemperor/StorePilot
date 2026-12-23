@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
+import { ChartSkeleton, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -140,6 +141,7 @@ export default function BranchPerformancePage() {
 
         <div aria-busy={report.isLoading}>
           <ResourceState
+            skeleton={<div className="space-y-6"><ChartSkeleton /><TableSkeleton columns={6} stackOnMobile /></div>}
             isLoading={report.isLoading}
             error={report.error}
             isEmpty={!branches.length}

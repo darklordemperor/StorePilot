@@ -43,6 +43,8 @@ export function clearResourceCache(...paths: string[]): void {
     entries.clear();
     return;
   }
+  // The product list includes stock, so it is as old as the stock is.
+  if (paths.includes("/inventory-stock")) paths = [...paths, "/products"];
   for (const [key, entry] of entries) {
     if (paths.some((path) => entry.path === path || entry.path.startsWith(`${path}?`) || entry.path.startsWith(`${path}/`))) {
       entries.delete(key);

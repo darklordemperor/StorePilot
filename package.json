@@ -14,6 +14,7 @@
     "build": "npm --workspace nextjsfrontend run build && npm --workspace nestbackend run build",
     "lint": "npm --workspace nextjsfrontend run lint && npm --workspace nestbackend run lint",
     "lint:cpd": "npx --yes jscpd --min-lines 10 --min-tokens 70 --threshold 3 --ignore \"**/generated/**,**/*.spec.ts,**/*.test.*,**/node_modules/**,**/.next/**,**/dist/**\" nestbackend/src nextjsfrontend/app nextjsfrontend/components nextjsfrontend/lib",
+    "typecheck": "npm --workspace nestbackend run typecheck",
     "test": "npm --workspace nestbackend run test",
     "test:frontend": "node --experimental-strip-types --test nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs",
     "test:frontend:cov": "node -e \"require('fs').mkdirSync('nextjsfrontend/coverage',{recursive:true})\" && node --experimental-strip-types --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=nextjsfrontend/coverage/lcov.info --test nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs",
@@ -26,7 +27,7 @@
     "db:seed:big": "npm --workspace nestbackend run prisma:seed:big",
     "openapi:export": "npm --workspace nestbackend run openapi:export",
     "openapi:check": "npm --workspace nestbackend run openapi:check",
-    "verify": "npm run db:generate && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",
+    "verify": "npm run db:generate && npm run typecheck && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down"
   },

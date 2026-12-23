@@ -24,6 +24,8 @@ services:
       DATABASE_URL: postgresql://storepilot_staging:${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}@postgres:5432/storepilot_staging?schema=public
       JWT_SECRET: ${STAGING_JWT_SECRET:?Set STAGING_JWT_SECRET}
       FRONTEND_ORIGIN: ${STAGING_ORIGIN:?Set STAGING_ORIGIN}
+      # Only Nginx can reach the API here. Tailscale Serve is the second proxy.
+      TRUST_PROXY_HOPS: ${STAGING_PROXY_HOPS:-2}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
       # Password resets, sign-up confirmation and digests need a mail server.
@@ -45,9 +47,11 @@ services:
       timeout: 5s
       retries: 24
 
-  # Saves tested backups of the database and images as backups/auto-storepilot_staging-*.
+  # Saves tested, encrypted backups of the database and images as backups/auto-storepilot_staging-*.
   backup:
-    image: postgres:16-alpine
+    build:
+      context: ./scripts
+      dockerfile: backup.Dockerfile
     restart: unless-stopped
     init: true
     command: ["sh", "/usr/local/bin/backup.sh"]
@@ -59,6 +63,8 @@ services:
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
       BACKUP_COPY_DIR: ${BACKUP_COPY_DIR:-}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      BACKUP_DRILL_DAYS: ${BACKUP_DRILL_DAYS:-7}
     volumes:
       - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
       - ./backups:/backups

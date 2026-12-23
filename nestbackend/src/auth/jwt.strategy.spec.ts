@@ -40,24 +40,27 @@ describe('JwtStrategy', () => {
       isBanned: false,
       storeId: 'store-1',
       branchId: 'branch-1',
+      refreshTokens: [{ id: 'token-1' }],
     });
 
     const result = await strategy.validate({
       sub: 'user-1',
       email: 'staff@storepilot.local',
       role: 'OUTDATED_ROLE',
+      sid: 'session-1',
     });
 
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        isBanned: true,
-        storeId: true,
-        branchId: true,
-      },
+      select: expect.objectContaining({
+        refreshTokens: expect.objectContaining({
+          where: {
+            familyId: 'session-1',
+            revokedAt: null,
+            expiresAt: { gt: expect.any(Date) as Date },
+          },
+        }) as unknown,
+      }) as unknown,
     });
     expect(result).toEqual({
       userId: 'user-1',
@@ -65,7 +68,28 @@ describe('JwtStrategy', () => {
       role: Role.STAFF,
       storeId: 'store-1',
       branchId: 'branch-1',
+      sessionId: 'session-1',
     });
+  });
+
+  it('rejects a token whose session has ended, or that names none', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      isBanned: false,
+      refreshTokens: [],
+    });
+    const token = { sub: 'user-1', email: 'a@b.com', role: Role.STAFF };
+    await expect(
+      strategy.validate({ ...token, sid: 'signed-out' }),
+    ).rejects.toThrow('Session has ended');
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      isBanned: false,
+      refreshTokens: [{ id: 'another-session' }],
+    });
+    await expect(strategy.validate(token as never)).rejects.toThrow(
+      'Session has ended',
+    );
   });
 
   it('rejects validation when user is not found in database', async () => {
@@ -76,6 +100,7 @@ describe('JwtStrategy', () => {
         sub: 'deleted-user',
         email: 'deleted@storepilot.local',
         role: Role.STAFF,
+        sid: 'session-1',
       }),
     ).rejects.toThrow(UnauthorizedException);
   });
@@ -93,6 +118,7 @@ describe('JwtStrategy', () => {
         sub: 'banned-user',
         email: 'banned@storepilot.local',
         role: Role.STAFF,
+        sid: 'session-1',
       }),
     ).rejects.toThrow('Your account is banned');
   });

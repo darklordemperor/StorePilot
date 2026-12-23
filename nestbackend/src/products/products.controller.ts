@@ -20,7 +20,6 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import {
   assertStoreAccess,
   resolveTenantStoreId,
@@ -32,6 +31,7 @@ import {
   UploadProductImageDto,
 } from './dto/create-product.dto';
 import { ImportProductsDto } from './dto/import-products.dto';
+import { ProductsQueryDto } from './dto/products-query.dto';
 import { SellableProductsQueryDto } from './dto/sellable-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
@@ -95,7 +95,7 @@ export class ProductsController {
   @RequireApiKeyScopes('products:read')
   @Get()
   findAll(
-    @Query() query: PaginationQueryDto,
+    @Query() query: ProductsQueryDto,
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.productsService.findAll({

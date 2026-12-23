@@ -2,6 +2,7 @@
 
 import { Download, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
+import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -129,8 +130,8 @@ export default function ExpensesPage() {
       }
     >
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
-        <StatCard label={t("totalExpenses")} value={formatCurrency(totalAmount)} change={t("expenses")} tone="amber" />
-        <StatCard label={t("expenseEntries")} value={String(rows.length)} change={t("active")} tone="blue" />
+        <StatCard label={t("totalExpenses")} value={expenses.isLoading && !expenses.data ? null : formatCurrency(totalAmount)} change={t("expenses")} tone="amber" />
+        <StatCard label={t("expenseEntries")} value={expenses.isLoading && !expenses.data ? null : String(rows.length)} change={t("active")} tone="blue" />
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("expenses")}>
@@ -174,6 +175,7 @@ export default function ExpensesPage() {
           </div>
           <RequestErrorNotice error={actionError} />
           <ResourceState
+            skeleton={<TableSkeleton columns={6} stackOnMobile />}
             isLoading={expenses.isLoading}
             error={expenses.error}
             isEmpty={!rows.length}

@@ -13,6 +13,7 @@ describe('repriceDraft', () => {
     paymentMethod: 'CASH',
     promoCodeId: null,
     pointsRedeemed: 0,
+    pointValue: new Decimal(1),
     manualDiscount: new Decimal(0),
     discountAmount: new Decimal(0),
     taxRate: new Decimal(0),
@@ -71,8 +72,26 @@ describe('repriceDraft', () => {
         points: 2,
       }) as unknown,
     });
-    expect(maxPointsFor(10.3, 0.1, 0.2)).toBe(10);
-    expect(maxPointsFor(5, 3, 4)).toBe(0);
+    expect(maxPointsFor(10.3, 0.1, 0.2, 1)).toBe(10);
+    expect(maxPointsFor(5, 3, 4, 1)).toBe(0);
+    expect(maxPointsFor(1.1, 0.2, 0, 0.1)).toBe(9);
+  });
+
+  it('keeps the point value that the draft was made with', async () => {
+    const order = draft({
+      pointsRedeemed: 10,
+      pointValue: new Decimal(0.25),
+      discountAmount: new Decimal(2.5),
+    });
+    await expect(reprice(order, 20)).resolves.toMatchObject({
+      pointsRedeemed: 10,
+      totalAmount: 17.5,
+    });
+    await expect(reprice(order, 1.6)).resolves.toMatchObject({
+      pointsRedeemed: 6,
+      discountAmount: 1.5,
+      totalAmount: 0.1,
+    });
   });
 
   it('recalculates a percentage promo and checks its minimum amount', async () => {

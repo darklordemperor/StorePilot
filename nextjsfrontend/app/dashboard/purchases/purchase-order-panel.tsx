@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { DetailsSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
@@ -70,6 +71,7 @@ export function PurchaseOrderPanel({
           </p>
         ) : null}
         <ResourceState
+          skeleton={<DetailsSkeleton columns={6} />}
           {...labels}
           isLoading={!order && resource.isLoading}
           error={order ? null : resource.error}

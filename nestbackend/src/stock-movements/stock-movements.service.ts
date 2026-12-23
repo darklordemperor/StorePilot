@@ -60,7 +60,7 @@ export class StockMovementsService {
       take: query?.limit,
       skip: resolvePaginationSkip(query),
       ...(cursor ? { cursor } : {}),
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         product: true,
         branch: true,

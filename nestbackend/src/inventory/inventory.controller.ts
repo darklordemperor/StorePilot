@@ -25,6 +25,7 @@ import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
+import { StockLevelsQueryDto } from './dto/stock-levels-query.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
 import { InventoryService } from './inventory.service';
 import {
@@ -62,6 +63,32 @@ export class InventoryController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.inventoryService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @Get('levels')
+  @ApiOperation({
+    summary: 'List stock with its reorder levels, one row per branch',
+  })
+  levels(
+    @Query() query: StockLevelsQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.inventoryService.findLevels({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @Get('summary')
+  @ApiOperation({ summary: 'Total value, units and number of low products' })
+  summary(
+    @Query() query: StockLevelsQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.inventoryService.summarize({
       ...query,
       storeId: resolveTenantStoreId(user, query.storeId),
     });

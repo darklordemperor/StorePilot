@@ -39,6 +39,9 @@ export type PaginationQuery = {
   branchId?: string;
 };
 
+export type ProductQuery = PaginationQuery & { view?: "current" | "archived"; categoryId?: string; usableAs?: "parent" | "component" };
+/** low: only products to reorder. attention: those first, then the least stock. */
+export type StockLevelQuery = PaginationQuery & { view?: "all" | "low" | "attention"; productId?: string };
 export type SalesOrderQuery = PaginationQuery & { status?: SalesOrder["status"] };
 export type PurchaseOrderQuery = PaginationQuery & { view?: "awaiting" | "received" | "cancelled" };
 export type StockCountQuery = PaginationQuery & { status?: StockCount["status"] };
@@ -60,7 +63,15 @@ export type ActivityQuery = PaginationQuery & {
   endDate?: string;
 };
 
-function toQueryString(query?: CustomerDirectoryQuery & ActivityQuery & { status?: string; view?: PurchaseOrderQuery["view"] }): string {
+type AnyQuery = CustomerDirectoryQuery & ActivityQuery & {
+  status?: string;
+  view?: string;
+  categoryId?: string;
+  usableAs?: string;
+  productId?: string;
+};
+
+function toQueryString(query?: AnyQuery): string {
   if (!query) return "";
   const params = new URLSearchParams();
   if (query.limit !== undefined) params.set("limit", String(query.limit));
@@ -72,6 +83,9 @@ function toQueryString(query?: CustomerDirectoryQuery & ActivityQuery & { status
   if (query.branchId) params.set("branchId", query.branchId);
   if (query.status) params.set("status", query.status);
   if (query.view) params.set("view", query.view);
+  if (query.categoryId) params.set("categoryId", query.categoryId);
+  if (query.usableAs) params.set("usableAs", query.usableAs);
+  if (query.productId) params.set("productId", query.productId);
   if (query.segmentId) params.set("segmentId", query.segmentId);
   if (query.category) params.set("category", query.category);
   if (query.startDate) params.set("startDate", query.startDate);
@@ -225,7 +239,8 @@ export const api = {
       body: JSON.stringify({ dataUrl }),
     });
   },
-  products(accessToken: string, query?: PaginationQuery) {
+  /** One page, or every match without a limit. */
+  products(accessToken: string, query?: ProductQuery) {
     return request<Product[]>(`/products${toQueryString(query)}`, { accessToken });
   },
   categories(accessToken: string) {
@@ -254,7 +269,10 @@ export const api = {
   updateStore(
     accessToken: string,
     id: string,
-    input: Partial<Pick<Store, "name" | "code" | "description" | "currency" | "timezone">>,
+    input: Partial<Pick<Store, "name" | "code" | "description" | "currency" | "timezone">> & {
+      pointsEarnAmount?: number;
+      pointValue?: number;
+    },
   ) {
     return request<Store>(`/stores/${id}`, {
       method: "PATCH",
@@ -268,8 +286,12 @@ export const api = {
   inventory(accessToken: string, query?: PaginationQuery) {
     return request<InventoryStock[]>(`/inventory-stock${toQueryString(query)}`, { accessToken });
   },
-  inventoryReorderRules(accessToken: string) {
-    return request<InventoryReorderRule[]>("/inventory-stock/reorder-rules", { accessToken });
+  /** One page, or every row without a limit. */
+  stockLevels(accessToken: string, query?: StockLevelQuery) {
+    return request<{ items: StockLevel[]; hasMore: boolean }>(`/inventory-stock/levels${toQueryString(query)}`, { accessToken });
+  },
+  stockSummary(accessToken: string, query?: { storeId?: string }) {
+    return request<StockSummary>(`/inventory-stock/summary${toQueryString(query)}`, { accessToken });
   },
   saveInventoryReorderRule(accessToken: string, input: InventoryReorderRuleInput) {
     return request<InventoryReorderRuleInput>("/inventory-stock/reorder-rules", { method: "PUT", accessToken, body: JSON.stringify(input) });
@@ -331,6 +353,9 @@ export const api = {
   },
   stockTransfers(accessToken: string, query?: PaginationQuery) {
     return request<StockTransfer[]>(`/stock-transfers${toQueryString(query)}`, { accessToken });
+  },
+  stockTransfer(accessToken: string, id: string) {
+    return request<StockTransfer>(`/stock-transfers/${id}`, { accessToken });
   },
   createStockTransfer(accessToken: string, input: StockTransferInput) {
     return request<StockTransfer>("/stock-transfers", { method: "POST", accessToken, body: JSON.stringify(input) });
@@ -909,6 +934,10 @@ export type Store = {
   description?: string | null;
   currency?: string;
   timezone?: string;
+  /** Money spent for each point earned. Zero turns earning off. */
+  pointsEarnAmount?: string;
+  /** Money that one point takes off an order. */
+  pointValue?: string;
   branches?: Branch[];
   createdAt: string;
 };
@@ -950,6 +979,8 @@ export type Product = {
   categoryId: string | null;
   store?: Store;
   category?: Category | null;
+  /** The total of all branches, in lists. */
+  stock?: number;
   createdAt: string;
 };
 
@@ -990,7 +1021,24 @@ export type InventoryStock = {
 
 export type InventoryReorderRuleInput = { productId: string; branchId: string; minimum: number; target: number };
 
-export type InventoryReorderRule = InventoryReorderRuleInput & { product: Product; branch: Branch };
+/** Stock of a product at a branch, with the levels that say when to reorder. */
+export type StockLevel = {
+  productId: string;
+  branchId: string;
+  product: string;
+  sku: string;
+  branch: string;
+  price: string;
+  quantity: number;
+  minimum: number;
+  target: number;
+  needed: number;
+  isLow: boolean;
+  isActive: boolean;
+  isArchived: boolean;
+};
+
+export type StockSummary = { value: string; units: number; lowCount: number };
 
 export type StockMovement = {
   stockTransferId?: string | null;
@@ -1130,6 +1178,7 @@ export type SalesOrder = {
   manualDiscount?: string | number;
   taxRate?: string | number;
   pointsRedeemed?: number;
+  pointValue?: string;
   giftCardId?: string | null;
   totalAmount: string | number;
   refundedAmount: string | number;

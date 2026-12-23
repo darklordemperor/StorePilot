@@ -1,7 +1,7 @@
 "use client";
 
 import { ShieldCheck, UserCog } from "lucide-react";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useState, type ChangeEvent, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ApiKeysPanel } from "@/components/api-keys-panel";
 import { DailyDigestPanel } from "@/components/daily-digest-panel";
@@ -13,6 +13,7 @@ import { TotpSecurityPanel } from "@/components/totp-security-panel";
 import { UserProfilePanel } from "@/components/user-profile-panel";
 import { WebhooksSettingsPanel } from "@/components/webhooks-settings-panel";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -22,6 +23,7 @@ import { api, ApiError } from "@/lib/api";
 import type { AuthSession, Branch, Store } from "@/lib/api";
 import type { AuthUser, Role } from "@/lib/auth";
 import { formatDateTime } from "@/lib/dashboard-data";
+import { canAdminUsers, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type SettingsPayload = {
@@ -31,21 +33,27 @@ type SettingsPayload = {
   sessions: AuthSession[];
 };
 
+type StoreProfile = Record<
+  "name" | "code" | "description" | "currency" | "timezone" | "pointsEarnAmount" | "pointValue",
+  string
+>;
+
 export default function SettingsPage() {
-  const { auth, logout } = useAuth();
+  const { auth, changePassword, logout } = useAuth();
   const { t } = usePreferences();
-  const { reloadStores } = useStoreContext();
-  const canManageStores = auth?.user.role === "OWNER" || auth?.user.role === "MANAGER";
+  const { activeStoreId, reloadStores } = useStoreContext();
+  const canManageStores = canManage(auth?.user.role);
+  const isOwner = canAdminUsers(auth?.user.role);
 
   const loadSettings = useCallback(async (token: string): Promise<SettingsPayload> => {
     const [users, stores, branches, sessions] = await Promise.all([
-      api.users(token),
+      isOwner ? api.users(token) : [],
       api.stores(token),
       api.branches(token),
       api.sessions(token),
     ]);
     return { users, stores, branches, sessions };
-  }, []);
+  }, [isOwner]);
 
   const { data, error, isLoading, reload } = useApiResource<SettingsPayload>(
     loadSettings,
@@ -56,8 +64,7 @@ export default function SettingsPage() {
   const stores = data?.stores ?? [];
   const branches = data?.branches ?? [];
   const sessions = data?.sessions ?? [];
-  const primaryStore = stores[0];
-  const isOwner = auth?.user.role === "OWNER";
+  const store = stores.find((item) => item.id === activeStoreId) ?? stores[0];
 
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserName, setNewUserName] = useState("");
@@ -71,35 +78,52 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
 
-  const [businessName, setBusinessName] = useState<string | null>(null);
-  const [storeCode, setStoreCode] = useState<string | null>(null);
-  const [description, setDescription] = useState<string | null>(null);
-  const [currency, setCurrency] = useState<string | null>(null);
-  const [timezone, setTimezone] = useState<string | null>(null);
+  const [profileDraft, setProfileDraft] = useState<{ storeId: string; changes: Partial<StoreProfile> } | null>(null);
   const [actionError, setActionError] = useState<ApiError | string>("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  const currentBusinessName = businessName ?? primaryStore?.name ?? "";
-  const currentStoreCode = storeCode ?? primaryStore?.code ?? "";
-  const currentDescription = description ?? primaryStore?.description ?? "";
-  const currentCurrency = currency ?? primaryStore?.currency ?? "USD";
-  const currentTimezone = timezone ?? primaryStore?.timezone ?? "Asia/Bangkok";
+  const profile: StoreProfile = {
+    name: store?.name ?? "",
+    code: store?.code ?? "",
+    description: store?.description ?? "",
+    currency: store?.currency ?? "USD",
+    timezone: store?.timezone ?? "Asia/Bangkok",
+    pointsEarnAmount: store?.pointsEarnAmount ?? "10",
+    pointValue: store?.pointValue ?? "1",
+    // Changes to one store must not end up in another one.
+    ...(profileDraft?.storeId === store?.id ? profileDraft?.changes : {}),
+  };
+  const profileField = (key: keyof StoreProfile) => ({
+    value: profile[key],
+    disabled: !canManageStores || !store,
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      const { value } = event.target;
+      if (!store) return;
+      setProfileDraft((current) => ({
+        storeId: store.id,
+        changes: { ...(current?.storeId === store.id ? current.changes : {}), [key]: value },
+      }));
+    },
+  });
 
   async function saveBusinessProfile() {
-    if (!auth?.accessToken || !primaryStore) return;
+    if (!auth?.accessToken || !store) return;
     setIsSaving(true);
     setActionError("");
     setSuccessMessage("");
 
     try {
-      await api.updateStore(auth.accessToken, primaryStore.id, {
-        name: currentBusinessName.trim() || primaryStore.name,
-        code: currentStoreCode.trim() || undefined,
-        description: currentDescription.trim() || undefined,
-        currency: currentCurrency.trim().toUpperCase() || undefined,
-        timezone: currentTimezone.trim() || undefined,
+      await api.updateStore(auth.accessToken, store.id, {
+        name: profile.name.trim() || store.name,
+        code: profile.code.trim() || undefined,
+        description: profile.description.trim() || undefined,
+        currency: profile.currency.trim().toUpperCase() || undefined,
+        timezone: profile.timezone.trim() || undefined,
+        pointsEarnAmount: profile.pointsEarnAmount.trim() ? Number(profile.pointsEarnAmount) : undefined,
+        pointValue: profile.pointValue.trim() ? Number(profile.pointValue) : undefined,
       });
+      setProfileDraft(null);
       clearResourceCache();
       reloadStores();
       setSuccessMessage(t("saveSuccess"));
@@ -165,7 +189,7 @@ export default function SettingsPage() {
     setActionError("");
     setSuccessMessage("");
     try {
-      await api.changePassword(auth.accessToken, { currentPassword, newPassword });
+      await changePassword({ currentPassword, newPassword });
       setCurrentPassword("");
       setNewPassword("");
       setSuccessMessage(t("passwordUpdated"));
@@ -207,7 +231,7 @@ export default function SettingsPage() {
       description={t("settingsDescription")}
       action={
         canManageStores ? (
-          <PageAction onClick={saveBusinessProfile} disabled={isSaving || !primaryStore}>
+          <PageAction onClick={saveBusinessProfile} disabled={isSaving || !store}>
             {isSaving ? t("loading") : t("saveChanges")}
           </PageAction>
         ) : null
@@ -222,42 +246,14 @@ export default function SettingsPage() {
           ) : null}
           <RequestErrorNotice error={actionError} className="mb-4 rounded-md bg-danger-surface p-3 text-sm font-medium text-danger" />
           <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              label={t("businessName")}
-              placeholder="StorePilot Retail Group"
-              value={currentBusinessName}
-              disabled={!canManageStores}
-              onChange={(e) => setBusinessName(e.target.value)}
-            />
-            <Field
-              label={t("code")}
-              placeholder="STORE-01"
-              value={currentStoreCode}
-              disabled={!canManageStores}
-              onChange={(e) => setStoreCode(e.target.value)}
-            />
-            <Field
-              label={t("defaultCurrency")}
-              placeholder="USD"
-              value={currentCurrency}
-              disabled={!canManageStores}
-              onChange={(e) => setCurrency(e.target.value)}
-            />
-            <Field
-              label={t("timezone")}
-              placeholder="Asia/Bangkok"
-              value={currentTimezone}
-              disabled={!canManageStores}
-              onChange={(e) => setTimezone(e.target.value)}
-            />
+            <Field label={t("businessName")} placeholder="StorePilot Retail Group" {...profileField("name")} />
+            <Field label={t("code")} placeholder="STORE-01" {...profileField("code")} />
+            <Field label={t("defaultCurrency")} placeholder="USD" {...profileField("currency")} />
+            <Field label={t("timezone")} placeholder="Asia/Bangkok" {...profileField("timezone")} />
+            <Field label={t("pointsEarnAmount")} type="number" min="0" step="0.01" {...profileField("pointsEarnAmount")} />
+            <Field label={t("pointValue")} type="number" min="0.01" step="0.01" {...profileField("pointValue")} />
             <div className="md:col-span-2">
-              <Field
-                label={t("productDescription")}
-                placeholder="Primary retail business operations"
-                value={currentDescription}
-                disabled={!canManageStores}
-                onChange={(e) => setDescription(e.target.value)}
-              />
+              <Field label={t("productDescription")} placeholder="Primary retail business operations" {...profileField("description")} />
             </div>
           </div>
         </Section>
@@ -398,95 +394,98 @@ export default function SettingsPage() {
           </Section>
         ) : null}
 
-        <Section title={t("userAdmin")}>
-          <ResourceState
-            isLoading={isLoading}
-            error={error}
-            isEmpty={!users.length}
-            emptyTitle={t("empty")}
-            emptyDescription={t("emptyDescription")}
-            forbiddenTitle={t("forbidden")}
-            forbiddenDescription={t("forbiddenDescription")}
-            errorTitle={t("requestFailed")}
-            retryLabel={t("retry")}
-            onRetry={reload}
-          >
-            <DataTable
-              columns={[t("name"), t("email"), t("role"), t("assignStore"), t("status"), t("management")]}
-              rows={users.map((user) => {
-                const isSelf = user.id === auth?.user.id;
-                return [
-                  <span key="name" className="font-semibold text-foreground">
-                    {user.name ?? "-"}
-                    {isSelf ? (
-                      <span className="ml-2 text-xs font-normal text-foreground-secondary">
-                        ({t("selfAccount")})
-                      </span>
-                    ) : null}
-                  </span>,
-                  user.email,
-                  <Badge key="role" tone={user.role === "OWNER" ? "rose" : user.role === "MANAGER" ? "blue" : "emerald"}>{user.role}</Badge>,
-                  <select
-                    key="store"
-                    aria-label={`${t("assignStore")} ${user.email}`}
-                    value={user.storeId ?? ""}
-                    disabled={!isOwner}
-                    onChange={(e) =>
-                      e.target.value
-                        ? void updateUser(user.id, { storeId: e.target.value })
-                        : undefined
-                    }
-                    className="h-9 rounded-md border border-ui-border bg-surface px-2 text-xs text-foreground shadow-ui-control"
-                  >
-                    <option value="">—</option>
-                    {stores.map((store) => (
-                      <option key={store.id} value={store.id}>
-                        {store.name}
-                      </option>
-                    ))}
-                  </select>,
-                  <Badge key="status" tone={user.isBanned ? "rose" : "emerald"}>{user.isBanned ? t("banned") : t("active")}</Badge>,
-                  <div key="actions" className="flex flex-wrap gap-2">
-                    {user.role !== "OWNER" && !isSelf ? (
-                      <button type="button" onClick={() => updateUser(user.id, { role: user.role === "MANAGER" ? "STAFF" : "MANAGER" })} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold shadow-ui-control hover:bg-surface-muted">
-                        {user.role === "MANAGER" ? t("demote") : t("promote")}
-                      </button>
-                    ) : null}
-                    {user.role !== "OWNER" && !isSelf ? (
-                      <button type="button" onClick={() => updateUser(user.id, { isBanned: !user.isBanned })} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold shadow-ui-control hover:bg-surface-muted">
-                        {user.isBanned ? t("unban") : t("ban")}
-                      </button>
-                    ) : null}
-                    {isOwner && !isSelf ? <SetPasswordForm userId={user.id} email={user.email} /> : null}
-                    {user.role !== "OWNER" && !isSelf ? (
-                      confirmDeleteId === user.id ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <button type="button" onClick={() => deleteUser(user.id)} className="rounded-md bg-danger px-2 py-1 text-xs font-semibold text-white">
-                            {t("confirmDeleteUser")}
-                          </button>
-                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold">
-                            {t("cancel")}
-                          </button>
+        {isOwner ? (
+          <Section title={t("userAdmin")}>
+            <ResourceState
+              skeleton={<TableSkeleton columns={6} />}
+              isLoading={isLoading}
+              error={error}
+              isEmpty={!users.length}
+              emptyTitle={t("empty")}
+              emptyDescription={t("emptyDescription")}
+              forbiddenTitle={t("forbidden")}
+              forbiddenDescription={t("forbiddenDescription")}
+              errorTitle={t("requestFailed")}
+              retryLabel={t("retry")}
+              onRetry={reload}
+            >
+              <DataTable
+                columns={[t("name"), t("email"), t("role"), t("assignStore"), t("status"), t("management")]}
+                rows={users.map((user) => {
+                  const isSelf = user.id === auth?.user.id;
+                  return [
+                    <span key="name" className="font-semibold text-foreground">
+                      {user.name ?? "-"}
+                      {isSelf ? (
+                        <span className="ml-2 text-xs font-normal text-foreground-secondary">
+                          ({t("selfAccount")})
                         </span>
-                      ) : (
-                        <button type="button" onClick={() => setConfirmDeleteId(user.id)} className="rounded-md border border-rose-200 px-2 py-1 text-xs font-semibold text-danger shadow-ui-control hover:bg-danger-surface dark:border-rose-900">
-                          {t("delete")}
+                      ) : null}
+                    </span>,
+                    user.email,
+                    <Badge key="role" tone={user.role === "OWNER" ? "rose" : user.role === "MANAGER" ? "blue" : "emerald"}>{user.role}</Badge>,
+                    <select
+                      key="store"
+                      aria-label={`${t("assignStore")} ${user.email}`}
+                      value={user.storeId ?? ""}
+                      disabled={!isOwner}
+                      onChange={(e) =>
+                        e.target.value
+                          ? void updateUser(user.id, { storeId: e.target.value })
+                          : undefined
+                      }
+                      className="h-9 rounded-md border border-ui-border bg-surface px-2 text-xs text-foreground shadow-ui-control"
+                    >
+                      <option value="">—</option>
+                      {stores.map((store) => (
+                        <option key={store.id} value={store.id}>
+                          {store.name}
+                        </option>
+                      ))}
+                    </select>,
+                    <Badge key="status" tone={user.isBanned ? "rose" : "emerald"}>{user.isBanned ? t("banned") : t("active")}</Badge>,
+                    <div key="actions" className="flex flex-wrap gap-2">
+                      {user.role !== "OWNER" && !isSelf ? (
+                        <button type="button" onClick={() => updateUser(user.id, { role: user.role === "MANAGER" ? "STAFF" : "MANAGER" })} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold shadow-ui-control hover:bg-surface-muted">
+                          {user.role === "MANAGER" ? t("demote") : t("promote")}
                         </button>
-                      )
-                    ) : null}
-                  </div>,
-                ];
-              })}
-            />
-          </ResourceState>
-        </Section>
+                      ) : null}
+                      {user.role !== "OWNER" && !isSelf ? (
+                        <button type="button" onClick={() => updateUser(user.id, { isBanned: !user.isBanned })} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold shadow-ui-control hover:bg-surface-muted">
+                          {user.isBanned ? t("unban") : t("ban")}
+                        </button>
+                      ) : null}
+                      {isOwner && !isSelf ? <SetPasswordForm userId={user.id} email={user.email} /> : null}
+                      {user.role !== "OWNER" && !isSelf ? (
+                        confirmDeleteId === user.id ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <button type="button" onClick={() => deleteUser(user.id)} className="rounded-md bg-danger px-2 py-1 text-xs font-semibold text-white">
+                              {t("confirmDeleteUser")}
+                            </button>
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded-md border border-ui-border px-2 py-1 text-xs font-semibold">
+                              {t("cancel")}
+                            </button>
+                          </span>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmDeleteId(user.id)} className="rounded-md border border-rose-200 px-2 py-1 text-xs font-semibold text-danger shadow-ui-control hover:bg-danger-surface dark:border-rose-900">
+                            {t("delete")}
+                          </button>
+                        )
+                      ) : null}
+                    </div>,
+                  ];
+                })}
+              />
+            </ResourceState>
+          </Section>
+        ) : null}
       </div>
 
       {sessions.length > 0 ? (
         <div className="mt-6">
           <Section title={t("activeSessions")}>
             <DataTable
-              columns={["Session ID", "Created", "Expires", t("actions")]}
+              columns={[t("session"), t("sessionStarted"), t("sessionExpires"), t("actions")]}
               rows={sessions.map((session) => [
                 <span key="id" className="font-mono text-xs">{session.id.slice(0, 8)}</span>,
                 formatDateTime(session.createdAt),

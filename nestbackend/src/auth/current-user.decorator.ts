@@ -6,6 +6,8 @@ export interface CurrentUser {
   role: string;
   storeId?: string | null;
   branchId?: string | null;
+  /** Empty for API keys. */
+  sessionId?: string;
 }
 
 export const CurrentUser = createParamDecorator(

@@ -2,6 +2,7 @@
 
 import { Check, Copy, KeyRound, Pause, Pencil, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
+import { LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -218,6 +219,7 @@ export function WebhooksSettingsPanel() {
 
         <RequestErrorNotice error={error} />
 
+        {endpoints.isLoading && !endpoints.data ? <LoadingState><TableSkeleton columns={4} rows={3} stackOnMobile /></LoadingState> : null}
         {(endpoints.data ?? []).length > 0 ? (
           <DataTable
             stackOnMobile

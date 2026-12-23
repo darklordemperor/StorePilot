@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
@@ -115,6 +116,7 @@ function StockCountQueue({ revision, select }: { revision: number; select: (id: 
         </select>
       </label>
       <ResourceState
+        skeleton={<TableSkeleton columns={6} stackOnMobile />}
         {...labels}
         isLoading={counts.isLoading}
         error={counts.error}

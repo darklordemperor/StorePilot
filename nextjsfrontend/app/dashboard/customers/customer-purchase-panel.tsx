@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { LoadingState, SkeletonBlock, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, Section } from "@/components/dashboard-ui";
@@ -97,6 +98,7 @@ export function CustomerPurchasePanel({
         </button>
       </header>
       <div className="space-y-4 p-4 sm:p-6">
+        {history.isLoading && !history.data ? <LoadingState><SkeletonBlock className="h-20 w-full" /></LoadingState> : null}
         {history.data ? (
           <dl className="grid gap-3 rounded-lg border border-ui-border bg-surface-muted p-4 text-sm sm:grid-cols-4">
             <div>
@@ -119,6 +121,7 @@ export function CustomerPurchasePanel({
         ) : null}
         <Section title={t("salesOrders")}>
           <ResourceState
+            skeleton={<TableSkeleton columns={6} stackOnMobile />}
             {...labels}
             isLoading={history.isLoading}
             error={history.error}

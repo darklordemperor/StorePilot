@@ -2,6 +2,7 @@
 
 import { Activity, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
+import { CardsSkeleton, LoadingState } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, Section } from "@/components/dashboard-ui";
@@ -65,6 +66,7 @@ export function SystemHealthPanel() {
       <div className="space-y-4">
         <RequestErrorNotice error={error || health.error} />
 
+        {health.isLoading && !snapshot ? <LoadingState><CardsSkeleton className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" /></LoadingState> : null}
         {snapshot ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-md border border-ui-border bg-surface-muted p-3">

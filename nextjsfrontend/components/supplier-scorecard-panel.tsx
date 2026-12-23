@@ -2,6 +2,7 @@
 
 import { Download } from "lucide-react";
 import { useCallback } from "react";
+import { LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Badge, DataTable, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -50,6 +51,7 @@ export function SupplierScorecardPanel() {
       }
     >
       <RequestErrorNotice error={resource.error} className="mb-3" />
+      {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={6} rows={3} /></LoadingState> : null}
       {rows.length > 0 ? (
         <DataTable
           columns={[t("supplier"), t("leadTimeDays"), t("purchaseOrders"), t("totalSpend"), t("fulfillmentRate"), t("onTimeRate")]}

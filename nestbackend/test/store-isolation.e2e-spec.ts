@@ -97,9 +97,18 @@ describeWithDatabase('Store isolation (e2e)', () => {
       },
     });
     userIds.push(user.id);
+    const sid = randomUUID();
+    await prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        familyId: sid,
+        tokenHash: sid,
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+    });
     const token = app
       .get(JwtService, { strict: false })
-      .sign({ sub: user.id, email: user.email, role });
+      .sign({ sub: user.id, email: user.email, role, sid });
     const send = (method: string, path: string, body?: object) => {
       const http = request(app.getHttpServer() as Server);
       const verb = method.toLowerCase() as 'get' | 'post' | 'patch';

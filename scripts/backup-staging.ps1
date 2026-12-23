@@ -1,19 +1,22 @@
 <#
 .SYNOPSIS
-  Backup or restore the StorePilot PostgreSQL database running in Docker Compose.
+  Back up, restore or decrypt the StorePilot PostgreSQL database running in Docker Compose.
 .DESCRIPTION
-  The `backup` service already saves a tested backup every day as backups\auto-*.dump.
-  Use this script for an extra backup, or to restore one. Files are copied with
-  `docker cp`, because a PowerShell pipe would damage Thai text and binary data.
+  The `backup` service already saves a tested backup every day as backups\auto-*.dump.gpg.
+  Use this script for an extra backup, or to restore one. Files that end in .gpg are encrypted
+  with BACKUP_PASSWORD. Files are copied with `docker cp`, because a PowerShell pipe would
+  damage Thai text and binary data.
 .EXAMPLE
   .\scripts\backup-staging.ps1 -Action backup
 .EXAMPLE
   .\scripts\backup-staging.ps1 -Action backup -Staging
 .EXAMPLE
-  .\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\storepilot-20261206-090000.dump
+  .\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\storepilot-20261206-090000.dump.gpg
+.EXAMPLE
+  .\scripts\backup-staging.ps1 -Action decrypt -BackupFile .\backups\auto-storepilot-20261206-090000-images.tar.gpg
 #>
 param(
-  [ValidateSet('backup', 'restore')]
+  [ValidateSet('backup', 'restore', 'decrypt')]
   [string]$Action = 'backup',
   [switch]$Staging,
   [string]$ContainerName = 'storepilot-postgres',
@@ -24,6 +27,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\backup-compose.ps1"
 
 function Invoke-Docker {
   docker @args
@@ -45,6 +49,34 @@ if ($Staging) {
   }
 }
 
+if ($Action -ne 'backup' -and (-not $BackupFile -or -not (Test-Path $BackupFile))) {
+  throw "Provide a valid -BackupFile path to $Action."
+}
+if ($Action -eq 'decrypt') {
+  if ($BackupFile -notlike '*.gpg') {
+    throw "Only files that end in .gpg are encrypted."
+  }
+  Invoke-BackupService -Command decrypt -File $BackupFile -Staging:$Staging
+  Write-Host "Decrypted: $($BackupFile -replace '\.gpg$', '')"
+  return
+}
+
+$decrypted = ''
+if ($Action -eq 'restore' -and $BackupFile -like '*.gpg') {
+  # Decrypt a copy in a private folder, and delete it at the end.
+  $decrypted = Join-Path ([IO.Path]::GetTempPath()) "storepilot-$([guid]::NewGuid().ToString('N'))"
+  New-Item -ItemType Directory -Path $decrypted | Out-Null
+  try {
+    Copy-Item -LiteralPath $BackupFile -Destination $decrypted
+    $BackupFile = Join-Path $decrypted (Split-Path $BackupFile -Leaf)
+    Invoke-BackupService -Command decrypt -File $BackupFile -Staging:$Staging
+    $BackupFile = $BackupFile -replace '\.gpg$', ''
+  } catch {
+    Remove-Item -LiteralPath $decrypted -Recurse -Force
+    throw
+  }
+}
+
 $extension = if ($BackupFile -like '*.sql') { 'sql' } else { 'dump' }
 $inContainer = "/tmp/storepilot-$([guid]::NewGuid().ToString('N')).$extension"
 try {
@@ -57,11 +89,9 @@ try {
     Write-Host "Creating PostgreSQL backup at $target ..."
     Invoke-Docker exec $ContainerName pg_dump -U $PgUser -d $PgDatabase --format=custom "--file=$inContainer"
     Invoke-Docker cp "${ContainerName}:$inContainer" $target
-    Write-Host "Backup complete: $target"
+    Invoke-BackupService -Command encrypt -File $target -Staging:$Staging
+    Write-Host "Backup complete: $((Get-Item "$target*").FullName)"
   } else {
-    if (-not $BackupFile -or -not (Test-Path $BackupFile)) {
-      throw "Provide a valid -BackupFile path to restore."
-    }
     Write-Host "Restoring PostgreSQL backup from $BackupFile ..."
     Invoke-Docker cp $BackupFile "${ContainerName}:$inContainer"
     # One transaction: a restore that fails leaves the database as it was.
@@ -74,4 +104,7 @@ try {
   }
 } finally {
   docker exec $ContainerName rm -f $inContainer
+  if ($decrypted) {
+    Remove-Item -LiteralPath $decrypted -Recurse -Force
+  }
 }

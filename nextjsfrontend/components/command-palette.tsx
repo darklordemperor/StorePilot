@@ -31,7 +31,7 @@ const ROUTES: Array<{ href: string; labelKey: TranslationKey; ownerOnly?: boolea
   { href: "/dashboard/expenses", labelKey: "expenses" },
   { href: "/dashboard/gift-cards", labelKey: "giftCards" },
   { href: "/dashboard/activity", labelKey: "activityHistory", ownerOnly: true },
-  { href: "/dashboard/settings", labelKey: "settings", ownerOnly: true },
+  { href: "/dashboard/settings", labelKey: "settings" },
 ];
 
 type EntityHit = { id: string; kind: string; title: string; subtitle: string; href: string };

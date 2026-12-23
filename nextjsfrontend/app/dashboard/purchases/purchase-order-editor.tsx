@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useOrderProducts } from "@/app/dashboard/sales-orders/use-order-products";
+import { FormSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction, Section } from "@/components/dashboard-ui";
+import { ProductPicker } from "@/components/product-picker";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { api, type Branch, type PurchaseOrderDetail } from "@/lib/api";
@@ -36,6 +39,7 @@ export function PurchaseOrderEditor({
   return (
     <Section title={t("createPurchaseOrder")}>
       <ResourceState
+        skeleton={<FormSkeleton fields={1} />}
         {...labels}
         isLoading={branches.isLoading}
         error={branches.error}
@@ -89,11 +93,8 @@ function PurchaseOrderForm({
   const labels = usePurchasingResourceLabels();
   const storeId = branch.storeId;
   const loadSuppliers = useCallback((token: string) => api.suppliers(token, { storeId }), [storeId]);
-  const loadProducts = useCallback((token: string) => api.products(token, { storeId }), [storeId]);
   const suppliers = useApiResource(loadSuppliers);
-  const products = useApiResource(loadProducts);
   const activeSuppliers = suppliers.data?.filter((supplier) => !supplier.archivedAt) ?? [];
-  const eligibleProducts = products.data?.filter((product) => product.isActive && !product.archivedAt) ?? [];
   const [lines, setLines] = useState<PurchaseLine[]>(() => [
     initialProductId
       ? {
@@ -104,6 +105,8 @@ function PurchaseOrderForm({
         }
       : emptyLine(1),
   ]);
+  const chosenIds = lines.map((line) => line.productId);
+  const { products, remember, error: productsError } = useOrderProducts({ storeId, branchId: branch.id, productIds: chosenIds });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const nextKey = useRef(2);
@@ -122,7 +125,7 @@ function PurchaseOrderForm({
       unitCost: Number(unitCost),
     }));
     if (
-      lines.some(({ productId, quantity, unitCost }) => !productId || !quantity || !unitCost) ||
+      lines.some(({ productId, quantity, unitCost }) => !products.has(productId) || !quantity || !unitCost) ||
       new Set(items.map((item) => item.productId)).size !== items.length
     ) {
       setError(new Error(t("purchaseValidation")));
@@ -148,13 +151,14 @@ function PurchaseOrderForm({
 
   return (
     <ResourceState
+      skeleton={<FormSkeleton fields={4} twoColumns />}
       {...labels}
-      isLoading={suppliers.isLoading || products.isLoading}
-      error={suppliers.error ?? products.error}
-      isEmpty={!activeSuppliers.length || !eligibleProducts.length}
+      isLoading={suppliers.isLoading}
+      error={suppliers.error}
+      isEmpty={!activeSuppliers.length}
       emptyTitle={!suppliers.data?.length ? t("noSuppliers") : t("empty")}
       emptyDescription={!suppliers.data?.length ? t("noSuppliersDescription") : t("emptyDescription")}
-      onRetry={suppliers.error ? suppliers.reload : products.reload}
+      onRetry={suppliers.reload}
     >
       <form onSubmit={submit} className="space-y-4" aria-busy={pending}>
         <fieldset disabled={pending} className="min-w-0 space-y-4">
@@ -181,27 +185,17 @@ function PurchaseOrderForm({
                 key={line.key}
                 className="grid min-w-0 items-end gap-3 rounded-md border border-ui-border bg-surface-muted p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
               >
-                <label className="min-w-0 text-sm font-semibold">
-                  {t("product")}
-                  <select
-                    value={line.productId}
-                    onChange={(event) => editLine(line.key, { productId: event.target.value })}
-                    className={purchaseFieldClass}
-                    required
-                  >
-                    <option value="">{t("selectProduct")}</option>
-                    {eligibleProducts
-                      .filter(
-                        (product) =>
-                          !lines.some((other) => other.key !== line.key && other.productId === product.id),
-                      )
-                      .map((product) => (
-                        <option key={product.id} value={product.id}>
-                          {product.name} · {product.sku}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+                <ProductPicker
+                  storeId={storeId}
+                  branchId={branch.id}
+                  selected={products.get(line.productId) ?? null}
+                  disabledIds={new Set(chosenIds)}
+                  onPick={(product) => {
+                    remember(product);
+                    editLine(line.key, { productId: product.id });
+                  }}
+                  className={purchaseFieldClass}
+                />
                 <label className="min-w-0 text-sm font-semibold">
                   {t("quantity")}
                   <input
@@ -243,7 +237,7 @@ function PurchaseOrderForm({
           <button
             type="button"
             className={purchaseSecondaryButton}
-            disabled={lines.length >= Math.min(eligibleProducts.length, 100)}
+            disabled={lines.length >= 100}
             onClick={() => {
               const line = emptyLine(nextKey.current++);
               setLines((current) => [...current, line]);
@@ -252,7 +246,7 @@ function PurchaseOrderForm({
             {t("addProduct")}
           </button>
         </fieldset>
-        <RequestErrorNotice error={error} />
+        <RequestErrorNotice error={error ?? productsError} />
         <PageAction type="submit" disabled={pending}>
           {t(pending ? "purchaseSaving" : "createPurchaseOrder")}
         </PageAction>

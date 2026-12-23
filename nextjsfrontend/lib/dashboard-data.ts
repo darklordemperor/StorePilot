@@ -1,7 +1,5 @@
 import type {
   Branch,
-  InventoryStock,
-  Product,
   SalesOrder,
   StockMovement,
   Store,
@@ -98,24 +96,6 @@ export function formatDateTime(value: string, timeZone?: string) {
       timeStyle: "short",
     }).format(new Date(value));
   }
-}
-
-export function productStock(product: Product, inventory: InventoryStock[]) {
-  return inventory
-    .filter((item) => item.productId === product.id)
-    .reduce((total, item) => total + item.quantity, 0);
-}
-
-export function inventoryValue(item: InventoryStock) {
-  return item.quantity * Number(item.product?.price ?? 0);
-}
-
-export function totalInventoryValue(inventory: InventoryStock[]) {
-  return inventory.reduce((total, item) => total + inventoryValue(item), 0);
-}
-
-export function lowStockCount(inventory: InventoryStock[]) {
-  return inventory.filter((item) => item.quantity <= 10).length;
 }
 
 export function activeBranchCount(stores: Store[], branches: Branch[]) {

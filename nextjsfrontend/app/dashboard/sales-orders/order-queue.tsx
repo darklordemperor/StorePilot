@@ -2,6 +2,7 @@
 
 import { ReceiptText, Trash2 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useState } from "react";
+import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Badge, DataTable, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -105,6 +106,7 @@ export function OrderQueue({ branches, stores, searchField, canEdit, canDelete, 
       <SalesReportExport filters={{ search: orderSearch, branchId, status: status || undefined }} pendingSearch={searchPending} />
       <RequestErrorNotice error={actionError} className="mb-3 text-sm text-danger" />
       <ResourceState
+        skeleton={<TableSkeleton columns={6} stackOnMobile />}
         isLoading={isLoading || returnToPrevious || searchPending}
         error={error}
         isEmpty={!rows.length}

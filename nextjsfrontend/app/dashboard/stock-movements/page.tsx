@@ -4,45 +4,54 @@ import { Plus, Shuffle } from "lucide-react";
 import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, PageAction, Section } from "@/components/dashboard-ui";
+import { TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { Pager } from "@/components/pager";
+import { SearchPicker } from "@/components/search-picker";
+import { useStoreContext } from "@/components/store-context-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
-import type { StockMovement } from "@/lib/api";
+import type { Product, StockMovement } from "@/lib/api";
 import { formatDateTime, movementQuantity } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
 import { focusFormField } from "@/lib/focus-form-field";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { usePagedList } from "@/lib/use-paged-list";
 
 type ManualMovementType = Exclude<StockMovement["type"], "SALE">;
 
-const initialForm = { type: "IN" as ManualMovementType, productId: "", branchId: "", quantity: "", note: "" };
+const initialForm = { type: "IN" as ManualMovementType, branchId: "", quantity: "", note: "" };
 
 export default function StockMovementsPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
   const canEdit = canManage(auth?.user.role);
 
-  const loadMovements = useCallback(async (token: string) => {
-    const [movements, products, branches] = await Promise.all([
-      api.stockMovements(token),
-      api.products(token),
-      api.branches(token),
-    ]);
-    return { movements, products, branches };
-  }, []);
-
-  const { data, error, isLoading, reload } = useApiResource(loadMovements, "dashboard:stock-movements");
-  const movements = data?.movements ?? [];
-  const products = data?.products.filter((product) => !product.archivedAt) ?? [];
+  const { activeStoreId } = useStoreContext();
+  const storeId = activeStoreId || undefined;
+  const loadMovements = useCallback(
+    (token: string, { limit, offset }: { limit: number; offset: number }) =>
+      api.stockMovements(token, { storeId, limit: limit + 1, offset }),
+    [storeId],
+  );
+  const loadProducts = useCallback(
+    async (token: string, { search, limit }: { search: string; limit: number }) => {
+      const items = await api.products(token, { storeId, search, view: "current", limit });
+      return { items, hasMore: items.length === limit };
+    },
+    [storeId],
+  );
+  const { items: movements, error, isLoading, reload, ...pager } = usePagedList(loadMovements);
+  const branches = useApiResource(api.branches);
   const [form, setForm] = useState(initialForm);
-  const selectedProduct = products.find((product) => product.id === form.productId);
-  const availableBranches = data?.branches.filter((branch) => !branch.archivedAt && branch.storeId === selectedProduct?.storeId) ?? [];
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const availableBranches = branches.data?.filter((branch) => !branch.archivedAt && branch.storeId === selectedProduct?.storeId) ?? [];
   const selectedBranch = availableBranches.find((branch) => branch.id === form.branchId);
   const [actionError, setActionError] = useState<ApiError | string>("");
   const [isSaving, setIsSaving] = useState(false);
-  const firstField = useRef<HTMLSelectElement>(null);
+  const firstField = useRef<HTMLInputElement>(null);
 
   async function createMovement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,6 +67,8 @@ export default function StockMovementsPage() {
         note: form.note || undefined,
       });
       setForm(initialForm);
+      setSelectedProduct(null);
+      pager.setPage(0);
       clearResourceCache();
       reload();
     } catch (err) {
@@ -71,11 +82,12 @@ export default function StockMovementsPage() {
     <DashboardShell
       title={t("stockMovements")}
       description={t("stockMovementsDescription")}
-      action={canEdit ? <PageAction onClick={() => focusFormField(firstField.current)} disabled={isSaving || !products.length}><Plus size={16} /> {t("newMovement")}</PageAction> : null}
+      action={canEdit ? <PageAction onClick={() => focusFormField(firstField.current)} disabled={isSaving}><Plus size={16} /> {t("newMovement")}</PageAction> : null}
     >
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("movementLedger")} aside={<Shuffle size={16} className="text-foreground-muted" />}>
           <ResourceState
+            skeleton={<TableSkeleton columns={6} />}
             isLoading={isLoading}
             error={error}
             isEmpty={!movements.length}
@@ -108,18 +120,26 @@ export default function StockMovementsPage() {
               })}
             />
           </ResourceState>
+          <Pager {...pager} label={t("stockMovements")} isLoading={isLoading} onChange={pager.setPage} />
         </Section>
 
         {canEdit ? (
           <Section title={t("recordMovement")}>
             <form onSubmit={createMovement} className="space-y-4">
-              <label className="block text-sm font-semibold text-foreground-secondary">
-                {t("product")}
-                <select ref={firstField} required disabled={isSaving || !products.length} value={selectedProduct?.id ?? ""} onChange={(event) => setForm((current) => ({ ...current, productId: event.target.value, branchId: "" }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
-                  <option value="">{t("selectProduct")}</option>
-                  {products.map((product) => <option key={product.id} value={product.id}>{product.sku ? `${product.name} (${product.sku})` : product.name}</option>)}
-                </select>
-              </label>
+              <SearchPicker
+                label={t("product")}
+                selected={selectedProduct}
+                placeholder={t("selectProduct")}
+                required
+                inputRef={firstField}
+                describe={(product) => product.sku}
+                load={loadProducts}
+                onPick={(product) => {
+                  setSelectedProduct(product);
+                  setForm((current) => ({ ...current, branchId: "" }));
+                }}
+                className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field"
+              />
               <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("branch")}
                 <select required disabled={isSaving || !availableBranches.length} value={selectedBranch?.id ?? ""} onChange={(event) => setForm((current) => ({ ...current, branchId: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
@@ -144,7 +164,7 @@ export default function StockMovementsPage() {
                 {t("note")}
                 <input value={form.note} onChange={(event) => setForm((current) => ({ ...current, note: event.target.value }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
               </label>
-              <RequestErrorNotice error={actionError} />
+              <RequestErrorNotice error={actionError || branches.error} />
               <button type="submit" disabled={isSaving || !selectedProduct || !selectedBranch} className="ui-primary-depth h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground transition enabled:hover:bg-primary-hover disabled:opacity-60">{isSaving ? t("loading") : t("recordMovement")}</button>
             </form>
           </Section>

@@ -109,6 +109,45 @@ groups:
           summary: "Backups are not copied to the second folder"
           description: "It is tried again every 15 minutes. Check that BACKUP_COPY_DIR is available and has free space."
 
+      - alert: StorePilotBackupNoSecondFolder
+        expr: storepilot_backup_copy_configured == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backups are only kept on this computer"
+          description: "They are lost together with the database if its disk fails. Set BACKUP_COPY_DIR in .env to a folder somewhere else."
+
+      - alert: StorePilotBackupNotEncrypted
+        expr: storepilot_backup_encrypted == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backups are not encrypted"
+          description: "Anyone who gets a backup file can read the customer data. Set BACKUP_PASSWORD in .env, and keep a copy of it somewhere else."
+
+      - alert: StorePilotRestoreDrillFailed
+        expr: storepilot_backup_drill_success == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The newest backup could not be restored"
+          description: "It is tried again every 15 minutes. See: docker compose logs backup"
+
+      - alert: StorePilotRestoreDrillOverdue
+        expr: |
+          time() - storepilot_backup_drill_last_success_timestamp_seconds > 1.5 * storepilot_backup_drill_interval_seconds
+          and
+          storepilot_backup_drill_interval_seconds > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No backup was restored as a test recently"
+          description: "The last restore drill that passed is older than one and a half drill intervals."
+
       - alert: StorePilotLowDiskSpace
         expr: storepilot_disk_free_bytes / storepilot_disk_size_bytes < 0.10
         for: 5m

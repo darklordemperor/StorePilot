@@ -2,6 +2,7 @@ export type DraftPricing = {
   manualDiscount?: string | number;
   discountAmount?: string | number;
   pointsRedeemed?: number;
+  pointValue?: string | number;
   taxRate?: string | number;
   promoCode?: {
     type: "PERCENTAGE" | "FIXED";
@@ -12,20 +13,22 @@ export type DraftPricing = {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Mirrors the API: a point takes one unit off, and more than this would be lost. */
-export function maxPointsFor(subtotal: number, manualDiscount: number, promoDiscount: number) {
-  return Math.max(0, Math.floor(round(subtotal - manualDiscount - promoDiscount)));
+/** Mirrors the API: using more points than this would lose the rest of their value. */
+export function maxPointsFor(subtotal: number, manualDiscount: number, promoDiscount: number, pointValue: number) {
+  const cents = Math.round((subtotal - manualDiscount - promoDiscount) * 100);
+  return Math.max(0, Math.floor(cents / Math.round(pointValue * 100)));
 }
 
 /** Mirrors calculateSaleTotals in the API. */
-export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, points, taxRate }: {
+export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, points, pointValue, taxRate }: {
   subtotal: number;
   manualDiscount: number;
   promoDiscount: number;
   points: number;
+  pointValue: number;
   taxRate: number;
 }) {
-  const discountAmount = Math.min(subtotal, round(manualDiscount + promoDiscount + points));
+  const discountAmount = Math.min(subtotal, round(manualDiscount + promoDiscount + points * pointValue));
   const taxable = Math.max(0, round(subtotal - discountAmount));
   const taxAmount = round(taxable * (taxRate / 100));
   return { subtotal, discountAmount, taxAmount, totalAmount: round(taxable + taxAmount) };
@@ -35,11 +38,12 @@ export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, 
 export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   const manual = Number(draft.manualDiscount ?? 0);
   const points = draft.pointsRedeemed ?? 0;
+  const pointValue = Number(draft.pointValue ?? 1);
   const promo = draft.promoCode;
   let promoDiscount: number;
   if (!promo) {
     // A deleted promo keeps the discount it last gave.
-    promoDiscount = Math.max(0, Number(draft.discountAmount ?? 0) - manual - points);
+    promoDiscount = Math.max(0, Number(draft.discountAmount ?? 0) - manual - points * pointValue);
   } else if (subtotal < Number(promo.minOrderAmount)) {
     promoDiscount = 0;
   } else if (promo.type === "PERCENTAGE") {
@@ -47,5 +51,5 @@ export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   } else {
     promoDiscount = Number(promo.value);
   }
-  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points: Math.min(points, maxPointsFor(subtotal, manual, promoDiscount)), taxRate: Number(draft.taxRate ?? 0) });
+  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points: Math.min(points, maxPointsFor(subtotal, manual, promoDiscount, pointValue)), pointValue, taxRate: Number(draft.taxRate ?? 0) });
 }

@@ -13,38 +13,15 @@ import { useCallback, useMemo, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { ExecutivePnlPanel } from "@/components/executive-pnl-panel";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
+import { ListSkeleton, StatisticsSkeleton, TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api } from "@/lib/api";
-import type {
-  Branch,
-  InventoryReorderRule,
-  InventoryStock,
-  Product,
-  SalesOrder,
-  StatisticsPeriod,
-  StatisticsResponse,
-  Store,
-} from "@/lib/api";
-import {
-  formatCurrency,
-  formatDateTime,
-  productStock,
-} from "@/lib/dashboard-data";
+import type { StatisticsPeriod, StatisticsResponse } from "@/lib/api";
+import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
 import type { TranslationKey } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
 import chartStyles from "./charts.module.css";
-import { inventoryReorderRows } from "./inventory/inventory-reorder-data";
-
-type DashboardPayload = {
-  products: Product[];
-  stores: Store[];
-  branches: Branch[];
-  inventory: InventoryStock[];
-  reorderRules: InventoryReorderRule[];
-  orders: SalesOrder[];
-  statistics: StatisticsResponse;
-};
 
 type MetricBreakdown = {
   label: string;
@@ -55,62 +32,31 @@ type MetricBreakdown = {
   barClass: string;
 };
 
-const months = [
-  ["Jan", 1],
-  ["Feb", 2],
-  ["Mar", 3],
-  ["Apr", 4],
-  ["May", 5],
-  ["Jun", 6],
-  ["Jul", 7],
-  ["Aug", 8],
-  ["Sep", 9],
-  ["Oct", 10],
-  ["Nov", 11],
-  ["Dec", 12],
-] as const;
-const years = [2025, 2026];
+/** This year and the ones before it. */
+const YEARS_SHOWN = 5;
+const loadRecentOrders = (token: string) => api.salesOrders(token, { limit: 5 });
+const loadAttention = async (token: string) => (await api.stockLevels(token, { view: "attention", limit: 5 })).items;
 const metricColors = ["#2563eb", "#f59e0b", "#8b5cf6", "#14b8a6"];
 
 export default function DashboardPage() {
   const { t } = usePreferences();
   const [period, setPeriod] = useState<StatisticsPeriod>("week");
-  const [month, setMonth] = useState(6);
-  const [year, setYear] = useState(2026);
+  const [month, setMonth] = useState(() => new Date().getMonth() + 1);
+  const [year, setYear] = useState(() => new Date().getFullYear());
 
-  const loadDashboard = useCallback(
-    async (token: string): Promise<DashboardPayload> => {
-      const [products, stores, branches, inventory, reorderRules, orders, statistics] =
-        await Promise.all([
-          api.products(token),
-          api.stores(token),
-          api.branches(token),
-          api.inventory(token),
-          api.inventoryReorderRules(token),
-          api.salesOrders(token),
-          api.statistics(token, { period, month, year }),
-        ]);
-
-      return { products, stores, branches, inventory, reorderRules, orders, statistics };
-    },
-    [month, period, year],
-  );
-
-  const { data, error, isLoading, reload } = useApiResource(
-    loadDashboard,
-    `dashboard:overview:${period}:${month}:${year}`,
-  );
-
-  const orders = data?.orders ?? [];
-  const products = data?.products.filter((product) => product.isActive && !product.archivedAt) ?? [];
-  const inventory = data?.inventory ?? [];
-  const statistics = data?.statistics;
-  const recentOrders = orders.slice(0, 5);
-  const lowProductIds = new Set(inventoryReorderRows(inventory, data?.reorderRules ?? []).filter((row) => row.isLow).map((row) => row.productId));
-  const attentionProducts = products
-    .map((product) => ({ product, stock: productStock(product, inventory), isLow: lowProductIds.has(product.id) }))
-    .sort((a, b) => Number(b.isLow) - Number(a.isLow) || a.stock - b.stock)
-    .slice(0, 5);
+  const loadStatistics = useCallback((token: string) => api.statistics(token, { period, month, year }), [month, period, year]);
+  const { data: statistics, error, isLoading, reload } = useApiResource(loadStatistics);
+  const orders = useApiResource(loadRecentOrders);
+  const attention = useApiResource(loadAttention);
+  const recentOrders = orders.data ?? [];
+  const labels = {
+    emptyTitle: t("empty"),
+    emptyDescription: t("emptyDescription"),
+    forbiddenTitle: t("forbidden"),
+    forbiddenDescription: t("forbiddenDescription"),
+    errorTitle: t("requestFailed"),
+    retryLabel: t("retry"),
+  };
   const rangeLabel = statistics
     ? `${statistics.startDate} - ${statistics.endDate}`
     : "";
@@ -164,18 +110,7 @@ export default function DashboardPage() {
         </div>
       }
     >
-      <ResourceState
-        isLoading={isLoading}
-        error={error}
-        isEmpty={!data || !statistics}
-        emptyTitle={t("empty")}
-        emptyDescription={t("emptyDescription")}
-        forbiddenTitle={t("forbidden")}
-        forbiddenDescription={t("forbiddenDescription")}
-        errorTitle={t("requestFailed")}
-        retryLabel={t("retry")}
-        onRetry={reload}
-      >
+      <ResourceState skeleton={<StatisticsSkeleton />} {...labels} isLoading={isLoading} error={error} isEmpty={!statistics} onRetry={reload}>
         {statistics ? (
           <>
             <div className="rounded-md border border-ui-border bg-surface p-5 shadow-ui-card">
@@ -294,81 +229,83 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
-              <Section title={t("recentOrders")} aside={<Badge tone="blue">{t("live")}</Badge>}>
-                <DataTable
-                  columns={[t("order"), t("customer"), t("branch"), t("total"), t("status")]}
-                  rows={recentOrders.map((order) => [
-                    <span key="number" className="font-semibold text-foreground">
-                      {order.orderNumber}
-                    </span>,
-                    order.customer?.name ?? "-",
-                    order.branch?.name ?? "-",
-                    formatCurrency(order.totalAmount),
-                    <Badge key="status" tone={order.status === "COMPLETED" ? "emerald" : "amber"}>
-                      {order.status}
-                    </Badge>,
-                  ])}
-                />
-              </Section>
-
-              <Section title={t("operationsFeed")}>
-                <div className="space-y-4">
-                  {recentOrders.slice(0, 4).map((order, index) => (
-                    <div key={order.id} className="flex gap-3">
-                      <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-foreground-secondary">
-                        {index === 0 ? (
-                          <ShoppingCart size={16} />
-                        ) : index === 1 ? (
-                          <PackageCheck size={16} />
-                        ) : (
-                          <Activity size={16} />
-                        )}
-                      </div>
-                      <div>
-                        <div className="text-sm font-medium text-foreground">
-                          {order.orderNumber} - {formatCurrency(order.totalAmount)}
-                        </div>
-                        <div className="mt-1 text-xs text-foreground-secondary">
-                          {formatDateTime(order.createdAt)}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {!recentOrders.length ? (
-                    <p className="text-sm text-foreground-secondary">
-                      {t("emptyDescription")}
-                    </p>
-                  ) : null}
-                </div>
-              </Section>
-            </div>
-
-            <div className="mt-6">
-              <Section
-                title={t("productsAttention")}
-                aside={<ArrowUpRight size={16} className="text-foreground-muted" />}
-              >
-                <DataTable
-                  columns={[t("sku"), t("product"), t("category"), t("stock"), t("price"), t("status")]}
-                  rows={attentionProducts.map(({ product, stock, isLow }) => [
-                    product.sku,
-                    <span key="name" className="font-semibold text-foreground">
-                      {product.name}
-                    </span>,
-                    product.category?.name ?? "-",
-                    stock,
-                    formatCurrency(product.price),
-                    <Badge key="status" tone={isLow ? "amber" : "emerald"}>
-                      {isLow ? t("reorder") : t("healthy")}
-                    </Badge>,
-                  ])}
-                />
-              </Section>
-            </div>
           </>
         ) : null}
       </ResourceState>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
+        <Section title={t("recentOrders")} aside={<Badge tone="blue">{t("live")}</Badge>}>
+          <ResourceState skeleton={<TableSkeleton columns={5} />} {...labels} isLoading={orders.isLoading} error={orders.error} isEmpty={!recentOrders.length} onRetry={orders.reload}>
+            <DataTable
+              columns={[t("order"), t("customer"), t("branch"), t("total"), t("status")]}
+              rows={recentOrders.map((order) => [
+                <span key="number" className="font-semibold text-foreground">
+                  {order.orderNumber}
+                </span>,
+                order.customer?.name ?? "-",
+                order.branch?.name ?? "-",
+                formatCurrency(order.totalAmount),
+                <Badge key="status" tone={order.status === "COMPLETED" ? "emerald" : "amber"}>
+                  {order.status}
+                </Badge>,
+              ])}
+            />
+          </ResourceState>
+        </Section>
+
+        <Section title={t("operationsFeed")}>
+          <ResourceState skeleton={<ListSkeleton />} {...labels} isLoading={orders.isLoading} error={orders.error} isEmpty={!recentOrders.length} onRetry={orders.reload}>
+            <div className="space-y-4">
+              {recentOrders.slice(0, 4).map((order, index) => (
+                <div key={order.id} className="flex gap-3">
+                  <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-muted text-foreground-secondary">
+                    {index === 0 ? (
+                      <ShoppingCart size={16} />
+                    ) : index === 1 ? (
+                      <PackageCheck size={16} />
+                    ) : (
+                      <Activity size={16} />
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium text-foreground">
+                      {order.orderNumber} - {formatCurrency(order.totalAmount)}
+                    </div>
+                    <div className="mt-1 text-xs text-foreground-secondary">
+                      {formatDateTime(order.createdAt)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </ResourceState>
+        </Section>
+      </div>
+
+      <div className="mt-6">
+        <Section
+          title={t("productsAttention")}
+          aside={<ArrowUpRight size={16} className="text-foreground-muted" />}
+        >
+          <ResourceState skeleton={<TableSkeleton columns={6} />} {...labels} isLoading={attention.isLoading} error={attention.error} isEmpty={!attention.data?.length} onRetry={attention.reload}>
+            <DataTable
+              columns={[t("sku"), t("product"), t("branch"), t("stock"), t("price"), t("status")]}
+              rows={(attention.data ?? []).map((row) => [
+                row.sku,
+                <span key="name" className="font-semibold text-foreground">
+                  {row.product}
+                </span>,
+                row.branch,
+                row.quantity,
+                formatCurrency(row.price),
+                <Badge key="status" tone={row.isLow ? "amber" : "emerald"}>
+                  {row.isLow ? t("reorder") : t("healthy")}
+                </Badge>,
+              ])}
+            />
+          </ResourceState>
+        </Section>
+      </div>
     </DashboardShell>
   );
 }
@@ -388,6 +325,13 @@ function PeriodControls({
   year: number;
   setYear: (year: number) => void;
 }) {
+  const { t, language } = usePreferences();
+  const monthName = new Intl.DateTimeFormat(language, { month: "short", timeZone: "UTC" });
+  const months = Array.from({ length: 12 }, (_, index) => monthName.format(new Date(Date.UTC(2026, index, 1))));
+  const thisYear = new Date().getFullYear();
+  const years = Array.from({ length: YEARS_SHOWN }, (_, index) => thisYear - index);
+  const periods = { week: t("periodWeek"), month: t("periodMonth"), year: t("periodYear") };
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="inline-flex h-10 overflow-hidden rounded-md border border-ui-border bg-surface text-sm font-semibold shadow-ui-control">
@@ -396,24 +340,26 @@ function PeriodControls({
             key={item}
             type="button"
             onClick={() => setPeriod(item)}
-            className={`cursor-pointer px-4 capitalize transition ${
+            aria-pressed={period === item}
+            className={`cursor-pointer px-4 transition ${
               period === item
                 ? "bg-selected text-selected-foreground"
                 : "text-foreground-secondary hover:bg-surface-muted"
             }`}
           >
-            {item}
+            {periods[item]}
           </button>
         ))}
       </div>
       {period === "month" ? (
         <select
+          aria-label={periods.month}
           value={month}
           onChange={(event) => setMonth(Number(event.target.value))}
           className="h-10 min-w-22 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-field transition hover:border-primary/60 hover:bg-surface-muted/60"
         >
-          {months.map(([label, value]) => (
-            <option key={value} value={value}>
+          {months.map((label, index) => (
+            <option key={label} value={index + 1}>
               {label}
             </option>
           ))}
@@ -421,6 +367,7 @@ function PeriodControls({
       ) : null}
       {period !== "week" ? (
         <select
+          aria-label={periods.year}
           value={year}
           onChange={(event) => setYear(Number(event.target.value))}
           className="h-10 min-w-24 cursor-pointer rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground shadow-ui-field transition hover:border-primary/60 hover:bg-surface-muted/60"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { DetailsSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
@@ -62,6 +63,7 @@ export function StockCountPanel({
         }
       >
         <ResourceState
+          skeleton={<DetailsSkeleton />}
           {...labels}
           isLoading={!count && resource.isLoading}
           error={count ? null : resource.error}

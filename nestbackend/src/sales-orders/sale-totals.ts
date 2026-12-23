@@ -6,16 +6,15 @@ import { rebalanceDraftPayments } from './draft-payments';
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** A point takes one unit off. Using more than this would lose the rest. */
+/** Using more points than this would lose the rest of their value. */
 export function maxPointsFor(
   subtotal: number,
   manualDiscount: number,
   promoDiscount: number,
+  pointValue: number,
 ) {
-  return Math.max(
-    0,
-    Math.floor(round(subtotal - manualDiscount - promoDiscount)),
-  );
+  const cents = Math.round((subtotal - manualDiscount - promoDiscount) * 100);
+  return Math.max(0, Math.floor(cents / Math.round(pointValue * 100)));
 }
 
 /** Prices a sale. The order form shows the same calculation while it is filled in. */
@@ -24,11 +23,16 @@ export function calculateSaleTotals(sale: {
   manualDiscount: number;
   promoDiscount: number;
   pointsRedeemed: number;
+  pointValue: number;
   taxRate: number;
 }) {
   const discountAmount = Math.min(
     sale.subtotal,
-    round(sale.manualDiscount + sale.promoDiscount + sale.pointsRedeemed),
+    round(
+      sale.manualDiscount +
+        sale.promoDiscount +
+        sale.pointsRedeemed * sale.pointValue,
+    ),
   );
   const taxable = Math.max(0, round(sale.subtotal - discountAmount));
   const taxAmount = round(taxable * (sale.taxRate / 100));
@@ -46,6 +50,7 @@ export interface PricedDraft {
   paymentMethod: PaymentMethod;
   promoCodeId: string | null;
   pointsRedeemed: number;
+  pointValue: Decimal;
   manualDiscount: Decimal;
   discountAmount: Decimal;
   taxRate: Decimal;
@@ -75,12 +80,18 @@ export async function repriceDraft(
         0,
         draft.discountAmount
           .minus(draft.manualDiscount)
-          .minus(draft.pointsRedeemed),
+          .minus(draft.pointValue.mul(draft.pointsRedeemed)),
       );
   const manualDiscount = draft.manualDiscount.toNumber();
+  const pointValue = draft.pointValue.toNumber();
   const pointsRedeemed = Math.min(
     draft.pointsRedeemed,
-    maxPointsFor(subtotal.toNumber(), manualDiscount, promoDiscount.toNumber()),
+    maxPointsFor(
+      subtotal.toNumber(),
+      manualDiscount,
+      promoDiscount.toNumber(),
+      pointValue,
+    ),
   );
   if (pointsRedeemed < draft.pointsRedeemed) {
     // The draft may have another customer by now; these points are the payer's.
@@ -104,6 +115,7 @@ export async function repriceDraft(
     manualDiscount,
     promoDiscount: promoDiscount.toNumber(),
     pointsRedeemed,
+    pointValue,
     taxRate: draft.taxRate.toNumber(),
   });
   await rebalanceDraftPayments(tx, draft, totals.totalAmount);

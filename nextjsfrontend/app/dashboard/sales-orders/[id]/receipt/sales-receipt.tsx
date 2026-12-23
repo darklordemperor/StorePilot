@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ReceiptSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Code39Barcode } from "@/components/code39-barcode";
 import { PageAction } from "@/components/dashboard-ui";
@@ -32,6 +33,7 @@ export function SalesReceipt({ id }: { id: string }) {
         {completed ? <PageAction onClick={() => window.print()}>{t("printSalesReceipt")}</PageAction> : null}
       </nav>
       <ResourceState
+        skeleton={<ReceiptSkeleton />}
         isLoading={isLoading}
         error={error}
         isEmpty={!completed}

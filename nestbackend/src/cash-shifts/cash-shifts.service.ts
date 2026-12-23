@@ -20,8 +20,6 @@ import {
 import {
   CashShiftMovementType,
   CashShiftStatus,
-  PaymentMethod,
-  SalesOrderStatus,
 } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
@@ -32,6 +30,12 @@ import {
   CloseCashShiftDto,
   OpenCashShiftDto,
 } from './dto/cash-shift.dto';
+import { joinCashShift, lockCashShift } from './shift-lock';
+import {
+  calculateShiftTotals,
+  shiftOrderSelect,
+  shiftOrdersWhere,
+} from './shift-totals';
 
 const shiftInclude = {
   branch: { select: { id: true, name: true, storeId: true } },
@@ -82,6 +86,7 @@ export class CashShiftsService {
       }
       assertStoreAccess(user, branch.storeId);
 
+      const openedAt = await lockCashShift(tx, branch.id);
       const existingOpen = await tx.cashShift.findFirst({
         where: { branchId: branch.id, status: CashShiftStatus.OPEN },
         select: { id: true },
@@ -98,6 +103,7 @@ export class CashShiftsService {
           branchId: branch.id,
           openedById: user.userId,
           openingFloat,
+          openedAt,
           note: dto.note?.trim() || null,
         },
         include: shiftInclude,
@@ -118,58 +124,35 @@ export class CashShiftsService {
   async close(id: string, dto: CloseCashShiftDto, user: CurrentUser) {
     return this.prisma
       .$transaction(async (tx) => {
-        const shift = await tx.cashShift.findUnique({
+        const target = await tx.cashShift.findUnique({
+          where: { id },
+          select: { branchId: true },
+        });
+        if (!target) {
+          throw new NotFoundException(`Cash shift ${id} not found`);
+        }
+        const closedAt = await lockCashShift(tx, target.branchId);
+        const shift = await tx.cashShift.findUniqueOrThrow({
           where: { id },
           include: {
             branch: { select: { id: true, name: true, storeId: true } },
             movements: true,
           },
         });
-        if (!shift) {
-          throw new NotFoundException(`Cash shift ${id} not found`);
-        }
         assertStoreAccess(user, shift.branch.storeId);
 
         if (shift.status !== CashShiftStatus.OPEN) {
           throw new BadRequestException('Cash shift is already closed');
         }
 
-        const closedAt = new Date();
-        const cashOrders = await tx.salesOrder.findMany({
-          where: {
-            branchId: shift.branchId,
-            OR: [
-              { paymentMethod: PaymentMethod.CASH },
-              { payments: { some: { method: PaymentMethod.CASH } } },
-            ],
-            status: {
-              in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.REFUNDED],
-            },
-            createdAt: { gte: shift.openedAt, lte: closedAt },
-          },
-          select: {
-            totalAmount: true,
-            refundedAmount: true,
-            payments: { select: { method: true, amount: true } },
-          },
-        });
-
-        let netCashSales = new Decimal(0);
-        for (const order of cashOrders) {
-          const cashPortion = order.payments?.length
-            ? order.payments
-                .filter((p) => p.method === PaymentMethod.CASH)
-                .reduce(
-                  (sum, p) => sum.add(new Decimal(p.amount)),
-                  new Decimal(0),
-                )
-            : new Decimal(order.totalAmount);
-          const refund = new Decimal(order.refundedAmount);
-          const cashRefund = refund.greaterThan(cashPortion)
-            ? cashPortion
-            : refund;
-          netCashSales = netCashSales.add(cashPortion).sub(cashRefund);
-        }
+        const { byMethod } = calculateShiftTotals(
+          await tx.salesOrder.findMany({
+            where: shiftOrdersWhere(shift.branchId, shift.openedAt, closedAt),
+            select: shiftOrderSelect,
+          }),
+          shift.openedAt,
+          closedAt,
+        );
 
         let netDrawerMovements = new Decimal(0);
         for (const mv of shift.movements ?? []) {
@@ -181,7 +164,7 @@ export class CashShiftsService {
         }
 
         const expectedCash = new Decimal(shift.openingFloat)
-          .add(netCashSales)
+          .add(byMethod.CASH)
           .add(netDrawerMovements)
           .toDecimalPlaces(2);
         const countedCash = new Decimal(dto.countedCash).toDecimalPlaces(2);
@@ -248,7 +231,12 @@ export class CashShiftsService {
         throw new NotFoundException(`Cash shift ${id} not found`);
       }
       assertStoreAccess(user, shift.branch.storeId);
-      if (shift.status !== CashShiftStatus.OPEN) {
+      await joinCashShift(tx, shift.branchId);
+      const { status } = await tx.cashShift.findUniqueOrThrow({
+        where: { id },
+        select: { status: true },
+      });
+      if (status !== CashShiftStatus.OPEN) {
         throw new BadRequestException(
           'Cannot add movements to a closed cash shift',
         );
@@ -296,74 +284,29 @@ export class CashShiftsService {
     assertStoreAccess(user, shift.branch.storeId);
 
     const endTime = shift.closedAt ?? new Date();
-    const orders = await this.prisma.salesOrder.findMany({
-      where: {
-        branchId: shift.branchId,
-        status: {
-          in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.REFUNDED],
-        },
-        createdAt: { gte: shift.openedAt, lte: endTime },
-      },
-      select: {
-        paymentMethod: true,
-        subtotal: true,
-        discountAmount: true,
-        taxAmount: true,
-        totalAmount: true,
-        refundedAmount: true,
-        payments: { select: { method: true, amount: true } },
-      },
-    });
-
-    const byPaymentMethod: Record<PaymentMethod, Decimal> = {
-      CASH: new Decimal(0),
-      CARD: new Decimal(0),
-      QR: new Decimal(0),
-      TRANSFER: new Decimal(0),
-      GIFT_CARD: new Decimal(0),
-    };
-    let grossSales = new Decimal(0);
-    let totalDiscounts = new Decimal(0);
-    let totalTax = new Decimal(0);
-    let totalRefunds = new Decimal(0);
-
-    for (const order of orders) {
-      const total = new Decimal(order.totalAmount);
-      const refund = new Decimal(order.refundedAmount);
-      grossSales = grossSales.add(total);
-      totalDiscounts = totalDiscounts.add(new Decimal(order.discountAmount));
-      totalTax = totalTax.add(new Decimal(order.taxAmount));
-      totalRefunds = totalRefunds.add(refund);
-      if (order.payments?.length) {
-        for (const p of order.payments) {
-          byPaymentMethod[p.method] = byPaymentMethod[p.method].add(
-            new Decimal(p.amount),
-          );
-        }
-        if (refund.greaterThan(0)) {
-          byPaymentMethod[order.paymentMethod] =
-            byPaymentMethod[order.paymentMethod].sub(refund);
-        }
-      } else {
-        byPaymentMethod[order.paymentMethod] = byPaymentMethod[
-          order.paymentMethod
-        ].add(total.sub(refund));
-      }
-    }
+    const totals = calculateShiftTotals(
+      await this.prisma.salesOrder.findMany({
+        where: shiftOrdersWhere(shift.branchId, shift.openedAt, endTime),
+        select: shiftOrderSelect,
+      }),
+      shift.openedAt,
+      endTime,
+    );
 
     return {
       shift,
-      orderCount: orders.length,
-      grossSales: grossSales.toFixed(2),
-      totalDiscounts: totalDiscounts.toFixed(2),
-      totalTax: totalTax.toFixed(2),
-      totalRefunds: totalRefunds.toFixed(2),
-      netSales: grossSales.sub(totalRefunds).toFixed(2),
+      orderCount: totals.orderCount,
+      grossSales: totals.grossSales.toFixed(2),
+      totalDiscounts: totals.totalDiscounts.toFixed(2),
+      totalTax: totals.totalTax.toFixed(2),
+      totalRefunds: totals.totalRefunds.toFixed(2),
+      netSales: totals.grossSales.sub(totals.totalRefunds).toFixed(2),
       paymentBreakdown: {
-        CASH: byPaymentMethod.CASH.toFixed(2),
-        CARD: byPaymentMethod.CARD.toFixed(2),
-        QR: byPaymentMethod.QR.toFixed(2),
-        TRANSFER: byPaymentMethod.TRANSFER.toFixed(2),
+        CASH: totals.byMethod.CASH.toFixed(2),
+        CARD: totals.byMethod.CARD.toFixed(2),
+        QR: totals.byMethod.QR.toFixed(2),
+        TRANSFER: totals.byMethod.TRANSFER.toFixed(2),
+        GIFT_CARD: totals.byMethod.GIFT_CARD.toFixed(2),
       },
     };
   }

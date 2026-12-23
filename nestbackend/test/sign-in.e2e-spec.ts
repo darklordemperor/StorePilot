@@ -216,6 +216,53 @@ describeWithDatabase('Sign-in (e2e)', () => {
     expect(await status('login', { email, password })).toBe(201);
   });
 
+  it('stops access tokens as soon as their session ends', async () => {
+    const email = address('ends');
+    const { accessToken: first } = await signUp('ends');
+    const signIn = async (secret: string) =>
+      (
+        (await post('login', { email, password: secret })).body as {
+          accessToken: string;
+          refreshToken: string;
+        }
+      ).accessToken;
+    const me = async (token: string) =>
+      (
+        await request(app.getHttpServer() as Server)
+          .get('/auth/me')
+          .auth(token, { type: 'bearer' })
+      ).status;
+    const second = await signIn(password);
+    expect([await me(first), await me(second)]).toEqual([200, 200]);
+
+    const changed = await request(app.getHttpServer() as Server)
+      .patch('/auth/password')
+      .auth(second, { type: 'bearer' })
+      .send({ currentPassword: password, newPassword: 'changed-pass-1' })
+      .expect(200);
+    const { accessToken, refreshToken } = changed.body as {
+      accessToken: string;
+      refreshToken: string;
+    };
+    expect([await me(first), await me(second), await me(accessToken)]).toEqual([
+      401, 401, 200,
+    ]);
+
+    // Renewing keeps the old token working; signing out ends only that session.
+    const renewed = await post('refresh', { refreshToken });
+    const next = renewed.body as { accessToken: string; refreshToken: string };
+    const other = await signIn('changed-pass-1');
+    expect([await me(accessToken), await me(next.accessToken)]).toEqual([
+      200, 200,
+    ]);
+    await post('logout', { refreshToken: next.refreshToken });
+    expect([
+      await me(accessToken),
+      await me(next.accessToken),
+      await me(other),
+    ]).toEqual([401, 401, 200]);
+  });
+
   it('lets tabs refresh together but still ends a session on real reuse', async () => {
     const { refreshToken } = await signUp('tabs');
     const refresh = (token: string) => post('refresh', { refreshToken: token });

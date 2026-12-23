@@ -6,21 +6,29 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Observable } from 'rxjs';
+import { Observable, concatMap, filter, interval, takeUntil } from 'rxjs';
+import { isSessionActive } from '../auth/active-session';
 import {
   CurrentUser,
   type CurrentUser as CurrentUserType,
 } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { resolveTenantStoreId } from '../common/tenant-scope';
+import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from './events.service';
+
+/** A stream stays open, so it checks again whether its user is signed in. */
+const SESSION_CHECK_MS = 30_000;
 
 @ApiTags('events')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('events')
 export class EventsController {
-  constructor(private readonly eventsService: EventsService) {}
+  constructor(
+    private readonly eventsService: EventsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Sse('stream')
   @ApiOperation({
@@ -32,6 +40,13 @@ export class EventsController {
     @Query('storeId') storeId?: string,
   ): Observable<MessageEvent> {
     const scopedStoreId = resolveTenantStoreId(user, storeId);
-    return this.eventsService.stream(scopedStoreId);
+    const signedOut = interval(SESSION_CHECK_MS).pipe(
+      concatMap(() =>
+        // A short database problem must not end everyone's stream.
+        isSessionActive(this.prisma, user).catch(() => true),
+      ),
+      filter((isActive) => !isActive),
+    );
+    return this.eventsService.stream(scopedStoreId).pipe(takeUntil(signedOut));
   }
 }

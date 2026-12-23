@@ -178,15 +178,18 @@ describe('StatisticsService', () => {
       expect(result.endDate).toBe('2025-12-31');
     });
 
-    it('uses fallback date (2026-06-30 UTC) when database has no existing statistics', async () => {
+    it('ends with today when database has no existing statistics', async () => {
+      jest.useFakeTimers({ now: new Date('2027-03-02T05:00:00Z') });
       prisma.businessStatistic.findFirst.mockResolvedValue(null);
       prisma.businessStatistic.groupBy.mockResolvedValue([]);
 
-      const result = await service.findAll({});
+      const result = await service
+        .findAll({})
+        .finally(() => jest.useRealTimers());
 
       expect(result.period).toBe('week');
-      expect(result.startDate).toBe('2026-06-24');
-      expect(result.endDate).toBe('2026-06-30');
+      expect(result.startDate).toBe('2027-02-24');
+      expect(result.endDate).toBe('2027-03-02');
     });
   });
 

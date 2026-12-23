@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useCallback } from "react";
+import { ReceiptSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Code39Barcode } from "@/components/code39-barcode";
 import { PageAction } from "@/components/dashboard-ui";
@@ -14,10 +15,7 @@ import styles from "../../../../sales-orders/[id]/receipt/sales-receipt.module.c
 export default function StockTransferPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { t } = usePreferences();
-  const load = useCallback(async (token: string) => {
-    const list = await api.stockTransfers(token, { limit: 100 });
-    return list.find((item) => item.id === id) ?? null;
-  }, [id]);
+  const load = useCallback((token: string) => api.stockTransfer(token, id), [id]);
   const { data: transfer, error, isLoading, reload } = useApiResource(load);
 
   return (
@@ -32,6 +30,7 @@ export default function StockTransferPrintPage({ params }: { params: Promise<{ i
         {transfer ? <PageAction onClick={() => window.print()}>{t("printTransferSlip")}</PageAction> : null}
       </nav>
       <ResourceState
+        skeleton={<ReceiptSkeleton />}
         isLoading={isLoading}
         error={error}
         isEmpty={!transfer}

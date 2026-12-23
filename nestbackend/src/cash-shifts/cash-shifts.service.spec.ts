@@ -16,6 +16,19 @@ import {
 import { CashShiftsService } from './cash-shifts.service';
 
 describe('CashShiftsService', () => {
+  const sale = (totalAmount: string, extra = {}) => ({
+    paymentMethod: PaymentMethod.CASH,
+    discountAmount: '0',
+    taxAmount: '0',
+    totalAmount,
+    refundedAmount: '0',
+    completedAt: new Date('2026-12-06T09:00:00Z'),
+    cancelledAt: null,
+    payments: [],
+    refunds: [],
+    ...extra,
+  });
+
   const actor = {
     userId: 'u-1',
     email: 'manager@storepilot.local',
@@ -25,10 +38,12 @@ describe('CashShiftsService', () => {
 
   function makeService() {
     const tx = {
+      $executeRaw: jest.fn(),
       branch: { findUnique: jest.fn() },
       cashShift: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
       },
@@ -41,6 +56,10 @@ describe('CashShiftsService', () => {
       salesOrder: { findMany: jest.fn() },
       $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
     };
+    // Each write reads the shift again once it has the lock.
+    tx.cashShift.findUniqueOrThrow.mockImplementation(
+      (args: unknown): unknown => tx.cashShift.findUnique(args),
+    );
     return {
       service: new CashShiftsService(prisma as never),
       prisma,
@@ -124,8 +143,13 @@ describe('CashShiftsService', () => {
       branch: { id: 'b-1', name: 'Main', storeId: 's-1' },
     });
     tx.salesOrder.findMany.mockResolvedValue([
-      { totalAmount: '500.00', refundedAmount: '0.00' },
-      { totalAmount: '300.00', refundedAmount: '100.00' },
+      sale('500.00'),
+      sale('300.00', {
+        refundedAmount: '100.00',
+        refunds: [
+          { amount: '100.00', toGiftCard: false, createdAt: new Date() },
+        ],
+      }),
     ]);
     tx.cashShift.update.mockImplementation(
       ({ data }: { data: Record<string, unknown> }) => ({
@@ -203,22 +227,19 @@ describe('CashShiftsService', () => {
       movements: [],
     });
     prisma.salesOrder.findMany.mockResolvedValue([
-      {
-        paymentMethod: PaymentMethod.CASH,
-        subtotal: '100',
-        discountAmount: '10',
-        taxAmount: '6.3',
-        totalAmount: '96.3',
-        refundedAmount: '0',
-      },
-      {
+      sale('96.3', { discountAmount: '10', taxAmount: '6.3' }),
+      sale('214', {
         paymentMethod: PaymentMethod.QR,
-        subtotal: '200',
-        discountAmount: '0',
         taxAmount: '14',
-        totalAmount: '214',
         refundedAmount: '14',
-      },
+        refunds: [
+          {
+            amount: '14',
+            toGiftCard: false,
+            createdAt: new Date('2026-12-06T10:00:00Z'),
+          },
+        ],
+      }),
     ]);
 
     const report = await service.zReport('cs-1', actor);

@@ -192,7 +192,8 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   const discountValue = Math.max(0, Number(form.discountAmount) || 0);
   const taxRateValue = Math.min(100, Math.max(0, Number(form.taxRate) || 0));
   const pointsToRedeem = customerId ? Math.max(0, Math.floor(Number(form.pointsToRedeem) || 0)) : 0;
-  const maxPoints = maxPointsFor(subtotal, discountValue, promo.discount);
+  const pointValue = Number(stores.find((store) => store.id === storeId)?.pointValue ?? 1);
+  const maxPoints = maxPointsFor(subtotal, discountValue, promo.discount, pointValue);
   const pointBalance = points.data?.balance;
   const usablePoints = Math.max(0, Math.min(maxPoints, pointBalance ?? 0));
   let pointsProblem = "";
@@ -203,6 +204,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
     manualDiscount: discountValue,
     promoDiscount: promo.discount,
     points: pointsToRedeem,
+    pointValue,
     taxRate: taxRateValue,
   });
   const secondaryAmount = form.splitPayment ? Math.max(0, Math.round((Number(form.secondaryPaymentAmount) || 0) * 100) / 100) : 0;
@@ -548,7 +550,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
           {customerId ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <p id={pointsHint} role="status" className={pointsProblem ? "font-semibold text-danger" : "text-foreground-secondary"}>
-                {t("pointBalance")}: {pointBalance ?? "…"}
+                {t("pointBalance")}: {pointBalance ?? "…"} · {t("pointWorth").replace("{amount}", formatCurrency(pointValue))}
                 {pointsProblem ? ` · ${pointsProblem}` : ""}
               </p>
               {usablePoints > 0 && pointsToRedeem !== usablePoints ? (

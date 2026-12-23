@@ -90,11 +90,14 @@ test("downloadCsv throttles rapid repeat clicks (e.g. 1000 bot clicks -> 1 downl
 });
 
 test("calculateOrderTotals takes the discount, promo code and points off before tax", () => {
-  const sale = { subtotal: 200, manualDiscount: 20, promoDiscount: 20, points: 5, taxRate: 7 };
+  const sale = { subtotal: 200, manualDiscount: 20, promoDiscount: 20, points: 5, pointValue: 1, taxRate: 7 };
   assert.deepEqual(calculateOrderTotals(sale), { subtotal: 200, discountAmount: 45, taxAmount: 10.85, totalAmount: 165.85 });
   assert.equal(calculateOrderTotals({ ...sale, points: 500 }).totalAmount, 0);
-  assert.equal(maxPointsFor(10.3, 0.1, 0.2), 10);
-  assert.equal(maxPointsFor(5, 3, 4), 0);
+  assert.equal(maxPointsFor(10.3, 0.1, 0.2, 1), 10);
+  assert.equal(maxPointsFor(5, 3, 4, 1), 0);
+  assert.equal(maxPointsFor(1.1, 0.2, 0, 0.1), 9);
+  assert.equal(calculateOrderTotals({ ...sale, pointValue: 2 }).discountAmount, 50);
+  assert.equal(estimateDraftTotals({ pointsRedeemed: 10, pointValue: "0.25", discountAmount: 2.5 }, 1.6).totalAmount, 0.1);
   // A smaller draft keeps only the points it can use.
   assert.equal(estimateDraftTotals({ pointsRedeemed: 5, discountAmount: 5 }, 3.5).totalAmount, 0.5);
 });
@@ -249,4 +252,14 @@ test("contentSecurityPolicy allows the API and only scripts with the nonce", () 
   const sameSite = contentSecurityPolicy({ nonce: "abc", apiUrl: "/api", isDevelopment: true });
   assert.match(sameSite, /connect-src 'self' ws:;/);
   assert.match(sameSite, /'unsafe-eval'/);
+});
+
+test("clearing stock also clears the product lists, which include it", async () => {
+  let reads = 0;
+  const read = () => readResource("stock-scope", "/products?limit=21", async () => ++reads);
+  assert.equal(await read(), 1);
+  clearResourceCache("/customers");
+  assert.equal(await read(), 1);
+  clearResourceCache("/inventory-stock");
+  assert.equal(await read(), 2);
 });

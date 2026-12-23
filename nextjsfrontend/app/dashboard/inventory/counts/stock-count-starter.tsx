@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
+import { FormSkeleton, ListSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction, Section } from "@/components/dashboard-ui";
+import { Pager } from "@/components/pager";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { api, type StockCountDetail } from "@/lib/api";
 import { useApiResource } from "@/lib/use-api-resource";
+import { useDebounced } from "@/lib/use-debounced";
+import { usePagedList } from "@/lib/use-paged-list";
 import { countField, countSecondaryButton, useStockCountResourceLabels } from "./stock-count-ui";
 
 export function StockCountStarter({
@@ -54,6 +58,7 @@ export function StockCountStarter({
       }
     >
       <ResourceState
+        skeleton={<FormSkeleton fields={2} />}
         {...labels}
         isLoading={branches.isLoading}
         error={branches.error}
@@ -119,24 +124,15 @@ function StockCountProductPicker({
   const { t } = usePreferences();
   const labels = useStockCountResourceLabels();
   const [search, setSearch] = useState("");
-  const loadProducts = useCallback((token: string) => api.products(token, { storeId }), [storeId]);
-  const products = useApiResource(loadProducts);
-  const eligible = (products.data ?? []).filter((product) => !product.archivedAt);
-  const term = search.trim().toLowerCase();
-  const visible = eligible.filter(
-    (product) => product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term),
+  const term = useDebounced(search.trim());
+  const loadProducts = useCallback(
+    (token: string, { limit, offset }: { limit: number; offset: number }) =>
+      api.products(token, { storeId, search: term, view: "current", limit: limit + 1, offset }),
+    [storeId, term],
   );
+  const { items: products, error, isLoading, reload, ...pager } = usePagedList(loadProducts, { pageSize: 24 });
 
   return (
-    <ResourceState
-      {...labels}
-      isLoading={products.isLoading}
-      error={products.error}
-      isEmpty={!eligible.length}
-      emptyTitle={t("empty")}
-      emptyDescription={t("emptyDescription")}
-      onRetry={products.reload}
-    >
       <fieldset className="min-w-0 space-y-3 rounded-lg border border-ui-border bg-surface-muted p-3 sm:p-4">
         <legend className="px-1 text-sm font-bold">{t("stockCountProducts")}</legend>
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -153,8 +149,18 @@ function StockCountProductPicker({
             {t("stockCountSelected")} {selection.length}/100
           </p>
         </div>
+        <ResourceState
+          skeleton={<ListSkeleton rows={6} />}
+          {...labels}
+          isLoading={isLoading}
+          error={error}
+          isEmpty={!products.length}
+          emptyTitle={t(term ? "noMatchingProducts" : "empty")}
+          emptyDescription={t(term ? "noMatchingProductsDescription" : "emptyDescription")}
+          onRetry={reload}
+        >
         <ul className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((product) => {
+          {products.map((product) => {
             const chosen = selection.includes(product.id);
             return (
               <li key={product.id} className="min-w-0">
@@ -175,12 +181,8 @@ function StockCountProductPicker({
             );
           })}
         </ul>
-        {!visible.length ? (
-          <p role="status" className="text-sm text-foreground-secondary">
-            {t("empty")}
-          </p>
-        ) : null}
+        </ResourceState>
+        <Pager {...pager} label={t("stockCountProducts")} isLoading={isLoading} onChange={pager.setPage} />
       </fieldset>
-    </ResourceState>
   );
 }

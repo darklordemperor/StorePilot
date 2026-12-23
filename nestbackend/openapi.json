@@ -3119,6 +3119,40 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "description": "Leave out for both current and archived products",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "usableAs",
+            "required": false,
+            "in": "query",
+            "description": "Only products that can have variants, or be in a bundle",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "parent",
+                "component"
+              ]
+            }
           }
         ],
         "responses": {
@@ -3554,6 +3588,220 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "inventory-stock"
+        ]
+      }
+    },
+    "/api/inventory-stock/levels": {
+      "get": {
+        "operationId": "InventoryController_levels",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "UUID cursor of the last record for O(1) keyset pagination",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "description": "low: only products to reorder, most needed first. attention: active products, low ones first, then the least stock.",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "low",
+                "attention"
+              ]
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List stock with its reorder levels, one row per branch",
+        "tags": [
+          "inventory-stock"
+        ]
+      }
+    },
+    "/api/inventory-stock/summary": {
+      "get": {
+        "operationId": "InventoryController_summary",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "UUID cursor of the last record for O(1) keyset pagination",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "description": "low: only products to reorder, most needed first. attention: active products, low ones first, then the least stock.",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "low",
+                "attention"
+              ]
+            }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Total value, units and number of low products",
         "tags": [
           "inventory-stock"
         ]
@@ -4515,6 +4763,35 @@
           }
         ],
         "summary": "Request stock between two branches in the same store",
+        "tags": [
+          "stock-transfers"
+        ]
+      }
+    },
+    "/api/stock-transfers/{id}": {
+      "get": {
+        "operationId": "StockTransfersController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read one stock transfer",
         "tags": [
           "stock-transfers"
         ]
@@ -6698,6 +6975,16 @@
             "type": "string",
             "example": "Asia/Bangkok"
           },
+          "pointsEarnAmount": {
+            "type": "number",
+            "example": 10,
+            "description": "Money spent for each point earned. Zero turns earning off."
+          },
+          "pointValue": {
+            "type": "number",
+            "example": 1,
+            "description": "Money that one point takes off an order."
+          },
           "name": {
             "type": "string",
             "example": "Downtown Market"
@@ -6725,6 +7012,16 @@
           "timezone": {
             "type": "string",
             "example": "Asia/Bangkok"
+          },
+          "pointsEarnAmount": {
+            "type": "number",
+            "example": 10,
+            "description": "Money spent for each point earned. Zero turns earning off."
+          },
+          "pointValue": {
+            "type": "number",
+            "example": 1,
+            "description": "Money that one point takes off an order."
           },
           "name": {
             "type": "string"

@@ -2,6 +2,7 @@
 
 import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
+import { LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -182,6 +183,7 @@ export function ApiKeysPanel() {
 
         <RequestErrorNotice error={error} />
 
+        {keys.isLoading && !keys.data ? <LoadingState><TableSkeleton columns={7} rows={3} stackOnMobile /></LoadingState> : null}
         {(keys.data ?? []).length > 0 ? (
           <DataTable
             stackOnMobile

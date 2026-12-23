@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { FormSkeleton, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
@@ -87,6 +88,7 @@ export function SupplierManager() {
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
       <Section title={t("manageSuppliers")}>
         <ResourceState
+          skeleton={<TableSkeleton columns={6} stackOnMobile />}
           {...labels}
           isLoading={suppliers.isLoading || stores.isLoading}
           error={suppliers.error ?? stores.error}
@@ -140,6 +142,7 @@ export function SupplierManager() {
       </Section>
       <Section title={t(editing ? "editSupplier" : "addSupplier")}>
         <ResourceState
+          skeleton={<FormSkeleton fields={5} />}
           {...labels}
           isLoading={stores.isLoading}
           error={stores.error}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import React, { useEffect, useRef, useState, type PointerEvent } from "react";
 import { usePreferences } from "./app-preferences-provider";
+import { LoadingState, SkeletonBlock } from "./skeleton";
 
 export function PageAction({
   children,
@@ -77,7 +78,8 @@ export function StatCard({
   tone = "slate",
 }: {
   label: string;
-  value: string;
+  /** null while it loads. */
+  value: string | null;
   change: string;
   tone?: "emerald" | "blue" | "amber" | "rose" | "slate";
 }) {
@@ -92,12 +94,16 @@ export function StatCard({
   return (
     <div className="min-w-0 rounded-lg border border-ui-border/80 bg-surface p-5 shadow-ui-card">
       <div className="text-sm font-semibold text-foreground-secondary">{label}</div>
-      <div
-        title={value}
-        className="mt-3 truncate text-2xl font-bold leading-tight tabular-nums text-foreground 2xl:text-3xl"
-      >
-        {value}
-      </div>
+      {value === null ? (
+        <LoadingState><SkeletonBlock className="mt-3 h-8 w-32 max-w-full" /></LoadingState>
+      ) : (
+        <div
+          title={value}
+          className="mt-3 truncate text-2xl font-bold leading-tight tabular-nums text-foreground 2xl:text-3xl"
+        >
+          {value}
+        </div>
+      )}
       <div className={`mt-4 inline-flex rounded-md border px-2 py-1 text-xs font-semibold ${tones[tone]}`}>
         {change}
       </div>
@@ -417,25 +423,6 @@ export function EmptyState({
         {description}
       </div>
       {action ? <div className="mt-5">{action}</div> : null}
-    </div>
-  );
-}
-
-export function LoadingRows() {
-  return (
-    <div className="space-y-3">
-      {[0, 1, 2, 3].map((item) => (
-        <div
-          key={item}
-          className="grid grid-cols-5 gap-3 rounded-lg border border-ui-border bg-surface p-4"
-        >
-          <div className="h-4 rounded bg-placeholder" />
-          <div className="h-4 rounded bg-placeholder" />
-          <div className="h-4 rounded bg-placeholder" />
-          <div className="h-4 rounded bg-placeholder" />
-          <div className="h-4 rounded bg-placeholder" />
-        </div>
-      ))}
     </div>
   );
 }

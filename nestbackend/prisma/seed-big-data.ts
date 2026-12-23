@@ -573,6 +573,11 @@ async function main() {
         orderNumber,
         receiptToken: `rcpt_${orderNumber.toLowerCase()}`,
         status,
+        completedAt:
+          status === SalesOrderStatus.COMPLETED || status === SalesOrderStatus.REFUNDED
+            ? createdAt
+            : undefined,
+        cancelledAt: status === SalesOrderStatus.CANCELLED ? createdAt : undefined,
         subtotal,
         discountAmount,
         taxAmount,

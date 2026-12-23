@@ -92,6 +92,15 @@ export class StockTransfersService {
     return transfers.map(presentTransfer);
   }
 
+  async findOne(id: string) {
+    return presentTransfer(
+      await this.prisma.stockTransfer.findUniqueOrThrow({
+        where: { id },
+        include: transferDisplay,
+      }),
+    );
+  }
+
   create(dto: CreateStockTransferDto, actorId: string) {
     const { sourceBranchId, destinationBranchId, productId, quantity } = dto;
     if (dto.items && (productId != null || quantity != null)) {

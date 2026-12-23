@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useCallback } from "react";
+import { ReceiptSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { Code39Barcode } from "@/components/code39-barcode";
 import { PageAction } from "@/components/dashboard-ui";
@@ -29,6 +30,7 @@ export default function PurchaseOrderPrintPage({ params }: { params: Promise<{ i
         {order ? <PageAction onClick={() => window.print()}>{t("printPurchaseOrder")}</PageAction> : null}
       </nav>
       <ResourceState
+        skeleton={<ReceiptSkeleton />}
         isLoading={isLoading}
         error={error}
         isEmpty={!order}

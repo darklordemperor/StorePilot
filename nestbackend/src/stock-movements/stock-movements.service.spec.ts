@@ -77,7 +77,7 @@ describe('StockMovementsService', () => {
   });
 
   it('rejects updates because stock movements are immutable', () => {
-    expect(() => service.update('movement-1', { quantity: 10 })).toThrow(
+    expect(() => service.update('movement-1', { note: 'Changed' })).toThrow(
       BadRequestException,
     );
   });

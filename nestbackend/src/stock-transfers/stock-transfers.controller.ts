@@ -47,6 +47,12 @@ export class StockTransfersController {
     });
   }
 
+  @Get(':id')
+  @ApiOperation({ summary: 'Read one stock transfer' })
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.transfers.findOne(id);
+  }
+
   @StoreRecordBody({ sourceBranchId: 'branch', destinationBranchId: 'branch' })
   @Post()
   @ApiOperation({

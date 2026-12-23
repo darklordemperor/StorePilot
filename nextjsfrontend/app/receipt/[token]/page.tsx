@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { Code39Barcode } from "@/components/code39-barcode";
+import { LoadingState, ReceiptSkeleton } from "@/components/skeleton";
 import { api, ApiError, type PublicReceiptResponse } from "@/lib/api";
 
 export default function PublicReceiptPage({ params }: { params: Promise<{ token: string }> }) {
@@ -30,8 +31,8 @@ export default function PublicReceiptPage({ params }: { params: Promise<{ token:
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-md px-4 py-12 text-center text-sm text-foreground-secondary">
-        Loading receipt…
+      <main className="mx-auto max-w-md px-4 py-8">
+        <LoadingState><ReceiptSkeleton /></LoadingState>
       </main>
     );
   }

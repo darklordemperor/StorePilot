@@ -457,7 +457,7 @@ describe('InventoryDomainService', () => {
       await service.transferStock(
         tx as unknown as TransactionClient,
         {
-          transferId: 'tr-1',
+          id: 'tr-1',
           sourceBranchId: 'b-1',
           destinationBranchId: 'b-2',
           items: [{ productId: 'prod-1', quantity: 2 }],

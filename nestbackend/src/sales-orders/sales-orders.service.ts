@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { recordSaleActivity } from '../activity/record-activity';
+import { joinCashShift } from '../cash-shifts/shift-lock';
 import {
   resolveStoreTimezone,
   zonedDayStart,
@@ -177,6 +178,12 @@ export class SalesOrdersService {
           }
         }
 
+        const status = dto.status ?? SalesOrderStatus.COMPLETED;
+        const completedAt =
+          status === SalesOrderStatus.COMPLETED
+            ? await joinCashShift(tx, dto.branchId)
+            : undefined;
+
         const productById = new Map(
           products.map((product) => [product.id, product]),
         );
@@ -235,11 +242,18 @@ export class SalesOrdersService {
         }
 
         const pointsToRedeem = dto.pointsToRedeem ?? 0;
+        let pointValue = 1;
         if (pointsToRedeem > 0) {
+          const store = await tx.store.findUniqueOrThrow({
+            where: { id: dto.storeId },
+            select: { pointValue: true },
+          });
+          pointValue = store.pointValue.toNumber();
           const maxPoints = maxPointsFor(
             subtotal,
             manualDiscount,
             promoDiscount,
+            pointValue,
           );
           if (pointsToRedeem > maxPoints) {
             throw new BadRequestException({
@@ -271,6 +285,7 @@ export class SalesOrdersService {
           manualDiscount,
           promoDiscount,
           pointsRedeemed: pointsToRedeem,
+          pointValue,
           taxRate,
         });
         const { totalAmount } = totals;
@@ -295,7 +310,6 @@ export class SalesOrdersService {
         const paymentMethod =
           dto.paymentMethod ?? splitPayments?.[0]?.method ?? PaymentMethod.CASH;
 
-        const status = dto.status ?? SalesOrderStatus.COMPLETED;
         const paidByGiftCard =
           paymentMethod === PaymentMethod.GIFT_CARD ||
           splitPayments?.some((p) => p.method === PaymentMethod.GIFT_CARD);
@@ -310,12 +324,14 @@ export class SalesOrdersService {
             orderNumber: dto.orderNumber,
             receiptToken: randomBytes(18).toString('base64url'),
             status,
+            completedAt,
             ...totals,
             manualDiscount,
             taxRate,
             paymentMethod,
             promoCodeId,
             pointsRedeemed: pointsToRedeem,
+            pointValue,
             giftCardId,
             idempotencyKey: dto.idempotencyKey,
             requestHash,
@@ -399,6 +415,29 @@ export class SalesOrdersService {
     });
   }
 
+  private async earnPoints(
+    tx: Prisma.TransactionClient,
+    sale: CompletedSale,
+    total: Decimal,
+  ) {
+    const { pointsEarnAmount } = await tx.store.findUniqueOrThrow({
+      where: { id: sale.storeId },
+      select: { pointsEarnAmount: true },
+    });
+    if (!sale.customerId || pointsEarnAmount.lte(0)) return;
+    const points = total.div(pointsEarnAmount).floor().toNumber();
+    if (points <= 0) return;
+    await tx.customerPointEntry.create({
+      data: {
+        customerId: sale.customerId,
+        salesOrderId: sale.id,
+        type: PointEntryType.EARN,
+        points,
+        note: `Earned from ${sale.orderNumber}`,
+      },
+    });
+  }
+
   /** Returns the sale an earlier request with this key created, if there is one. */
   private async findSubmittedSale(
     tx: Prisma.TransactionClient,
@@ -456,18 +495,7 @@ export class SalesOrdersService {
       customerCount: sale.customerId ? 1 : 0,
     });
 
-    const earnedPoints = total.div(10).floor().toNumber();
-    if (sale.customerId && earnedPoints > 0) {
-      await tx.customerPointEntry.create({
-        data: {
-          customerId: sale.customerId,
-          salesOrderId: sale.id,
-          type: PointEntryType.EARN,
-          points: earnedPoints,
-          note: `Earned from ${sale.orderNumber}`,
-        },
-      });
-    }
+    if (sale.customerId) await this.earnPoints(tx, sale, total);
 
     const giftCardTender = sale.payments
       .filter((payment) => payment.method === PaymentMethod.GIFT_CARD)
@@ -736,6 +764,7 @@ export class SalesOrdersService {
     storeCredit?: { giftCardCode?: string },
   ) {
     const refund = planSalesRefund(order.items, order, requested);
+    const createdAt = await joinCashShift(tx, order.branchId);
     const claim = await tx.salesRefund.createMany({
       data: {
         id: refundId,
@@ -744,6 +773,8 @@ export class SalesOrdersService {
         branchId: order.branchId,
         userId: actorId,
         amount: refund.amount,
+        toGiftCard: Boolean(storeCredit),
+        createdAt,
       },
       skipDuplicates: true,
     });
@@ -1135,6 +1166,8 @@ export class SalesOrdersService {
           },
         });
 
+        let completedAt: Date | undefined;
+        let cancelledAt: Date | undefined;
         let giftCardId = existing.giftCardId;
         if (giftCardCode?.trim()) {
           if (existing.status !== SalesOrderStatus.DRAFT) {
@@ -1160,6 +1193,7 @@ export class SalesOrdersService {
                 'Sales order requires at least one item',
               );
             }
+            completedAt = await joinCashShift(tx, existing.branchId);
             await this.completeSale(
               tx,
               {
@@ -1196,6 +1230,7 @@ export class SalesOrdersService {
             existing.status === SalesOrderStatus.COMPLETED &&
             dto.status === SalesOrderStatus.CANCELLED
           ) {
+            cancelledAt = await joinCashShift(tx, existing.branchId);
             await this.reverseRemainingSale(
               tx,
               existing,
@@ -1207,6 +1242,7 @@ export class SalesOrdersService {
             dto.status === SalesOrderStatus.CANCELLED
           ) {
             // No stock moved yet, but the draft may hold a promo use and points.
+            cancelledAt = new Date();
             await releasePromoCode(tx, existing.promoCodeId);
             await reverseSalePoints(tx, existing);
           } else {
@@ -1218,7 +1254,7 @@ export class SalesOrdersService {
 
         const updated = await tx.salesOrder.update({
           where: { id },
-          data: { ...dto, giftCardId },
+          data: { ...dto, giftCardId, completedAt, cancelledAt },
           include: {
             items: { include: { product: true } },
             customer: true,
@@ -1268,6 +1304,7 @@ export class SalesOrdersService {
       });
 
       if (existing.status === SalesOrderStatus.COMPLETED) {
+        await joinCashShift(tx, existing.branchId);
         await this.reverseRemainingSale(
           tx,
           existing,

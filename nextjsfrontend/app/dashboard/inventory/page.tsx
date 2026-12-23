@@ -2,53 +2,88 @@
 
 import { ArrowLeftRight, Boxes, ClipboardList, Download } from "lucide-react";
 import Link from "next/link";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { InventoryValuationPanel } from "@/components/inventory-valuation-panel";
-import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { Badge, DataTable, Field, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { Pager } from "@/components/pager";
+import { TableSkeleton } from "@/components/skeleton";
+import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
-import type { InventoryStock } from "@/lib/api";
+import type { StockLevel } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
-import { formatCurrency, inventoryValue, totalInventoryValue } from "@/lib/dashboard-data";
+import { formatCurrency } from "@/lib/dashboard-data";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import { canManage } from "@/lib/roles";
-import { inventoryReorderRows } from "./inventory-reorder-data";
+import { useDebounced } from "@/lib/use-debounced";
+import { usePagedList } from "@/lib/use-paged-list";
 import { ReorderRuleEditor } from "./reorder-rule-editor";
 import { StockTransferQueue } from "./stock-transfer-queue";
+
+const stockValue = (row: StockLevel) => (row.quantity * Math.round(Number(row.price) * 100)) / 100;
+
+function stockStatus(row: StockLevel) {
+  if (row.isArchived) return "archived";
+  if (!row.isActive) return "inactive";
+  return row.isLow ? "reorder" : "healthy";
+}
 
 export default function InventoryPage() {
   const { t } = usePreferences();
   const { auth } = useAuth();
   const { activeStoreId } = useStoreContext();
   const { revisions } = useLiveEvents();
-  const loadInventory = useCallback(
-    (token: string) => api.inventory(token, activeStoreId ? { storeId: activeStoreId } : undefined),
-    [activeStoreId],
+  const canEdit = canManage(auth?.user.role);
+  const [search, setSearch] = useState("");
+  const [exportError, setExportError] = useState<Error | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const term = useDebounced(search.trim());
+  const storeId = activeStoreId || undefined;
+  const revision = `${revisions.SALE_COMPLETED}:${revisions.LOW_STOCK}:${revisions.TRANSFER_APPROVED}`;
+  const loadSummary = useCallback((token: string) => api.stockSummary(token, { storeId }), [storeId]);
+  const loadLow = useCallback(
+    (token: string, query: { limit: number; offset: number }) => api.stockLevels(token, { ...query, storeId, view: "low" }),
+    [storeId],
   );
-  const { data, error, isLoading, reload } = useApiResource<InventoryStock[]>(
-    loadInventory,
-    `dashboard:inventory:${activeStoreId || "all"}:${revisions.SALE_COMPLETED}:${revisions.LOW_STOCK}:${revisions.TRANSFER_APPROVED}`,
+  const loadAll = useCallback(
+    (token: string, query: { limit: number; offset: number }) => api.stockLevels(token, { ...query, storeId, search: term }),
+    [storeId, term],
   );
-  const rules = useApiResource(api.inventoryReorderRules);
-  const inventory = data ?? [];
+  const summary = useApiResource(loadSummary, revision);
+  const low = usePagedList(loadLow, { pageSize: 10, revision });
+  const all = usePagedList(loadAll, { revision });
+  const noNumber = summary.isLoading ? null : "—";
+  const firstLow = low.page === 0 ? low.items[0] : undefined;
   const columns = [t("product"), t("branch"), t("onHand"), t("minimumStock"), t("targetStock"), t("neededStock"), t("value"), t("status")];
-  const rows = inventoryReorderRows(inventory, rules.data ?? []);
-  const low = rows.filter((row) => row.isLow).sort((first, second) => second.needed - first.needed);
-  const loading = isLoading || rules.isLoading;
-  const loadError = error ?? rules.error;
-  const retry = error ? reload : rules.reload;
   const descriptions = { forbiddenTitle: t("forbidden"), forbiddenDescription: t("forbiddenDescription"), errorTitle: t("requestFailed"), retryLabel: t("retry") };
 
-  function exportInventory() {
-    const records = [columns, ...rows.map(({ product, branch, quantity, minimum, target, needed, balance, isLow, active, archived }) => [
-      product, branch, quantity, minimum, target, needed, (balance ? inventoryValue(balance) : 0).toFixed(2), t(archived ? "archived" : !active ? "inactive" : isLow ? "reorder" : "healthy"),
-    ])];
-    downloadCsv("storepilot-inventory.csv", records);
+  function reloadStock() {
+    clearResourceCache("/inventory-stock", "/stock-movements");
+    summary.reload();
+    low.reload();
+    all.reload();
+  }
+
+  async function exportInventory() {
+    if (!auth || exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const { items } = await api.stockLevels(auth.accessToken, { storeId, search: term });
+      downloadCsv("storepilot-inventory.csv", [
+        columns,
+        ...items.map((row) => [row.product, row.branch, row.quantity, row.minimum, row.target, row.needed, stockValue(row).toFixed(2), t(stockStatus(row))]),
+      ]);
+    } catch (failure) {
+      setExportError(failure instanceof Error ? failure : new Error(t("requestFailed")));
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -58,37 +93,38 @@ export default function InventoryPage() {
       action={<>
         <Link href="/dashboard/inventory/counts" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-primary shadow-ui-control hover:bg-surface-muted"><ClipboardList size={16} aria-hidden="true" /> {t("stockCounts")}</Link>
         <a href="#stock-transfers" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-primary shadow-ui-control hover:bg-surface-muted"><ArrowLeftRight size={16} aria-hidden="true" /> {t("transferQueue")}</a>
-        <PageAction onClick={exportInventory} disabled={loading || Boolean(loadError) || !rows.length}><Download size={16} aria-hidden="true" /> {t("export")}</PageAction>
+        <PageAction onClick={exportInventory} disabled={exporting || !all.items.length}><Download size={16} aria-hidden="true" /> {t(exporting ? "loading" : "export")}</PageAction>
       </>}
     >
+      <RequestErrorNotice error={exportError ?? summary.error} className="mb-4" />
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard label={t("value")} value={formatCurrency(totalInventoryValue(inventory))} change={t("active")} tone="emerald" />
-        <StatCard label={t("lowStock")} value={loading || loadError ? "—" : String(low.length)} change={t("minimumStock")} tone="amber" />
-        <StatCard label={t("stock")} value={String(inventory.reduce((total, item) => total + item.quantity, 0))} change={t("onHand")} tone="blue" />
+        <StatCard label={t("value")} value={summary.data ? formatCurrency(summary.data.value) : noNumber} change={t("active")} tone="emerald" />
+        <StatCard label={t("lowStock")} value={summary.data ? String(summary.data.lowCount) : noNumber} change={t("minimumStock")} tone="amber" />
+        <StatCard label={t("stock")} value={summary.data ? String(summary.data.units) : noNumber} change={t("onHand")} tone="blue" />
       </div>
 
-      <div className={`mt-6 grid items-start gap-6 ${canManage(auth?.user.role) ? "xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]" : ""}`}>
+      <div className={`mt-6 grid items-start gap-6 ${canEdit ? "xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]" : ""}`}>
         <Section
           title={t("lowStock")}
           aside={
-            canManage(auth?.user.role) && low.length > 0 ? (
+            canEdit && firstLow ? (
               <Link
-                href={`/dashboard/purchases?create=1&branchId=${encodeURIComponent(low[0].branchId)}&productId=${encodeURIComponent(low[0].productId)}&qty=${low[0].needed}`}
+                href={`/dashboard/purchases?create=1&branchId=${encodeURIComponent(firstLow.branchId)}&productId=${encodeURIComponent(firstLow.productId)}&qty=${firstLow.needed}`}
                 className="inline-flex h-8 items-center rounded-md border border-control-border bg-surface px-2.5 text-xs font-semibold text-primary shadow-ui-control hover:bg-surface-muted"
               >
-                {t("generatePo")} ({low.length})
+                {t("generatePo")} ({summary.data?.lowCount ?? low.items.length})
               </Link>
             ) : null
           }
         >
-          <ResourceState {...descriptions} isLoading={loading} error={loadError} isEmpty={!low.length} emptyTitle={t("noLowStock")} emptyDescription={t("noLowStockDescription")} onRetry={retry}>
+          <ResourceState skeleton={<TableSkeleton columns={9} stackOnMobile />} {...descriptions} isLoading={low.isLoading} error={low.error} isEmpty={!low.items.length} emptyTitle={t("noLowStock")} emptyDescription={t("noLowStockDescription")} onRetry={low.reload}>
             <DataTable
               stackOnMobile
               columns={[
                 ...columns.slice(0, 6),
-                ...(canManage(auth?.user.role) ? [t("actions")] : []),
+                ...(canEdit ? [t("actions")] : []),
               ]}
-              rows={low.map(({ product, branch, productId, branchId, quantity, minimum, target, needed }) => [
+              rows={low.items.map(({ product, branch, productId, branchId, quantity, minimum, target, needed }) => [
                 product,
                 branch,
                 quantity,
@@ -109,45 +145,49 @@ export default function InventoryPage() {
               ])}
             />
           </ResourceState>
+          <Pager {...low} label={t("lowStockPages")} onChange={low.setPage} />
         </Section>
-        {canManage(auth?.user.role) ? <ReorderRuleEditor rules={rules.data ?? []} rulesReady={!rules.isLoading && !rules.error} onSaved={() => { clearResourceCache("/inventory-stock/reorder-rules"); rules.reload(); }} /> : null}
+        {canEdit ? <ReorderRuleEditor onSaved={reloadStock} /> : null}
       </div>
 
       <div className="mt-6">
         <Section title={t("branchStock")} aside={<Boxes size={16} className="text-foreground-muted" />}>
+          <div className="mb-4 max-w-sm">
+            <Field type="search" label={t("searchProducts")} placeholder={t("searchProductsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
           <ResourceState
+            skeleton={<TableSkeleton columns={8} />}
             {...descriptions}
-            isLoading={loading}
-            error={loadError}
-            isEmpty={!rows.length}
-            emptyTitle={t("empty")}
-            emptyDescription={t("emptyDescription")}
-            onRetry={retry}
+            isLoading={all.isLoading}
+            error={all.error}
+            isEmpty={!all.items.length}
+            emptyTitle={t(term ? "noMatchingProducts" : "empty")}
+            emptyDescription={t(term ? "noMatchingProductsDescription" : "emptyDescription")}
+            onRetry={all.reload}
           >
             <DataTable
               columns={columns}
-              rows={rows.map(({ product, branch, quantity, minimum, target, needed, balance, isLow, active, archived }) => [
-                <span key="product" className="font-semibold text-foreground">{product}</span>,
-                branch,
-                quantity,
-                minimum,
-                target,
-                needed,
-                formatCurrency(balance ? inventoryValue(balance) : 0),
-                <Badge key="status" tone={!active ? "slate" : isLow ? "amber" : "emerald"}>
-                  {t(archived ? "archived" : !active ? "inactive" : isLow ? "reorder" : "healthy")}
-                </Badge>,
+              rows={all.items.map((row) => [
+                <span key="product" className="font-semibold text-foreground">{row.product}</span>,
+                row.branch,
+                row.quantity,
+                row.minimum,
+                row.target,
+                row.needed,
+                formatCurrency(stockValue(row)),
+                <Badge key="status" tone={!row.isActive || row.isArchived ? "slate" : row.isLow ? "amber" : "emerald"}>{t(stockStatus(row))}</Badge>,
               ])}
             />
           </ResourceState>
+          <Pager {...all} label={t("branchStockPages")} onChange={all.setPage} />
         </Section>
       </div>
 
       <div id="stock-transfers" tabIndex={-1} className="mt-6 scroll-mt-48 lg:scroll-mt-24">
-        <StockTransferQueue inventory={data} onReceived={() => { clearResourceCache("/inventory-stock", "/stock-movements"); reload(); }} />
+        <StockTransferQueue stockRevision={revision} onReceived={reloadStock} />
       </div>
 
-      {canManage(auth?.user.role) ? (
+      {canEdit ? (
         <div className="mt-6">
           <InventoryValuationPanel />
         </div>
