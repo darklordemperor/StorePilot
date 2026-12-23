@@ -6,11 +6,14 @@ import { LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { Pager } from "@/components/pager";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api, ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/dashboard-data";
-import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache } from "@/lib/use-api-resource";
+import { useDebounced } from "@/lib/use-debounced";
+import { usePagedList } from "@/lib/use-paged-list";
 
 export function PromoCodesPanel() {
   const { auth } = useAuth();
@@ -19,12 +22,15 @@ export function PromoCodesPanel() {
   const storeId = activeStoreId || stores[0]?.id || "";
   const isOwner = auth?.user.role === "OWNER";
 
+  const [search, setSearch] = useState("");
+  const term = useDebounced(search.trim());
   const load = useCallback(
-    (token: string) => api.promoCodes(token, storeId ? { storeId, limit: 100 } : { limit: 100 }),
-    [storeId],
+    (token: string, { limit, offset }: { limit: number; offset: number }) =>
+      api.promoCodes(token, { storeId: storeId || undefined, search: term || undefined, limit: limit + 1, offset }),
+    [storeId, term],
   );
-  const resource = useApiResource(load);
-  const codes = resource.data ?? [];
+  const resource = usePagedList(load);
+  const codes = resource.items;
 
   const [code, setCode] = useState("");
   const [type, setType] = useState<"PERCENTAGE" | "FIXED">("PERCENTAGE");
@@ -55,6 +61,8 @@ export function PromoCodesPanel() {
       setMinOrderAmount("0");
       setMaxUses("");
       setDescription("");
+      setSearch("");
+      resource.setPage(0);
       clearResourceCache("/promo-codes");
       resource.reload();
     } catch (err) {
@@ -120,7 +128,11 @@ export function PromoCodesPanel() {
             </PageAction>
           </form>
         ) : null}
-        {resource.isLoading && !resource.data ? <LoadingState><TableSkeleton columns={6} rows={3} /></LoadingState> : null}
+        <div className="max-w-sm">
+          <Field type="search" label={t("searchPromoCodes")} placeholder={t("searchPromoCodesPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+        </div>
+        {!resource.isLoading && !codes.length && term ? <p role="status" className="text-sm text-foreground-secondary">{t("noMatches")}</p> : null}
+        {resource.isLoading && !codes.length ? <LoadingState><TableSkeleton columns={6} rows={3} /></LoadingState> : null}
         {codes.length > 0 ? (
           <DataTable
             columns={[t("code"), t("value"), t("minOrderAmount"), t("maxUses"), t("status"), t("actions")]}
@@ -157,6 +169,7 @@ export function PromoCodesPanel() {
             ])}
           />
         ) : null}
+        <Pager label={t("promoCodesTitle")} page={resource.page} hasMore={resource.hasMore} isLoading={resource.isLoading} onChange={resource.setPage} />
       </div>
     </Section>
   );

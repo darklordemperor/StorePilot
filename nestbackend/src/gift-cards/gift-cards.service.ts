@@ -29,8 +29,15 @@ export class GiftCardsService {
 
   findAll(query: PaginationQueryDto, user?: CurrentUser) {
     const storeId = resolveTenantStoreId(user, query.storeId);
+    const search = query.search?.trim();
+    const contains = { contains: search, mode: 'insensitive' as const };
     return this.prisma.giftCard.findMany({
-      where: { storeId },
+      where: {
+        storeId,
+        OR: search
+          ? [{ code: contains }, { customer: { name: contains } }]
+          : undefined,
+      },
       include: {
         customer: { select: { id: true, name: true } },
         transactions: { orderBy: { createdAt: 'desc' }, take: 5 },

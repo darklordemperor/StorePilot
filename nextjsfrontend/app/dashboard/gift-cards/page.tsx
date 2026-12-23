@@ -7,13 +7,16 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashboard-ui";
+import { Pager } from "@/components/pager";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api, ApiError } from "@/lib/api";
 import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
-import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { clearResourceCache } from "@/lib/use-api-resource";
+import { useDebounced } from "@/lib/use-debounced";
+import { usePagedList } from "@/lib/use-paged-list";
 
 export default function GiftCardsPage() {
   const { auth } = useAuth();
@@ -21,12 +24,15 @@ export default function GiftCardsPage() {
   const { activeStoreId } = useStoreContext();
   const canEdit = canManage(auth?.user.role);
 
+  const [search, setSearch] = useState("");
+  const term = useDebounced(search.trim());
   const loadCards = useCallback(
-    (token: string) => api.giftCards(token, { storeId: activeStoreId || undefined, limit: 100 }),
-    [activeStoreId],
+    (token: string, { limit, offset }: { limit: number; offset: number }) =>
+      api.giftCards(token, { storeId: activeStoreId || undefined, search: term || undefined, limit: limit + 1, offset }),
+    [activeStoreId, term],
   );
-  const cards = useApiResource(loadCards);
-  const rows = cards.data ?? [];
+  const cards = usePagedList(loadCards);
+  const rows = cards.items;
 
   const [code, setCode] = useState("");
   const [initialBalance, setInitialBalance] = useState("50");
@@ -48,6 +54,8 @@ export default function GiftCardsPage() {
       });
       setCode("");
       setInitialBalance("50");
+      setSearch("");
+      cards.setPage(0);
       clearResourceCache("/gift-cards");
       cards.reload();
     } catch (err) {
@@ -95,14 +103,17 @@ export default function GiftCardsPage() {
     <DashboardShell title={t("giftCards")} description={t("giftCardsDescription")}>
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("giftCards")}>
+          <div className="mb-4 max-w-sm">
+            <Field type="search" label={t("searchGiftCards")} placeholder={t("searchGiftCardsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
           <RequestErrorNotice error={actionError} />
           <ResourceState
             skeleton={<TableSkeleton columns={5} stackOnMobile />}
             isLoading={cards.isLoading}
             error={cards.error}
             isEmpty={!rows.length}
-            emptyTitle={t("empty")}
-            emptyDescription={t("emptyDescription")}
+            emptyTitle={term ? t("noMatches") : t("empty")}
+            emptyDescription={term ? t("typeToNarrow") : t("emptyDescription")}
             forbiddenTitle={t("forbidden")}
             forbiddenDescription={t("forbiddenDescription")}
             errorTitle={t("requestFailed")}
@@ -162,6 +173,7 @@ export default function GiftCardsPage() {
               ])}
             />
           </ResourceState>
+          <Pager label={t("giftCards")} page={cards.page} hasMore={cards.hasMore} isLoading={cards.isLoading} onChange={cards.setPage} />
           {selectedCard ? (
             <div className="mt-5 border-t border-ui-border pt-4">
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-foreground-secondary">

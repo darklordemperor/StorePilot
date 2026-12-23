@@ -79,13 +79,18 @@ export class PromoCodesService {
     const storeId = resolveTenantStoreId(user, query.storeId);
     const take = query.limit ?? 50;
     const skip = resolvePaginationSkip(query);
+    const search = query.search?.trim();
+    const contains = { contains: search, mode: 'insensitive' as const };
 
     return this.prisma.promoCode.findMany({
       where: {
         storeId,
         isActive: query.activeOnly ? true : undefined,
+        OR: search
+          ? [{ code: contains }, { description: contains }]
+          : undefined,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take,
     });

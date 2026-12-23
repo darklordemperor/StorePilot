@@ -802,6 +802,10 @@ export const translations = {
     noStockLosses: "ไม่มีของเสียในช่วงนี้",
     noStockLossesHint: "บันทึกรายการแบบ OUT แล้วเลือกสาเหตุ เพื่อให้แสดงในรายงานนี้",
     stockLossesTop: "แสดง {count} รายการที่มีมูลค่าสูงสุด",
+    searchGiftCards: "ค้นหาบัตรของขวัญ",
+    searchGiftCardsPlaceholder: "รหัสบัตรหรือชื่อลูกค้า",
+    searchPromoCodes: "ค้นหาโค้ดส่วนลด",
+    searchPromoCodesPlaceholder: "รหัสหรือคำอธิบาย",
   },
   en: {
     appTagline: "Store operations console",
@@ -1602,6 +1606,10 @@ export const translations = {
     noStockLosses: "No losses in this period",
     noStockLossesHint: "Record an OUT movement and choose a reason to see it here.",
     stockLossesTop: "Showing the {count} with the highest value",
+    searchGiftCards: "Search gift cards",
+    searchGiftCardsPlaceholder: "Card code or customer name",
+    searchPromoCodes: "Search promo codes",
+    searchPromoCodesPlaceholder: "Code or description",
   },
 } as const;
 
