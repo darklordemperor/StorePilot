@@ -1453,6 +1453,66 @@ test('pages run only their own scripts', { timeout: 60_000 }, async () => {
   } finally { await context.close(); }
 });
 
+test('a new account starts after its email is confirmed, and an owner can set its password', { timeout: 90_000 }, async () => {
+  const email = `new-${randomUUID().slice(0, 8)}@storepilot.local`;
+  await withPage(mobile, async (page) => {
+    await page.addInitScript(() => localStorage.setItem('storepilot.language', 'en'));
+    await page.goto(`${site}/register`);
+    await page.getByLabel('Name').fill('New Person');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('first-password');
+    await page.getByRole('button', { name: 'Create account' }).tap();
+    await page.getByText(/^We sent you an email/).waitFor();
+    await screenshot(page, 'register-confirm-mobile');
+    const link = await emailedLink(page, email, '/confirm-email');
+
+    async function login(password) {
+      await page.goto(`${site}/login`);
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill(password);
+      await page.locator('form button[type=submit]').tap();
+    }
+    await login('first-password');
+    await page.getByText(/^Confirm your email before signing in/).waitFor();
+    await page.getByRole('button', { name: 'Send the email again' }).tap();
+    await page.getByText(/^Sent\. It can take/).waitFor();
+    await screenshot(page, 'login-unconfirmed-mobile');
+
+    await page.goto(link);
+    await page.getByRole('button', { name: 'Confirm email' }).tap();
+    await page.getByText('Your email is confirmed. You can sign in now.').waitFor();
+    await login('first-password');
+    await page.waitForURL(`${site}/dashboard`);
+  });
+
+  await withPage(desktop, async (page) => {
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/settings');
+    const row = page.getByRole('row').filter({ hasText: email });
+    await row.getByRole('button', { name: 'Set password' }).click();
+    await row.getByLabel(`New password ${email}`).fill('second-password');
+    await screenshot(row, 'owner-set-password');
+    await row.getByRole('button', { name: 'Set password' }).click();
+    await row.getByText(/^Password set/).waitFor();
+    assert.equal(await page.getByRole('row').filter({ hasText: 'owner@storepilot.local' }).getByRole('button', { name: 'Set password' }).count(), 0);
+  });
+  for (const [password, status] of [['first-password', 401], ['second-password', 201]]) {
+    assert.equal((await call('/auth/login', { method: 'POST', data: { email, password } })).status, status);
+  }
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await call('/auth/login', { method: 'POST', data: { email, password: 'wrong-password' } });
+  }
+  await withPage(mobile, async (page) => {
+    await page.addInitScript(() => localStorage.setItem('storepilot.language', 'en'));
+    await page.goto(`${site}/login`);
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('second-password');
+    await page.locator('form button[type=submit]').tap();
+    await page.getByText(/^Too many wrong passwords/).waitFor();
+  });
+});
+
 test('an owner signs in with a recovery code when the 2FA app is gone', { timeout: 60_000 }, async () => {
   const email = `2fa-${randomUUID().slice(0, 8)}@storepilot.local`;
   const { body: { accessToken: token } } = await call('/auth/login', { method: 'POST', data: { email: 'owner@storepilot.local', password: 'password123' } });

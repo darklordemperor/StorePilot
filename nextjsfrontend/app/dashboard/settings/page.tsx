@@ -7,6 +7,7 @@ import { ApiKeysPanel } from "@/components/api-keys-panel";
 import { DailyDigestPanel } from "@/components/daily-digest-panel";
 import { FxRatesPanel } from "@/components/fx-rates-panel";
 import { PromoCodesPanel } from "@/components/promo-codes-panel";
+import { SetPasswordForm } from "@/components/set-password-form";
 import { SystemHealthPanel } from "@/components/system-health-panel";
 import { TotpSecurityPanel } from "@/components/totp-security-panel";
 import { UserProfilePanel } from "@/components/user-profile-panel";
@@ -456,6 +457,7 @@ export default function SettingsPage() {
                         {user.isBanned ? t("unban") : t("ban")}
                       </button>
                     ) : null}
+                    {isOwner && !isSelf ? <SetPasswordForm userId={user.id} email={user.email} /> : null}
                     {user.role !== "OWNER" && !isSelf ? (
                       confirmDeleteId === user.id ? (
                         <span className="inline-flex items-center gap-1.5">

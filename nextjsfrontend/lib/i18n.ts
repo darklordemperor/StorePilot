@@ -655,6 +655,8 @@ export const translations = {
     recoveryCodesLeft: "รหัสสำรองที่เหลือ: {count}",
     newRecoveryCodes: "สร้างรหัสสำรองใหม่",
     recoveryCodesSaved: "บันทึกแล้ว",
+    setPassword: "ตั้งรหัสผ่าน", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    setPasswordDone: "ตั้งรหัสผ่านแล้ว ผู้ใช้ถูกออกจากระบบทุกเครื่อง", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
     twoFactorSecretLabel: "รหัสลับ Base32 สำหรับแอป Authenticator",
     quickSearch: "ค้นหา",
     myProfile: "โปรไฟล์ของฉัน",
@@ -1416,6 +1418,8 @@ export const translations = {
     recoveryCodesLeft: "Recovery codes left: {count}",
     newRecoveryCodes: "Make new recovery codes",
     recoveryCodesSaved: "I saved them",
+    setPassword: "Set password", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    setPasswordDone: "Password set. The user was signed out everywhere.", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
     twoFactorSecretLabel: "Base32 secret for your authenticator app",
     quickSearch: "Search",
     myProfile: "My profile",
