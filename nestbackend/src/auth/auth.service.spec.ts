@@ -7,6 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import type { EmailConfirmationService } from './email-confirmation.service';
 import { generateTotpCode } from './totp.util';
 
 jest.mock('../prisma/prisma.service', () => ({
@@ -78,6 +79,8 @@ describe('AuthService', () => {
     signAsync: jest.fn(),
   };
 
+  const emailConfirmation = { isRequired: jest.fn(), request: jest.fn() };
+
   let service: AuthService;
 
   beforeEach(() => {
@@ -85,7 +88,9 @@ describe('AuthService', () => {
     service = new AuthService(
       prisma as unknown as PrismaService,
       jwtService as unknown as JwtService,
+      emailConfirmation as unknown as EmailConfirmationService,
     );
+    emailConfirmation.isRequired.mockReturnValue(false);
     prisma.$queryRaw.mockResolvedValue([
       { attempts: 1, lastAttemptAt: new Date() },
     ]);
@@ -109,8 +114,10 @@ describe('AuthService', () => {
         passwordHash: expect.any(String) as unknown,
         name: user.name,
         role: Role.STAFF,
+        emailConfirmationPending: false,
       },
     });
+    if ('confirmationRequired' in result) throw new Error('not signed in');
     expect(result.accessToken).toBe('access-token');
     expect(result.user).toEqual({
       id: user.id,

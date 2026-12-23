@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -20,6 +21,7 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { EmailConfirmationService } from './email-confirmation.service';
 import { JwtPayload } from './jwt.strategy';
 import { lockUserSessions } from './lock-user-sessions';
 import { claimSignInAttempt, clearSignInAttempts } from './sign-in-attempts';
@@ -37,6 +39,7 @@ type AuthUserRecord = {
   avatarUrl?: string | null;
   totpSecret?: string | null;
   totpEnabled?: boolean;
+  emailConfirmationPending?: boolean;
   role: Role;
   isBanned: boolean;
   storeId?: string | null;
@@ -71,6 +74,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly emailConfirmation: EmailConfirmationService,
   ) {}
 
   async register(registerDto: RegisterDto) {
@@ -83,15 +87,21 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(registerDto.password, 12);
+    const emailConfirmationPending = this.emailConfirmation.isRequired();
     const user = await this.prisma.user.create({
       data: {
         email: registerDto.email,
         passwordHash,
         name: registerDto.name,
         role: Role.STAFF,
+        emailConfirmationPending,
       },
     });
 
+    if (emailConfirmationPending) {
+      await this.emailConfirmation.request(user.email);
+      return { confirmationRequired: true as const };
+    }
     return this.createAuthResponse(user);
   }
 
@@ -113,6 +123,13 @@ export class AuthService {
 
     if (user.isBanned) {
       throw new UnauthorizedException('Your account is banned');
+    }
+
+    if (user.emailConfirmationPending && this.emailConfirmation.isRequired()) {
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_CONFIRMED',
+        message: 'Open the link in the confirmation email before signing in',
+      });
     }
 
     if (user.totpEnabled && user.totpSecret) {

@@ -173,6 +173,8 @@ model User {
   avatarUrl            String?
   totpSecret           String?
   totpEnabled          Boolean           @default(false)
+  /// Signed up themselves and has not opened the emailed link yet.
+  emailConfirmationPending Boolean       @default(false)
   role                 Role              @default(STAFF)
   isBanned             Boolean           @default(false)
   storeId              String?

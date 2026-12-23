@@ -14,6 +14,9 @@ jest.mock('../src/notifications/smtp-client', () => ({
   sendEmail: jest.fn(),
 }));
 
+// Password hashing is slow on purpose, and these tests do a lot of it.
+jest.setTimeout(60_000);
+
 const databaseUrl = process.env.STOREPILOT_TEST_DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
 
@@ -28,6 +31,17 @@ describeWithDatabase('Password reset (e2e)', () => {
     request(app.getHttpServer() as Server)
       .post(`/auth/${path}`)
       .send(body);
+  // Registering waits for a confirmed address, so confirm it and sign in.
+  async function signUp(address: string) {
+    const account = { email: address, password: 'old-pass-1' };
+    await post('register', account).expect(201);
+    await prisma.user.update({
+      where: { email: address },
+      data: { emailConfirmationPending: false },
+    });
+    const response = await post('login', account).expect(201);
+    return response.body as { refreshToken: string; user: { id: string } };
+  }
   const reset = (token: string, newPassword: string) =>
     post('reset-password', { token, newPassword });
   async function emailedToken() {
@@ -58,11 +72,7 @@ describeWithDatabase('Password reset (e2e)', () => {
   });
 
   it('changes the password once and signs every device out', async () => {
-    const registered = await post('register', {
-      email,
-      password: 'old-pass-1',
-    });
-    const { refreshToken } = registered.body as { refreshToken: string };
+    const { refreshToken } = await signUp(email);
 
     // The reply is the same for an address without an account.
     for (const address of [email, `nobody-${email}`]) {
@@ -99,16 +109,7 @@ describeWithDatabase('Password reset (e2e)', () => {
 
   it('signs a user out when an owner sets a new password for them', async () => {
     const [owner, staff] = await Promise.all(
-      [ownerEmail, staffEmail].map(async (address) => {
-        const registered = await post('register', {
-          email: address,
-          password: 'old-pass-1',
-        });
-        return registered.body as {
-          refreshToken: string;
-          user: { id: string };
-        };
-      }),
+      [ownerEmail, staffEmail].map(signUp),
     );
     await prisma.user.update({
       where: { id: owner.user.id },

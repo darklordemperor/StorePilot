@@ -135,7 +135,7 @@ export const api = {
     );
   },
   register(input: RegisterInput) {
-    return request<AuthResponse>("/auth/register", {
+    return request<AuthResponse | { confirmationRequired: true }>("/auth/register", {
       method: "POST",
       credentials: "include",
       body: JSON.stringify(input),
@@ -168,6 +168,18 @@ export const api = {
       method: "POST",
       accessToken,
       credentials: "include",
+    });
+  },
+  confirmEmail(token: string) {
+    return request<{ success: true }>("/auth/confirm-email", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+  resendConfirmation(email: string) {
+    return request<{ success: true }>("/auth/resend-confirmation", {
+      method: "POST",
+      body: JSON.stringify({ email }),
     });
   },
   forgotPassword(email: string) {

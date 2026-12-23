@@ -10,6 +10,7 @@ import { JobQueueService } from '../common/scale/job-queue.service';
 import { resolveSmtpConfig, sendEmail } from '../notifications/smtp-client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResetPasswordDto } from './dto/password-reset.dto';
+import { frontendLink } from './frontend-link';
 import { clearSignInAttempts } from './sign-in-attempts';
 
 const RESET_EMAIL_JOB = 'password-reset.email';
@@ -76,9 +77,7 @@ export class PasswordResetService implements OnModuleInit {
       update: saved,
     });
 
-    const origin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000';
-    // Browsers do not send the part after # to servers, so it stays out of logs.
-    const link = `${origin.replace(/\/+$/, '')}/reset-password#token=${token}`;
+    const link = frontendLink('/reset-password', token);
     await sendEmail(config, {
       to: [email],
       subject: 'StorePilot: ตั้งรหัสผ่านใหม่ / Reset your password',
@@ -115,9 +114,10 @@ export class PasswordResetService implements OnModuleInit {
         where: usable,
       });
       if (count === 0) throw invalidLink();
+      // The link came by email, so this confirms the address too.
       const { email } = await tx.user.update({
         where: { id: reset.userId },
-        data: { passwordHash },
+        data: { passwordHash, emailConfirmationPending: false },
         select: { email: true },
       });
       await clearSignInAttempts(tx, email);

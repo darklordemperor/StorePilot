@@ -43,6 +43,7 @@ describe('AuthController', () => {
     controller = new AuthController(
       authService as unknown as AuthService,
       {} as never,
+      {} as never,
     );
     res = { cookie: jest.fn(), clearCookie: jest.fn() };
   });
@@ -108,6 +109,18 @@ describe('AuthController', () => {
       refreshToken,
       expect.objectContaining({ httpOnly: true }),
     );
+  });
+
+  it('starts no session until a new address is confirmed', async () => {
+    authService.register.mockResolvedValueOnce({ confirmationRequired: true });
+    await expect(
+      controller.register(
+        { email: 'a@b.com', password: 'password123' },
+        request,
+        res as unknown as Response,
+      ),
+    ).resolves.toEqual({ confirmationRequired: true });
+    expect(res.cookie).not.toHaveBeenCalled();
   });
 
   it('clears refresh cookie on logout and logoutAll and returns profile/management info', async () => {

@@ -20,12 +20,17 @@ import { Role } from '../generated/prisma/enums';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import {
+  ConfirmEmailDto,
+  ResendConfirmationDto,
+} from './dto/confirm-email.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { TotpCodeDto } from './dto/totp.dto';
 import { UpdateProfileDto, UploadAvatarDto } from './dto/update-profile.dto';
+import { EmailConfirmationService } from './email-confirmation.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordResetService } from './password-reset.service';
 import { Roles } from './roles.decorator';
@@ -107,6 +112,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly passwordResetService: PasswordResetService,
+    private readonly emailConfirmation: EmailConfirmationService,
   ) {}
 
   @Throttle(authThrottle)
@@ -117,6 +123,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const response = await this.authService.register(registerDto);
+    if ('confirmationRequired' in response) return response;
     return sendSession(req, res, response);
   }
 
@@ -155,6 +162,20 @@ export class AuthController {
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.passwordResetService.resetPassword(dto);
+  }
+
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Post('resend-confirmation')
+  resendConfirmation(@Body() dto: ResendConfirmationDto) {
+    return this.emailConfirmation.request(dto.email);
+  }
+
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.OK)
+  @Post('confirm-email')
+  confirmEmail(@Body() dto: ConfirmEmailDto) {
+    return this.emailConfirmation.confirm(dto.token);
   }
 
   @Post('logout')

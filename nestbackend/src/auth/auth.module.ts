@@ -6,6 +6,7 @@ import { AuthAvatarsController } from './auth-avatars.controller';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { resolveJwtKeyring } from './jwt-keyring';
+import { EmailConfirmationService } from './email-confirmation.service';
 import { JwtStrategy } from './jwt.strategy';
 import { PasswordResetService } from './password-reset.service';
 
@@ -28,7 +29,12 @@ import { PasswordResetService } from './password-reset.service';
     }),
   ],
   controllers: [AuthAvatarsController, AuthController],
-  providers: [AuthService, JwtStrategy, PasswordResetService],
+  providers: [
+    AuthService,
+    EmailConfirmationService,
+    JwtStrategy,
+    PasswordResetService,
+  ],
   exports: [JwtModule],
 })
 export class AuthModule {}

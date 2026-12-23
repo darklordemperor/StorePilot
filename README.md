@@ -315,6 +315,9 @@ retried through the job queue. See `.env.example` for the `SMTP_*` settings.
 works once within 30 minutes, and signs the user out of every device. Two-factor accounts still
 need their code to sign in. Without `SMTP_HOST`, the page says to ask an owner.
 
+New accounts must open an emailed link within 24 hours before they can sign in. Without
+`SMTP_HOST`, they can sign in at once. Accounts that owners create need no confirmation.
+
 ### More than one backend
 
 Backends that share `REDIS_URL` pass live events to each other, so a browser connected to one

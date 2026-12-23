@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { EmailConfirmationService } from '../src/auth/email-confirmation.service';
 import { PasswordResetService } from '../src/auth/password-reset.service';
 import { resolveSmtpConfig, sendEmail } from '../src/notifications/smtp-client';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -120,6 +121,48 @@ describeWithDatabase('Sign-in (e2e)', () => {
       200,
     );
     expect(await status('login', { email, password: 'new-pass-1' })).toBe(201);
+  });
+
+  it('lets a new account in only after its address is confirmed', async () => {
+    setMailServer(true);
+    const email = address('confirm');
+    const registered = await post('register', { email, password }).expect(201);
+    expect(registered.body).toEqual({ confirmationRequired: true });
+    expect(registered.headers['set-cookie']).toBeUndefined();
+
+    const early = await post('login', { email, password });
+    expect([early.status, (early.body as { code: string }).code]).toEqual([
+      403,
+      'EMAIL_NOT_CONFIRMED',
+    ]);
+    // Without the password the reply says nothing about it.
+    expect(await status('login', { email, password: 'wrong-pass-1' })).toBe(
+      401,
+    );
+
+    await app.get(EmailConfirmationService).sendConfirmationEmail(email);
+    const token = lastEmailedToken();
+    // The link must not work as a sign-in token, nor the other way round.
+    await request(app.getHttpServer() as Server)
+      .get('/auth/me')
+      .auth(token, { type: 'bearer' })
+      .expect(401);
+    const { accessToken } = await (setMailServer(false), signUp('other'));
+    setMailServer(true);
+    expect(await status('confirm-email', { token: accessToken })).toBe(400);
+    expect(await status('confirm-email', { token: `${token}x` })).toBe(400);
+
+    expect(await status('confirm-email', { token })).toBe(200);
+    expect(await status('login', { email, password })).toBe(201);
+
+    // Nothing more is sent, and the reply never tells who has an account.
+    jest.mocked(sendEmail).mockClear();
+    await app.get(EmailConfirmationService).sendConfirmationEmail(email);
+    expect(sendEmail).not.toHaveBeenCalled();
+    for (const name of ['confirm', 'nobody']) {
+      const reply = await post('resend-confirmation', { email: address(name) });
+      expect([reply.status, reply.body]).toEqual([202, { success: true }]);
+    }
   });
 
 

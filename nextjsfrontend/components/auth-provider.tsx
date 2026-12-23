@@ -27,7 +27,7 @@ type AuthContextValue = {
   auth: AuthState | null;
   isLoading: boolean;
   login: (input: LoginInput) => Promise<void>;
-  register: (input: RegisterInput) => Promise<void>;
+  register: (input: RegisterInput) => Promise<{ confirmationRequired: boolean }>;
   logout: () => Promise<void>;
   refresh: () => Promise<AuthState | null>;
   updateUser: (user: AuthUser) => void;
@@ -121,7 +121,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const register = useCallback(
-    async (input: RegisterInput) => signIn(await api.register(input)),
+    async (input: RegisterInput) => {
+      const response = await api.register(input);
+      if ("confirmationRequired" in response) return { confirmationRequired: true };
+      signIn(response);
+      return { confirmationRequired: false };
+    },
     [signIn],
   );
 

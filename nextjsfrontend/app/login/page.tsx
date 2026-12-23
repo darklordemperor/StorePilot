@@ -6,6 +6,7 @@ import { FormEvent, useState } from "react";
 import { authHeroCards, authInputClass, AuthPageShell } from "@/components/auth-page-shell";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
+import { ResendConfirmation } from "@/components/resend-confirmation";
 import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
@@ -15,6 +16,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<ApiError | string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -36,7 +38,9 @@ export default function LoginPage() {
         setNeedsTotp(true);
       }
       const code = err instanceof ApiError ? err.code : undefined;
+      setUnconfirmed(code === "EMAIL_NOT_CONFIRMED");
       if (code === "SIGN_IN_LOCKED") setError(t("signInLocked"));
+      else if (code === "EMAIL_NOT_CONFIRMED") setError(t("emailNotConfirmed"));
       else setError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
       setIsSubmitting(false);
@@ -105,6 +109,8 @@ export default function LoginPage() {
           />
         </label>
       ) : null}
+
+      {unconfirmed ? <ResendConfirmation email={email} /> : null}
     </AuthPageShell>
   );
 }

@@ -49,6 +49,18 @@ async function withPage(options, run) {
   } finally { await context.close(); }
 }
 
+/** Waits for an email to this address with a link to this page. */
+async function emailedLink(page, email, path) {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const link = app.emails.filter(({ headers }) => headers.includes(email))
+      .map(({ text }) => /http\S+/.exec(text)[0]).find((url) => url.startsWith(`${site}${path}#token=`));
+    if (link) return link;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`No email with a ${path} link arrived`);
+}
+
 test('staff creates a multi-item draft, manager edits and approves it, and refund and delete require confirmation', { timeout: 90_000 }, async () => {
   const number = `BROWSER-${randomUUID().slice(0, 8)}`;
   let draft, branch, coffee, pastry, originalStock;
@@ -1353,14 +1365,7 @@ test('a forgotten password is replaced through the emailed link, which works onc
     await page.getByText(/^If this email has an account/).waitFor();
     await screenshot(page, 'forgot-password-mobile');
 
-    const deadline = Date.now() + 15_000;
-    let link;
-    while (!link && Date.now() < deadline) {
-      const message = app.emails.find(({ headers }) => headers.includes(email));
-      link = message && /http\S+/.exec(message.text)[0];
-      if (!link) await page.waitForTimeout(100);
-    }
-    assert(link?.startsWith(`${site}/reset-password#token=`), 'The reset email did not arrive');
+    const link = await emailedLink(page, email, '/reset-password');
 
     async function choosePassword(first, second) {
       await page.getByLabel('New password', { exact: true }).fill(first);

@@ -19,6 +19,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 
 const userSelect = {
   ...PUBLIC_USER_SELECT,
+  emailConfirmationPending: true,
   store: true,
   branch: true,
 };
@@ -158,7 +159,14 @@ export class UsersService {
 
       const user = await tx.user.update({
         where: { id },
-        data: { ...rest, passwordHash },
+        data: {
+          ...rest,
+          passwordHash,
+          // An owner who sets the address or password answers for the account.
+          ...(dto.email || dto.password
+            ? { emailConfirmationPending: false }
+            : {}),
+        },
         select: userSelect,
       });
 
