@@ -209,6 +209,19 @@ export class CashShiftsService {
           note: `Expected ${expectedCash.toFixed(2)}, Counted ${countedCash.toFixed(2)}, Variance ${variance.toFixed(2)}`,
         });
 
+        await this.webhooksService?.dispatch(
+          updated.branch.storeId,
+          'CASH_SHIFT_CLOSED',
+          {
+            shiftId: updated.id,
+            branchId: updated.branchId,
+            expectedCash: updated.expectedCash,
+            countedCash: updated.countedCash,
+            variance: updated.variance,
+          },
+          tx,
+        );
+
         return updated;
       })
       .then((updated) => {
@@ -217,15 +230,6 @@ export class CashShiftsService {
           branchId: updated.branchId,
           variance: updated.variance,
         });
-        void this.webhooksService
-          ?.dispatch(updated.branch.storeId, 'CASH_SHIFT_CLOSED', {
-            shiftId: updated.id,
-            branchId: updated.branchId,
-            expectedCash: updated.expectedCash,
-            countedCash: updated.countedCash,
-            variance: updated.variance,
-          })
-          .catch(() => undefined);
         return updated;
       });
   }

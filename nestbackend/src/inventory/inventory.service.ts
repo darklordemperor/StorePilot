@@ -118,25 +118,33 @@ export class InventoryService {
     if (quantity == null) {
       return this.prisma.inventoryStock.findUniqueOrThrow({ where: { id } });
     }
-    const updated = await this.prisma.$transaction((tx) =>
-      this.inventoryDomainService.updateBalance(tx, id, quantity, userId),
-    );
-    if (updated.quantity <= 10 && this.webhooksService) {
-      const branch = await this.prisma.branch.findUnique({
-        where: { id: updated.branchId },
-        select: { storeId: true },
-      });
-      if (branch) {
-        void this.webhooksService
-          .dispatch(branch.storeId, 'LOW_STOCK', {
-            productId: updated.productId,
-            branchId: updated.branchId,
-            quantity: updated.quantity,
-          })
-          .catch(() => undefined);
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await this.inventoryDomainService.updateBalance(
+        tx,
+        id,
+        quantity,
+        userId,
+      );
+      if (updated.quantity <= 10 && this.webhooksService) {
+        const branch = await tx.branch.findUnique({
+          where: { id: updated.branchId },
+          select: { storeId: true },
+        });
+        if (branch) {
+          await this.webhooksService.dispatch(
+            branch.storeId,
+            'LOW_STOCK',
+            {
+              productId: updated.productId,
+              branchId: updated.branchId,
+              quantity: updated.quantity,
+            },
+            tx,
+          );
+        }
       }
-    }
-    return updated;
+      return updated;
+    });
   }
 
   remove(id: string, userId: string) {

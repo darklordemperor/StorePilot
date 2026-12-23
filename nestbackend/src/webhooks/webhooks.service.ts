@@ -18,6 +18,7 @@ import {
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
+import { assertWebhookUrl, postWebhook } from './webhook-request';
 
 export function signWebhookPayload(secret: string, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
@@ -66,6 +67,7 @@ export class WebhooksService implements OnModuleInit {
 
   create(dto: CreateWebhookDto, user?: CurrentUser) {
     assertStoreAccess(user, dto.storeId);
+    assertWebhookUrl(dto.url.trim());
     const secret = dto.secret?.trim() || randomBytes(24).toString('hex');
     return this.prisma.webhookEndpoint.create({
       data: {
@@ -87,6 +89,7 @@ export class WebhooksService implements OnModuleInit {
       throw new NotFoundException(`Webhook endpoint ${id} not found`);
     }
     assertStoreAccess(user, existing.storeId);
+    if (dto.url) assertWebhookUrl(dto.url.trim());
     return this.prisma.webhookEndpoint.update({
       where: { id },
       data: {
@@ -137,12 +140,14 @@ export class WebhooksService implements OnModuleInit {
     });
   }
 
+  /** Pass `tx` so the deliveries are queued only if the caller's change commits. */
   async dispatch(
     storeId: string,
     event: string,
     payload: Record<string, unknown>,
+    tx?: Prisma.TransactionClient,
   ) {
-    const endpoints = await this.prisma.webhookEndpoint.findMany({
+    const endpoints = await (tx ?? this.prisma).webhookEndpoint.findMany({
       where: {
         storeId,
         isActive: true,
@@ -160,6 +165,7 @@ export class WebhooksService implements OnModuleInit {
             maxAttempts: 3,
             backoffMs: 1_000,
           },
+          tx,
         );
         results.push({ endpointId: endpoint.id, success: true });
       } else {
@@ -272,15 +278,10 @@ export class WebhooksService implements OnModuleInit {
     let success = false;
 
     try {
-      const response = await fetch(endpoint.url, {
-        method: 'POST',
-        headers,
-        body,
-        signal: AbortSignal.timeout(5_000),
-      });
-      statusCode = response.status;
-      success = response.ok;
-      responseBody = (await response.text()).slice(0, 500);
+      const response = await postWebhook(endpoint.url, headers, body);
+      statusCode = response.statusCode;
+      success = statusCode >= 200 && statusCode < 300;
+      responseBody = response.body;
     } catch (error) {
       responseBody =
         error instanceof Error ? error.message.slice(0, 500) : 'Network error';

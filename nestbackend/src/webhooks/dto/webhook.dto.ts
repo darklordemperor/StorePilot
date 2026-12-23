@@ -16,7 +16,7 @@ export class CreateWebhookDto {
   storeId: string;
 
   @ApiProperty({ example: 'https://example.com/webhooks/storepilot' })
-  @IsUrl({ require_tld: false })
+  @IsUrl({ require_tld: false, protocols: ['http', 'https'] })
   @MaxLength(500)
   url: string;
 
@@ -39,7 +39,7 @@ export class CreateWebhookDto {
 export class UpdateWebhookDto {
   @ApiPropertyOptional()
   @IsOptional()
-  @IsUrl({ require_tld: false })
+  @IsUrl({ require_tld: false, protocols: ['http', 'https'] })
   @MaxLength(500)
   url?: string;
 

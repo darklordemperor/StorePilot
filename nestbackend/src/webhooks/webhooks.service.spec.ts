@@ -2,9 +2,17 @@ jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
+jest.mock('./webhook-request', () => ({
+  assertWebhookUrl: jest.fn(),
+  postWebhook: jest.fn(),
+}));
+
 import { NotFoundException } from '@nestjs/common';
 import { Role } from '../generated/prisma/enums';
+import { postWebhook } from './webhook-request';
 import { signWebhookPayload, WebhooksService } from './webhooks.service';
+
+const postMock = jest.mocked(postWebhook);
 
 describe('WebhooksService', () => {
   const owner = {
@@ -58,24 +66,31 @@ describe('WebhooksService', () => {
       isActive: true,
     };
     prisma.webhookEndpoint.findMany.mockResolvedValueOnce([endpoint]);
-    await service.dispatch('s-1', 'SALE_COMPLETED', { orderId: 'so-1' });
+    const tx = { webhookEndpoint: prisma.webhookEndpoint };
+    await service.dispatch(
+      's-1',
+      'SALE_COMPLETED',
+      { orderId: 'so-1' },
+      tx as never,
+    );
     const job = {
       endpointId: 'wh-1',
       event: 'SALE_COMPLETED',
       payload: { orderId: 'so-1' },
     };
-    expect(jobQueue.enqueue).toHaveBeenCalledWith(type, job, {
-      name: 'webhook:SALE_COMPLETED:wh-1',
-      maxAttempts: 3,
-      backoffMs: 1_000,
-    });
+    expect(jobQueue.enqueue).toHaveBeenCalledWith(
+      type,
+      job,
+      {
+        name: 'webhook:SALE_COMPLETED:wh-1',
+        maxAttempts: 3,
+        backoffMs: 1_000,
+      },
+      tx,
+    );
 
-    const fetchSpy = jest
-      .spyOn(global, 'fetch')
-      .mockImplementation(() =>
-        Promise.resolve(new Response('', { status: 503 })),
-      );
-    try {
+    postMock.mockReset().mockResolvedValue({ statusCode: 503, body: '' });
+    {
       prisma.webhookEndpoint.findUnique.mockResolvedValueOnce(endpoint);
       prisma.webhookDelivery.create.mockImplementationOnce(
         ({ data }: { data: unknown }) => Promise.resolve(data),
@@ -94,9 +109,7 @@ describe('WebhooksService', () => {
         .mockResolvedValueOnce(null);
       await handler(job, 1);
       await handler(job, 1);
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
-    } finally {
-      fetchSpy.mockRestore();
+      expect(postMock).toHaveBeenCalledTimes(1);
     }
   });
 
@@ -138,14 +151,8 @@ describe('WebhooksService', () => {
       isActive: false,
     });
 
-    const origFetch = global.fetch;
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: jest.fn().mockResolvedValue('ok'),
-    });
-
-    try {
+    postMock.mockReset().mockResolvedValue({ statusCode: 200, body: 'ok' });
+    {
       prisma.webhookEndpoint.findMany.mockResolvedValueOnce([
         { id: 'wh-1', url: 'https://example.com/hook', secret: 'sec' },
       ]);
@@ -180,8 +187,6 @@ describe('WebhooksService', () => {
         success: true,
         attempts: 2,
       });
-    } finally {
-      global.fetch = origFetch;
     }
 
     prisma.webhookEndpoint.findUnique.mockResolvedValueOnce({

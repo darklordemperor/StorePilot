@@ -100,13 +100,17 @@ export class JobQueueService
     this.handlers.set(type, handler);
   }
 
-  /** Stores a job and returns false when its `dedupeKey` was already used. */
+  /**
+   * Stores a job and returns false when its `dedupeKey` was already used. Pass
+   * `tx` to save the job only if the caller's transaction commits.
+   */
   async enqueue(
     type: string,
     payload: Record<string, unknown>,
     options: EnqueueOptions = {},
+    tx?: Prisma.TransactionClient,
   ): Promise<boolean> {
-    const { count } = await this.prisma.backgroundJob.createMany({
+    const { count } = await (tx ?? this.prisma).backgroundJob.createMany({
       data: [
         {
           type,
@@ -121,7 +125,8 @@ export class JobQueueService
       ],
       skipDuplicates: true,
     });
-    this.poll();
+    // A job in an open transaction is not visible yet; the timer picks it up.
+    if (!tx) this.poll();
     return count > 0;
   }
 

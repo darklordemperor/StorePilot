@@ -51,6 +51,8 @@ describeWithDatabase('Background worker (e2e)', () => {
     }
     process.env.DATABASE_URL = databaseUrl;
     process.env.JWT_SECRET = randomUUID();
+    // The test receiver listens on this machine.
+    process.env.WEBHOOK_ALLOW_PRIVATE_HOSTS = 'true';
 
     receiver = createServer((req, res) => {
       let body = '';
@@ -87,6 +89,7 @@ describeWithDatabase('Background worker (e2e)', () => {
     if (storeId) await prisma.store.delete({ where: { id: storeId } });
     for (const app of apps) await app.close();
     await new Promise<void>((resolve) => receiver.close(() => resolve()));
+    delete process.env.WEBHOOK_ALLOW_PRIVATE_HOSTS;
     if (originalFlag === undefined) delete process.env.JOB_PROCESSING_ENABLED;
     else process.env.JOB_PROCESSING_ENABLED = originalFlag;
   });
