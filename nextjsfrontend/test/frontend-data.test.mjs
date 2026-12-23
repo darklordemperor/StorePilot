@@ -71,16 +71,19 @@ test("invalidates matching paths without resurrecting earlier requests or cachin
 });
 
 test("prices current and saved items and checks quantities and stock correctly", () => {
-  const products = [{ id: "coffee", price: "4.35" }];
+  const stocked = (quantity) => new Map([["coffee", { id: "coffee", price: "4.35", quantity }]]);
   const saved = { key: "saved", productId: "coffee", quantity: "3", savedItem: { id: "saved", unitPrice: "2.10" } };
   const fresh = { key: "new", productId: "coffee", quantity: "3" };
-  const [old, current] = priceOrderLines([saved, fresh], products, new Map([["coffee", 2]]), true);
+  const [old, current] = priceOrderLines([saved, fresh], stocked(2), true);
   assert.equal(old.cents, 630);
   assert.equal(current.cents, 1305);
   assert(current.insufficient);
-  assert.equal(priceOrderLines([fresh], products, new Map(), false)[0].insufficient, false);
+  assert.equal(priceOrderLines([fresh], stocked(0), false)[0].insufficient, false);
+  // Without a branch the stock is unknown, and a product that is gone has no price.
+  assert.equal(priceOrderLines([fresh], stocked(null), true)[0].available, undefined);
+  assert.equal(priceOrderLines([fresh], new Map())[0].valid, false);
   for (const quantity of ["", "0", "2.5", "-1", String(maxOrderQuantity + 1)]) {
-    const [invalid] = priceOrderLines([{ ...fresh, quantity }], products);
+    const [invalid] = priceOrderLines([{ ...fresh, quantity }], stocked(9));
     assert.equal(invalid.valid, false);
     assert.equal(invalid.cents, 0);
   }

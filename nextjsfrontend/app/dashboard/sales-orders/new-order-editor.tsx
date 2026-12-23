@@ -1,20 +1,19 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type Ref, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type KeyboardEvent, type Ref, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
+import { SearchPicker } from "@/components/search-picker";
 import {
   api,
   ApiError,
   type Branch,
   type CreateSalesOrderInput,
-  type Customer,
-  type InventoryStock,
   type PaymentMethod,
-  type Product,
+  type SellableProduct,
   type Store,
 } from "@/lib/api";
 import { createClientReference } from "@/lib/client-reference";
@@ -29,6 +28,7 @@ import {
 import { OrderItemsEditor, orderFieldClass } from "./order-items-editor";
 import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
 import { OrderPriceSummary } from "./order-price-summary";
+import { useOrderProducts } from "./use-order-products";
 import { usePromoDiscount } from "./use-promo-discount";
 
 type NewOrderForm = {
@@ -36,6 +36,7 @@ type NewOrderForm = {
   status: "DRAFT" | "COMPLETED";
   branchId: string;
   customerId: string;
+  customerName?: string;
   paymentMethod: PaymentMethod;
   splitPayment: boolean;
   secondaryPaymentMethod: PaymentMethod;
@@ -53,6 +54,7 @@ const initialForm: NewOrderForm = {
   status: "COMPLETED",
   branchId: "",
   customerId: "",
+  customerName: "",
   paymentMethod: "CASH",
   splitPayment: false,
   secondaryPaymentMethod: "QR",
@@ -86,12 +88,11 @@ function readParkedCarts(): ParkedCart[] {
   }
 }
 
-export function NewOrderEditor({ stores, branches, products, customers, inventory, orderNumberRef, busy, saving, onCreate }: {
+export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef, busy, saving, onCreate }: {
   stores: Store[];
   branches: Branch[];
-  products: Product[];
-  customers: Customer[];
-  inventory: InventoryStock[];
+  /** Changes when stock may have changed. */
+  stockRevision: string;
   orderNumberRef: Ref<HTMLInputElement>;
   busy: boolean;
   saving: boolean;
@@ -108,10 +109,12 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   );
   const scanInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const submitAfterScan = useRef(false);
   const attempt = useRef<{ sale: string; key: string } | null>(null);
   const [form, setForm] = useState(initialForm);
   const [parkedCarts, setParkedCarts] = useState<ParkedCart[]>(readParkedCarts);
   const [scanInput, setScanInput] = useState("");
+  const [scansRunning, setScansRunning] = useState(0);
   const [scanMessage, setScanMessage] = useState("");
   const [error, setError] = useState<ApiError | string>("");
   const [created, setCreated] = useState(false);
@@ -123,12 +126,23 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   const [giftCardLookupError, setGiftCardLookupError] = useState("");
   const effectiveBranchId = form.branchId || defaultBranchId;
   const branch = (effectiveBranchId ? branches.find((item) => item.id === effectiveBranchId) : undefined) ?? branches[0];
-  const storeProducts = products.filter((product) => product.storeId === branch?.storeId);
-  const storeCustomers = customers.filter((customer) => customer.storeId === branch?.storeId);
-  const customerId = storeCustomers.some((customer) => customer.id === form.customerId) ? form.customerId : "";
+  const storeId = branch?.storeId;
+  const { customerId } = form;
+  const { products, remember, error: productsError } = useOrderProducts({
+    storeId,
+    branchId: branch?.id,
+    productIds: form.lines.map((line) => line.productId),
+    revision: stockRevision,
+  });
+  const loadCustomers = useCallback(
+    async (accessToken: string, { search, limit }: { search: string; limit: number }) => {
+      const items = storeId ? await api.customers(accessToken, { storeId, search, limit }) : [];
+      return { items, hasMore: items.length === limit };
+    },
+    [storeId],
+  );
   const storeNames = new Map(stores.map((store) => [store.id, store.name]));
-  const stock = new Map(inventory.filter((item) => item.branchId === branch?.id).map((item) => [item.productId, item.quantity]));
-  const pricedLines = priceOrderLines(form.lines, storeProducts, stock, form.status === "COMPLETED");
+  const pricedLines = priceOrderLines(form.lines, products, form.status === "COMPLETED");
   const uniqueProducts = new Set(form.lines.map((line) => line.productId));
   const subtotal = pricedLines.reduce((sum, item) => sum + item.cents, 0) / 100;
   const promoCode = form.promoCode.trim();
@@ -146,7 +160,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
 
   function parkCurrentCart() {
     if (!hasSelectedItems) return;
-    const customerName = storeCustomers.find((c) => c.id === customerId)?.name;
+    const { customerName } = form;
     const itemCount = form.lines.filter((l) => l.productId).length;
     const entry: ParkedCart = {
       id: createClientReference(),
@@ -161,7 +175,9 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   }
 
   function resumeParkedCart(cart: ParkedCart) {
-    setForm(cart.form);
+    // Carts parked by an older version have the name only in their label.
+    const customerName = cart.form.customerName ?? (cart.form.customerId ? cart.label.split(" · ")[0] : "");
+    setForm({ ...cart.form, customerName });
     persistParked(parkedCarts.filter((item) => item.id !== cart.id));
     setCreated(false);
     setError("");
@@ -185,36 +201,47 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
     form.orderNumber.trim() &&
     discountValue <= subtotal &&
     validSplit &&
+    scansRunning === 0 &&
     uniqueProducts.size === pricedLines.length &&
     pricedLines.every((line) => line.valid && !line.insufficient);
 
   function selectBranch(branchId: string) {
     const changedStore = branches.find((item) => item.id === branchId)?.storeId !== branch?.storeId;
-    setForm((current) => ({ ...current, branchId, ...(changedStore ? { customerId: "", lines: [emptyOrderLine] } : {}) }));
+    setForm((current) => ({ ...current, branchId, ...(changedStore ? { customerId: "", customerName: "", lines: [emptyOrderLine] } : {}) }));
     setError("");
   }
 
-  function handleQuickScan(event: KeyboardEvent<HTMLInputElement>) {
+  async function handleQuickScan(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    const query = scanInput.trim().toLowerCase();
-    if (!query) return;
-    const match =
-      storeProducts.find(
-        (p) =>
-          p.isActive &&
-          !p.archivedAt &&
-          (p.sku.toLowerCase() === query || p.barcode?.toLowerCase() === query),
-      ) ??
-      storeProducts.find((p) => p.isActive && !p.archivedAt && p.name.toLowerCase().includes(query));
+    const scanned = scanInput.trim();
+    const query = scanned.toLowerCase();
+    if (!query || !storeId || !auth) return;
+    // Cleared at once, so the next scan does not join this one.
+    setScanInput("");
+    setScanMessage("");
+    setScansRunning((current) => current + 1);
+    let match: SellableProduct | undefined;
+    try {
+      const { items } = await api.sellableProducts(auth.accessToken, { storeId, branchId: branch?.id, search: scanned });
+      match =
+        items.find((item) => item.sku.toLowerCase() === query || item.barcode?.toLowerCase() === query) ??
+        items.find((item) => item.name.toLowerCase().includes(query));
+      if (!match) setScanMessage(`${t("posScanNotFound")} (${scanned})`);
+    } catch (failure) {
+      setScanMessage(failure instanceof ApiError ? failure.message : t("requestFailed"));
+    } finally {
+      setScansRunning((current) => current - 1);
+    }
     if (!match) {
-      setScanMessage(t("posScanNotFound"));
+      submitAfterScan.current = false;
+      setScanInput((current) => current || scanned);
       return;
     }
-    setScanMessage("");
-    setScanInput("");
+    const { id } = match;
+    remember(match);
     setForm((current) => {
-      const existingIndex = current.lines.findIndex((line) => line.productId === match.id);
+      const existingIndex = current.lines.findIndex((line) => line.productId === id);
       if (existingIndex >= 0) {
         const nextLines = current.lines.map((line, idx) =>
           idx === existingIndex ? { ...line, quantity: String((Number(line.quantity) || 0) + 1) } : line,
@@ -224,7 +251,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
       const nonEmpty = current.lines.filter((line) => line.productId);
       return {
         ...current,
-        lines: [...nonEmpty, { key: `scan-${match.id}-${Date.now()}`, productId: match.id, quantity: "1" }],
+        lines: [...nonEmpty, { key: `scan-${id}-${Date.now()}`, productId: id, quantity: "1" }],
       };
     });
   }
@@ -305,12 +332,20 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
         scanInputRef.current?.select();
       } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
-        formRef.current?.requestSubmit();
+        // The scanned item is not on the order yet, so wait for it.
+        if (scansRunning > 0) submitAfterScan.current = true;
+        else formRef.current?.requestSubmit();
       }
     }
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
+  }, [scansRunning]);
+
+  useEffect(() => {
+    if (scansRunning > 0 || !submitAfterScan.current) return;
+    submitAfterScan.current = false;
+    formRef.current?.requestSubmit();
+  }, [scansRunning]);
 
   return (
     <Section title={t("createOrder")}>
@@ -342,13 +377,16 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
           </label>
           <p className="text-xs text-foreground-secondary">{formatShortcutHint(t("posShortcutHint"), "Enter", platformOs)}</p>
           {scanMessage ? <p role="status" className="text-xs font-medium text-warning">{scanMessage}</p> : null}
-          <label className="block text-sm font-semibold text-foreground-secondary">
-            {t("customer")}
-            <select value={customerId} onChange={(event) => setForm((current) => ({ ...current, customerId: event.target.value }))} className={orderFieldClass}>
-              <option value="">{t("noCustomer")}</option>
-              {storeCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
-            </select>
-          </label>
+          <SearchPicker
+            label={t("customer")}
+            selected={customerId ? { id: customerId, name: form.customerName ?? "" } : null}
+            placeholder={t("noCustomer")}
+            noneLabel={t("noCustomer")}
+            describe={(customer) => customer.phone ?? customer.email ?? ""}
+            load={loadCustomers}
+            onPick={(customer) => setForm((current) => ({ ...current, customerId: customer?.id ?? "", customerName: customer?.name ?? "", pointsToRedeem: "0" }))}
+            className={orderFieldClass}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-semibold text-foreground-secondary">
               {t("status")}
@@ -440,7 +478,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
               </label>
             </div>
           ) : null}
-          <OrderItemsEditor lines={pricedLines} products={storeProducts} onChange={(lines) => setForm((current) => ({ ...current, lines }))} />
+          <OrderItemsEditor lines={pricedLines} storeId={storeId} branchId={branch?.id} onPick={remember} onChange={(lines) => setForm((current) => ({ ...current, lines }))} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm font-semibold text-foreground-secondary">
               {t("orderDiscount")}
@@ -497,6 +535,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
               : promo.error?.message ?? (promo.discount > 0 ? `${t("promoCodeApplied")}: -${formatCurrency(promo.discount)}` : "")}
           </p>
           <OrderPriceSummary {...totals} taxRate={taxRateValue} />
+          <RequestErrorNotice error={productsError} />
           <RequestErrorNotice error={error} />
           {parkedCarts.length > 0 ? (
             <div className="rounded-md border border-ui-border bg-surface-muted/50 p-2.5 text-xs">

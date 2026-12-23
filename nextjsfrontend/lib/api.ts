@@ -759,6 +759,23 @@ export const api = {
   deletePromoCode(accessToken: string, id: string) {
     return request<PromoCode>(`/promo-codes/${id}`, { method: "DELETE", accessToken });
   },
+  /** Products an order can contain. `quantity` is the stock at the branch. */
+  sellableProducts(
+    accessToken: string,
+    query: { storeId: string; branchId?: string; search?: string; limit?: number; ids?: string[] },
+  ) {
+    const params = new URLSearchParams({ storeId: query.storeId });
+    if (query.branchId) params.set("branchId", query.branchId);
+    if (query.search) params.set("search", query.search);
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.ids) params.set("ids", query.ids.join(","));
+    return request<{ items: SellableProduct[]; hasMore: boolean }>(`/products/sellable?${params}`, { accessToken, cacheRead: false });
+  },
+  async sellableProductsById(accessToken: string, { ids, ...scope }: { storeId: string; branchId?: string; ids: string[] }) {
+    const groups = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, index * 50 + 50));
+    const pages = await Promise.all(groups.map((group) => api.sellableProducts(accessToken, { ...scope, ids: group })));
+    return pages.flatMap((page) => page.items);
+  },
   customerPoints(accessToken: string, id: string) {
     return request<CustomerPointsSummary>(`/customers/${id}/points`, { accessToken, cacheRead: false });
   },
@@ -1356,6 +1373,16 @@ export type CustomerPointEntry = {
   points: number;
   note: string | null;
   createdAt: string;
+};
+
+export type SellableProduct = {
+  id: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  price: string;
+  storeId: string;
+  quantity: number | null;
 };
 
 export type CustomerPointsSummary = {

@@ -1,18 +1,22 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
-import type { Product } from "@/lib/api";
+import { SearchPicker } from "@/components/search-picker";
+import { api, type SellableProduct } from "@/lib/api";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { maxOrderQuantity, type OrderLine, type priceOrderLines } from "./order-line-data";
 
 export const orderFieldClass = "mt-1 h-11 w-full min-w-0 rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field";
 export const orderSecondaryButton = "inline-flex min-h-11 items-center gap-2 rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-primary shadow-ui-control enabled:hover:bg-surface-muted disabled:opacity-50";
 
-export function OrderItemsEditor({ lines, products, onChange, canRemoveSaved = true, focusFirst = false, headingId }: {
+export function OrderItemsEditor({ lines, storeId, branchId, onPick, onChange, canRemoveSaved = true, focusFirst = false, headingId }: {
   lines: ReturnType<typeof priceOrderLines>;
-  products: Product[];
+  storeId: string | undefined;
+  branchId: string | undefined;
+  /** Called before the line changes, so its price is known by then. */
+  onPick: (product: SellableProduct) => void;
   onChange: (lines: OrderLine[]) => void;
   canRemoveSaved?: boolean;
   focusFirst?: boolean;
@@ -20,16 +24,21 @@ export function OrderItemsEditor({ lines, products, onChange, canRemoveSaved = t
 }) {
   const { t } = usePreferences();
   const stockId = useId();
-  const firstField = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
+  const firstField = useRef<HTMLInputElement | null>(null);
   const lineToFocus = useRef<string | null>(null);
   const nextKey = useRef(1);
   const raw = lines.map(({ line }) => line);
   const selectedProducts = new Set(raw.map((line) => line.productId));
-  const canAdd = raw.every((line) => line.productId) && products.some((product) => !selectedProducts.has(product.id));
+  const canAdd = raw.every((line) => line.productId);
+  const loadProducts = useCallback(
+    async (accessToken: string, query: { search: string; limit: number }) =>
+      storeId ? api.sellableProducts(accessToken, { storeId, branchId, ...query }) : { items: [], hasMore: false },
+    [branchId, storeId],
+  );
 
   useEffect(() => { if (focusFirst) firstField.current?.focus(); }, [focusFirst]);
 
-  function registerField(key: string, index: number, field: HTMLInputElement | HTMLSelectElement | null) {
+  function registerField(key: string, index: number, field: HTMLInputElement | null) {
     if (index === 0) firstField.current = field;
     if (field && lineToFocus.current === key) {
       lineToFocus.current = null;
@@ -44,19 +53,28 @@ export function OrderItemsEditor({ lines, products, onChange, canRemoveSaved = t
   return (
     <div className="space-y-3">
       <h3 id={headingId} className="text-sm font-bold text-foreground">{t("orderItems")}</h3>
-      {lines.map(({ line, unitPrice, cents, available, insufficient }, index) => (
+      {lines.map(({ line, product, unitPrice, cents, available, insufficient }, index) => (
         <fieldset key={line.key} className="min-w-0 rounded-lg border border-ui-border bg-surface-muted p-3">
           <legend className="px-1 text-xs font-semibold text-foreground-secondary">{t("orderItem")} {index + 1}</legend>
           {line.savedItem ? (
             <p className="wrap-anywhere text-sm font-semibold text-foreground">{line.savedItem.product?.name ?? line.productId}</p>
           ) : (
-            <label className="block text-sm font-semibold text-foreground-secondary">
-              {t("product")}
-              <select ref={(field) => registerField(line.key, index, field)} required value={line.productId} onChange={(event) => updateLine(line.key, { productId: event.target.value })} className={orderFieldClass}>
-                <option value="">{t("selectProduct")}</option>
-                {products.map((product) => <option key={product.id} value={product.id} disabled={product.id !== line.productId && selectedProducts.has(product.id)}>{product.name}</option>)}
-              </select>
-            </label>
+            <SearchPicker
+              label={t("product")}
+              selected={product ?? null}
+              placeholder={t("selectProduct")}
+              required
+              inputRef={(field) => registerField(line.key, index, field)}
+              disabledIds={selectedProducts}
+              describe={(item) => `${item.sku} · ${formatCurrency(item.price)}`}
+              load={loadProducts}
+              onPick={(item) => {
+                if (!item) return;
+                onPick(item);
+                updateLine(line.key, { productId: item.id });
+              }}
+              className={orderFieldClass}
+            />
           )}
           <div className="mt-3 grid grid-cols-2 items-end gap-3">
             <label className="block min-w-0 text-sm font-semibold text-foreground-secondary">

@@ -6,7 +6,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { api } from "@/lib/api";
-import type { Product, SalesOrder, SalesOrderDetail, StockMovement, UpdateDraftItemsInput } from "@/lib/api";
+import type { SalesOrder, SalesOrderDetail, StockMovement, UpdateDraftItemsInput } from "@/lib/api";
 import { formatCurrency, formatDateTime, movementQuantity } from "@/lib/dashboard-data";
 import { salesOrderStatusLabels } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
@@ -23,9 +23,8 @@ const movementTypes = {
   RETURN: "stockReturn",
 } as const satisfies Record<StockMovement["type"], string>;
 
-export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDraftItems, onDraftSaved, onRefundSaved, onClose }: {
+export function OrderDetailsPanel({ order, canManageOrder, canRemoveDraftItems, onDraftSaved, onRefundSaved, onClose }: {
   order: Pick<SalesOrder, "id" | "orderNumber">;
-  products: Product[];
   canManageOrder: boolean;
   canRemoveDraftItems: boolean;
   onDraftSaved: () => void;
@@ -121,7 +120,7 @@ export function OrderDetailsPanel({ order, products, canManageOrder, canRemoveDr
       <p role="status" className="sr-only">{isLoading ? t("loading") : ""}</p>
       <div aria-busy={isLoading || isSaving} className="space-y-4 p-4 sm:p-6">
         {editingOrder ? (
-          <DraftOrderEditor order={editingOrder} products={products} canRemove={canRemoveDraftItems} isSaving={isSaving} onSave={saveDraft} onCancel={closeEditor} onReload={reloadOrder} />
+          <DraftOrderEditor order={editingOrder} canRemove={canRemoveDraftItems} isSaving={isSaving} onSave={saveDraft} onCancel={closeEditor} onReload={reloadOrder} />
         ) : refunding && detail ? (
           <RefundItemsEditor order={detail} onSaved={saveRefund} onReload={reloadOrder} onCancel={closeRefund} onBusyChange={setIsSaving} />
         ) : <ResourceState

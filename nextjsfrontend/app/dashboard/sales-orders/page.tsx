@@ -38,27 +38,17 @@ export default function SalesOrdersPage() {
   const [queueError, setQueueError] = useState<ApiError | string>("");
   const loadScopedCatalog = useCallback(
     async (token: string) => {
-      const scope = activeStoreId ? { storeId: activeStoreId } : undefined;
-      const [stores, branches, products, customers, inventory] = await Promise.all([
-        api.stores(token),
-        api.branches(token),
-        api.products(token, scope),
-        api.customers(token, scope),
-        api.inventory(token, scope),
-      ]);
+      const [stores, branches] = await Promise.all([api.stores(token), api.branches(token)]);
       const filteredBranches = activeStoreId
         ? branches.filter((branch) => branch.storeId === activeStoreId)
         : branches;
-      return { stores, branches: filteredBranches, products, customers, inventory };
+      return { stores, branches: filteredBranches };
     },
     [activeStoreId],
   );
-  const catalog = useApiResource(
-    loadScopedCatalog,
-    `${inventoryRevision}:${revisions.SALE_COMPLETED}:${revisions.TRANSFER_APPROVED}:${activeStoreId || "all"}`,
-  );
+  const catalog = useApiResource(loadScopedCatalog);
+  const stockRevision = `${inventoryRevision}:${revisions.SALE_COMPLETED}:${revisions.TRANSFER_APPROVED}`;
   const summary = useApiResource(api.salesOrderSummary, `${revision}:${revisions.SALE_COMPLETED}`);
-  const products = catalog.data?.products.filter((product) => product.isActive && !product.archivedAt) ?? [];
   const count = summary.data?.completedCount ?? 0;
   const total = Number(summary.data?.completedTotal ?? 0);
 
@@ -148,14 +138,14 @@ export default function SalesOrdersPage() {
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <OrderQueue branches={catalog.data?.branches ?? []} stores={catalog.data?.stores ?? []} searchField={queueSearch} canEdit={canEdit} canDelete={canDelete} revision={revision} busy={busy} actionError={queueError} onView={setSelectedOrder} onAction={actOnOrder} />
         {canCreate && catalog.data ? (
-          <NewOrderEditor stores={catalog.data.stores} branches={catalog.data.branches.filter((branch) => !branch.archivedAt)} products={products} customers={catalog.data.customers} inventory={catalog.data.inventory} orderNumberRef={orderNumber} busy={busy || catalog.isLoading} saving={creating} onCreate={createOrder} />
+          <NewOrderEditor stores={catalog.data.stores} branches={catalog.data.branches.filter((branch) => !branch.archivedAt)} stockRevision={stockRevision} orderNumberRef={orderNumber} busy={busy || catalog.isLoading} saving={creating} onCreate={createOrder} />
         ) : (
           <Section title={t("createOrder")}>
             {canCreate ? <ResourceState {...resourceLabels} isLoading={catalog.isLoading} error={catalog.error} isEmpty onRetry={catalog.reload}>{null}</ResourceState> : <EmptyState title={t("readOnly")} description={t("forbiddenDescription")} />}
           </Section>
         )}
       </div>
-      {selectedOrder ? <OrderDetailsPanel key={selectedOrder.id} order={selectedOrder} products={products} canManageOrder={canEdit} canRemoveDraftItems={canDelete} onDraftSaved={() => refreshOrders(false)} onRefundSaved={() => refreshOrders(true)} onClose={closeDetails} /> : null}
+      {selectedOrder ? <OrderDetailsPanel key={selectedOrder.id} order={selectedOrder} canManageOrder={canEdit} canRemoveDraftItems={canDelete} onDraftSaved={() => refreshOrders(false)} onRefundSaved={() => refreshOrders(true)} onClose={closeDetails} /> : null}
       {confirmation ? <OrderActionDialog confirmation={confirmation} onConfirm={() => changeOrder(confirmation.order, confirmation.action)} onClose={closeConfirmation} /> : null}
     </DashboardShell>
   );

@@ -21,6 +21,16 @@ const orderButton = (page, number) => queue(page).getByRole('button', { name: `V
 const orderRow = (page, number) => queue(page).getByRole('row').filter({ has: page.getByRole('button', { name: `View order details ${number}`, exact: true }) });
 const writeResponse = (page, path, method) => page.waitForResponse((response) => response.url() === api + path && response.request().method() === method);
 
+const field = (form, name) => form.getByRole('combobox', { name, exact: true });
+
+/** Searches in a field and picks the item. */
+async function pick(input, item) {
+  await input.fill(item.sku ?? item.name);
+  const list = input.locator('xpath=..').getByRole('listbox');
+  await list.getByRole('option', { name: item.name }).click();
+  assert.equal(await input.inputValue(), item.name);
+}
+
 async function catalog(token) {
   const [{ body: branches }, { body: products }] = await Promise.all(['/branches', '/products'].map((path) => call(path, { token })));
   return {
@@ -77,12 +87,12 @@ test('staff creates a multi-item draft, manager edits and approves it, and refun
     await orderNumber.fill(number);
     await form.getByRole('combobox', { name: 'Branch' }).selectOption(branch.id);
     await form.getByRole('combobox', { name: 'Status' }).selectOption('DRAFT');
-    await form.getByRole('combobox', { name: 'Product' }).selectOption(coffee.id);
+    await pick(field(form, 'Product'), coffee);
     await form.getByRole('spinbutton', { name: 'Qty' }).fill('2');
     await form.getByRole('button', { name: 'Add item', exact: true }).tap();
     const secondProduct = form.getByRole('combobox', { name: 'Product' }).nth(1);
     assert(await secondProduct.evaluate((field) => document.activeElement === field));
-    await secondProduct.selectOption(pastry.id);
+    await pick(secondProduct, pastry);
     await form.getByRole('spinbutton', { name: 'Qty' }).nth(1).fill('2');
     await form.getByRole('button', { name: 'Create order' }).scrollIntoViewIfNeeded();
     await screenshot(page, 'staff-create-mobile');
@@ -1150,7 +1160,7 @@ test('cashier uses F2 quick-scan, applies promo code and loyalty points, submits
     const form = page.getByRole('form', { name: 'Create order' });
     await form.getByLabel('Order').fill(orderNumber);
     await form.getByLabel('Branch').selectOption(branch.id);
-    await form.getByLabel('Customer').selectOption(lina.id);
+    await pick(field(form, 'Customer'), lina);
 
     // Use F2 shortcut to focus Quick-Scan and scan coffee SKU twice (+quantity)
     await page.keyboard.press('F2');
@@ -1171,6 +1181,20 @@ test('cashier uses F2 quick-scan, applies promo code and loyalty points, submits
     // Submit with Ctrl+Enter
     await page.keyboard.press('Control+Enter');
     await form.getByText('Order created', { exact: false }).waitFor();
+
+    // Ctrl+Enter right after a slow scan waits for the item instead of doing nothing.
+    await page.route('**/api/products/sellable**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await form.getByLabel('Order').fill(`${orderNumber}-FAST`);
+    await page.keyboard.press('F2');
+    await page.keyboard.type(coffee.sku);
+    await page.keyboard.press('Enter');
+    const fast = writeResponse(page, '/sales-orders', 'POST');
+    await page.keyboard.press('Control+Enter');
+    assert.equal((await (await fast).json()).items[0].productId, coffee.id);
+    await page.unrouteAll({ behavior: 'wait' });
 
     // Open details -> receipt and assert Code 39 SVG barcode renders
     await orderButton(page, orderNumber).click();
@@ -1308,7 +1332,7 @@ test('the new order total counts the promo code and points, and a split payment 
     const submit = form.getByRole('button', { name: 'Create order' });
     await form.getByLabel('Order', { exact: true }).fill(`SPLIT-${id}`);
     await form.getByLabel('Branch').selectOption(branch.id);
-    await form.getByLabel('Customer').selectOption(customer.id);
+    await pick(field(form, 'Customer'), customer);
     await form.getByLabel('Status').selectOption('DRAFT');
     await form.getByLabel('Quick-scan SKU / barcode').fill(coffee.sku);
     await form.getByLabel('Quick-scan SKU / barcode').press('Enter');
@@ -1342,12 +1366,14 @@ test('the new order total counts the promo code and points, and a split payment 
     assert.deepEqual(details.payments.map((payment) => [payment.method, Number(payment.amount)]).sort(), [['CASH', Math.round((total - 2) * 100) / 100], ['QR', 2]]);
 
     // Without a customer, points no longer count.
-    await form.getByLabel('Customer').selectOption(customer.id);
+    await pick(field(form, 'Customer'), customer);
     await form.getByLabel('Quick-scan SKU / barcode').fill(coffee.sku);
     await form.getByLabel('Quick-scan SKU / barcode').press('Enter');
     await form.getByLabel('Redeem points').fill('2');
     assert.equal(await amount('Discount'), 2);
-    await form.getByLabel('Customer').selectOption('');
+    // Neither more than the customer has, nor more than the order can use.
+    await field(form, 'Customer').click();
+    await form.getByRole('option', { name: 'No customer selected' }).click();
     assert.equal(await amount(/^Total/), Number(coffee.price));
   });
 });
@@ -1564,3 +1590,65 @@ function authenticatorCode(secret) {
   const value = digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff;
   return String(value % 1_000_000).padStart(6, '0');
 }
+
+test('the order forms search products and customers without loading every one', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    const { branch, coffee } = await catalog(token);
+    const tag = `Pick${randomUUID().slice(0, 6)}`;
+    const names = Array.from({ length: 24 }, (_, index) => `${tag} ${String(index).padStart(2, '0')}`);
+    for (const name of names) {
+      const created = await call('/products', { method: 'POST', token, data: { storeId: branch.storeId, name, sku: name.replace(' ', '-'), price: 3 } });
+      assert.equal(created.status, 201);
+    }
+    const lists = [];
+    page.on('request', (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      if (['/api/products', '/api/customers', '/api/inventory-stock'].includes(pathname) && !searchParams.get('limit')) lists.push(request.url());
+    });
+    await page.goto(`${site}${ordersRoute}`);
+    const form = page.getByRole('form', { name: 'Create order' });
+    await form.getByLabel('Branch').selectOption(branch.id);
+    const product = field(form, 'Product');
+    await product.fill(tag);
+    const options = form.getByRole('listbox', { name: 'Product' }).getByRole('option');
+    await options.filter({ hasText: names[19] }).waitFor();
+    assert.equal(await options.filter({ hasText: names[20] }).count(), 0);
+    await screenshot(page, 'order-product-search');
+    await options.filter({ hasText: 'Show more' }).click();
+    await options.filter({ hasText: names[23] }).waitFor();
+    assert.equal(await options.count(), 24);
+    // The keyboard works too, and Escape keeps what was there.
+    await product.press('ArrowDown');
+    await product.press('ArrowDown');
+    await product.press('Enter');
+    assert.equal(await product.inputValue(), names[1]);
+    await form.getByText('Not enough stock', { exact: false }).waitFor();
+    await product.fill('nothing like this');
+    await form.getByText('No matches').waitFor();
+    await product.press('Escape');
+    assert.equal(await product.inputValue(), names[1]);
+
+    // A held cart gets its prices again after a reload.
+    await pick(product, coffee);
+    await form.getByRole('button', { name: 'Park cart' }).click();
+    await page.reload();
+    await form.getByRole('button', { name: 'Resume' }).click();
+    await form.getByText(/^Available stock/).waitFor();
+    assert.equal(await product.inputValue(), coffee.name);
+
+    const number = `SEARCH-${randomUUID().slice(0, 8)}`;
+    await form.getByLabel('Order', { exact: true }).fill(number);
+    await form.getByLabel('Status').selectOption('DRAFT');
+    await form.getByRole('button', { name: 'Create order' }).click();
+    await orderButton(page, number).click();
+    const panel = page.getByRole('dialog', { name: 'Order details' });
+    await panel.getByRole('button', { name: 'Edit draft' }).click();
+    await panel.getByRole('button', { name: 'Add item', exact: true }).click();
+    await pick(field(panel, 'Product'), { name: names[5] });
+    await panel.getByRole('button', { name: 'Save draft' }).click();
+    await panel.getByText('Draft changes saved', { exact: true }).waitFor();
+    await panel.getByText(names[5]).first().waitFor();
+    assert.deepEqual(lists, []);
+  });
+});

@@ -32,6 +32,7 @@ import {
   UploadProductImageDto,
 } from './dto/create-product.dto';
 import { ImportProductsDto } from './dto/import-products.dto';
+import { SellableProductsQueryDto } from './dto/sellable-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
 import {
@@ -98,6 +99,20 @@ export class ProductsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.productsService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @Get('sellable')
+  @ApiOperation({
+    summary: 'Search products an order can contain, with stock at one branch',
+  })
+  findSellable(
+    @Query() query: SellableProductsQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.productsService.findSellable({
       ...query,
       storeId: resolveTenantStoreId(user, query.storeId),
     });

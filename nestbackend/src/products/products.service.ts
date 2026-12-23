@@ -18,12 +18,14 @@ import {
   resolveCursorOption,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
+import type { Prisma } from '../generated/prisma/client';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BulkPriceUpdateDto } from './dto/bulk-price-update.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ImportProductsDto } from './dto/import-products.dto';
+import { SellableProductsQueryDto } from './dto/sellable-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
 @Injectable()
@@ -82,6 +84,73 @@ export class ProductsService {
       orderBy: { createdAt: 'desc' },
       include: { store: true, category: true },
     });
+  }
+
+  /** What an order form needs, without loading the whole catalogue. */
+  async findSellable(query: SellableProductsQueryDto) {
+    const limit = query.limit ?? 20;
+    const search = query.search?.trim();
+    const sellable: Prisma.ProductWhereInput = {
+      storeId: query.storeId,
+      isActive: true,
+      archivedAt: null,
+      ...(query.ids ? { id: { in: query.ids } } : {}),
+    };
+    const select = {
+      id: true,
+      sku: true,
+      barcode: true,
+      name: true,
+      price: true,
+      storeId: true,
+      inventoryStock: {
+        where: { branchId: query.branchId },
+        select: { quantity: true },
+      },
+    } satisfies Prisma.ProductSelect;
+    const matches = (
+      filter: Prisma.StringFilter,
+    ): Prisma.ProductWhereInput[] => [{ sku: filter }, { barcode: filter }];
+
+    // A scanned code must come first, however many names contain it.
+    const exact = search
+      ? await this.prisma.product.findMany({
+          where: {
+            ...sellable,
+            OR: matches({ equals: search, mode: 'insensitive' }),
+          },
+          take: limit,
+          select,
+        })
+      : [];
+    const others = await this.prisma.product.findMany({
+      where: {
+        ...sellable,
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                ...matches({ contains: search, mode: 'insensitive' }),
+              ],
+              NOT: { id: { in: exact.map(({ id }) => id) } },
+            }
+          : {}),
+      },
+      take: (query.ids?.length ?? limit) + 1,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select,
+    });
+    const found = [...exact, ...others];
+    const size = query.ids?.length ?? limit;
+    return {
+      items: found.slice(0, size).map(({ inventoryStock, ...product }) => ({
+        ...product,
+        quantity: query.branchId
+          ? inventoryStock.reduce((sum, row) => sum + row.quantity, 0)
+          : null,
+      })),
+      hasMore: found.length > size,
+    };
   }
 
   findOne(id: string) {

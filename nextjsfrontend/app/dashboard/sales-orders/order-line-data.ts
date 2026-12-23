@@ -1,4 +1,4 @@
-import type { Product, SalesOrderDetail } from "@/lib/api";
+import type { SalesOrderDetail, SellableProduct } from "@/lib/api";
 
 export const maxOrderQuantity = 2_147_483_647;
 
@@ -11,15 +11,15 @@ export type OrderLine = {
 
 export const emptyOrderLine: OrderLine = { key: "new-0", productId: "", quantity: "1" };
 
-export function priceOrderLines(lines: OrderLine[], products: Product[], stock?: ReadonlyMap<string, number>, requireStock = false) {
-  const productsById = new Map(products.map((product) => [product.id, product]));
+export function priceOrderLines(lines: OrderLine[], products: ReadonlyMap<string, SellableProduct>, requireStock = false) {
   return lines.map((line) => {
     const quantity = Number(line.quantity);
-    const unitPrice = line.savedItem?.unitPrice ?? productsById.get(line.productId)?.price;
+    const product = products.get(line.productId);
+    const unitPrice = line.savedItem?.unitPrice ?? product?.price;
     const valid = unitPrice !== undefined && Number.isInteger(quantity) && quantity >= 1 && quantity <= maxOrderQuantity;
-    const available = stock && unitPrice !== undefined ? stock.get(line.productId) ?? 0 : undefined;
+    const available = line.savedItem ? undefined : product?.quantity ?? undefined;
     return {
-      line, quantity, unitPrice, valid, available,
+      line, product, quantity, unitPrice, valid, available,
       insufficient: requireStock && valid && available !== undefined && quantity > available,
       cents: valid ? Math.round(Number(unitPrice) * quantity * 100) : 0,
     };
