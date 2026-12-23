@@ -173,6 +173,8 @@ model User {
   avatarUrl            String?
   totpSecret           String?
   totpEnabled          Boolean           @default(false)
+  /// SHA-256 of the unused one-time codes for signing in without the app.
+  totpRecoveryHashes   String[]          @default([])
   /// Signed up themselves and has not opened the emailed link yet.
   emailConfirmationPending Boolean       @default(false)
   role                 Role              @default(STAFF)

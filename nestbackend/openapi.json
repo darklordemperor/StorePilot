@@ -460,7 +460,53 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TotpCodeDto"
+                "$ref": "#/components/schemas/SecondFactorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/2fa/recovery-codes": {
+      "get": {
+        "operationId": "AuthController_countRecoveryCodes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "operationId": "AuthController_replaceRecoveryCodes",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorDto"
               }
             }
           }
@@ -6285,7 +6331,7 @@
           "totpCode": {
             "type": "string",
             "example": "123456",
-            "description": "6-digit TOTP 2FA code when enabled"
+            "description": "6-digit code from the 2FA app, or a recovery code"
           }
         },
         "required": [
@@ -6407,6 +6453,19 @@
             "type": "string",
             "example": "123456",
             "description": "6-digit TOTP code"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "SecondFactorDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "123456",
+            "description": "6-digit code from the 2FA app, or a recovery code"
           }
         },
         "required": [

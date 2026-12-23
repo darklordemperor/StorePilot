@@ -19,10 +19,10 @@ export class LoginDto {
 
   @ApiPropertyOptional({
     example: '123456',
-    description: '6-digit TOTP 2FA code when enabled',
+    description: '6-digit code from the 2FA app, or a recovery code',
   })
   @IsOptional()
   @IsString()
-  @Length(6, 8)
+  @Length(6, 24)
   totpCode?: string;
 }

@@ -71,6 +71,8 @@ import { WebhooksModule } from './webhooks/webhooks.module';
             'req.body.refreshToken',
             'req.body.secret',
             'req.body.token',
+            'req.body.totpCode',
+            'req.body.code',
             'res.headers["set-cookie"]',
           ],
           censor: '[REDACTED]',

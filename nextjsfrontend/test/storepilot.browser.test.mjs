@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -1452,3 +1452,55 @@ test('pages run only their own scripts', { timeout: 60_000 }, async () => {
     await page.getByText('/api/auth/login').first().waitFor();
   } finally { await context.close(); }
 });
+
+test('an owner signs in with a recovery code when the 2FA app is gone', { timeout: 60_000 }, async () => {
+  const email = `2fa-${randomUUID().slice(0, 8)}@storepilot.local`;
+  const { body: { accessToken: token } } = await call('/auth/login', { method: 'POST', data: { email: 'owner@storepilot.local', password: 'password123' } });
+  const created = await call('/users', { method: 'POST', token, data: { email, password: 'password123', role: 'OWNER' } });
+  assert.equal(created.status, 201);
+
+  await withPage(desktop, async (page) => {
+    await page.addInitScript(() => localStorage.setItem('storepilot.language', 'en'));
+    async function login() {
+      await page.goto(`${site}/login`);
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill('password123');
+      await page.locator('form button[type=submit]').click();
+    }
+    await login();
+    await page.waitForURL(`${site}/dashboard`);
+    await openDashboardPage(page, '/dashboard/settings');
+    const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Two-Factor/ }) });
+    const setup = page.waitForResponse((response) => response.url() === `${api}/auth/2fa/setup` && response.request().method() === 'POST');
+    await panel.getByRole('button', { name: /set ?up/i }).click();
+    const { secret } = await (await setup).json();
+    await panel.getByLabel('6-digit authenticator code').fill(authenticatorCode(secret));
+    await panel.getByRole('button', { name: /enable/i }).click();
+    await panel.getByRole('heading', { name: 'Recovery codes' }).waitFor();
+    const codes = await panel.getByRole('listitem').allTextContents();
+    assert.equal(codes.length, 10);
+    await screenshot(panel, 'recovery-codes');
+    await panel.getByRole('button', { name: 'I saved them' }).click();
+    await panel.getByText('Recovery codes left: 10').waitFor();
+
+    await page.getByRole('button', { name: 'Sign out' }).first().click();
+    await page.waitForURL(`${site}/login`);
+    await login();
+    await page.getByLabel(/recovery code/).fill(codes[0]);
+    await page.locator('form button[type=submit]').click();
+    await page.waitForURL(`${site}/dashboard`);
+    await openDashboardPage(page, '/dashboard/settings');
+    await panel.getByText('Recovery codes left: 9').waitFor();
+  });
+});
+
+/** What an authenticator app shows for this secret now. */
+function authenticatorCode(secret) {
+  const bits = [...secret].map((char) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from(bits.match(/.{8}/g).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  const value = digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff;
+  return String(value % 1_000_000).padStart(6, '0');
+}

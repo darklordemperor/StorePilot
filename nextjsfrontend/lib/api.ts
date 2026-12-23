@@ -678,7 +678,17 @@ export const api = {
     return request<TotpSetupResponse>("/auth/2fa/setup", { method: "POST", accessToken });
   },
   enableTotp(accessToken: string, code: string) {
-    return request<{ totpEnabled: boolean }>("/auth/2fa/enable", {
+    return request<{ totpEnabled: boolean; recoveryCodes: string[] }>("/auth/2fa/enable", {
+      method: "POST",
+      accessToken,
+      body: JSON.stringify({ code }),
+    });
+  },
+  countRecoveryCodes(accessToken: string) {
+    return request<{ remaining: number }>("/auth/2fa/recovery-codes", { accessToken, cacheRead: false });
+  },
+  replaceRecoveryCodes(accessToken: string, code: string) {
+    return request<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", {
       method: "POST",
       accessToken,
       body: JSON.stringify({ code }),

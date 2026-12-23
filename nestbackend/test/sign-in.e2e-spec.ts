@@ -6,6 +6,8 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { EmailConfirmationService } from '../src/auth/email-confirmation.service';
 import { PasswordResetService } from '../src/auth/password-reset.service';
+import { generateTotpCode } from '../src/auth/totp.util';
+import { Role } from '../src/generated/prisma/enums';
 import { resolveSmtpConfig, sendEmail } from '../src/notifications/smtp-client';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -165,6 +167,54 @@ describeWithDatabase('Sign-in (e2e)', () => {
     }
   });
 
+  it('accepts each recovery code once', async () => {
+    const email = address('codes');
+    const { user } = await signUp('codes');
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { role: Role.OWNER },
+    });
+    const signedIn = await post('login', { email, password });
+    const { accessToken } = signedIn.body as { accessToken: string };
+    const setup = await post('2fa/setup', {}, accessToken);
+    const { secret } = setup.body as { secret: string };
+    const enabled = await post(
+      '2fa/enable',
+      { code: generateTotpCode(secret) },
+      accessToken,
+    );
+    const { recoveryCodes } = enabled.body as { recoveryCodes: string[] };
+    expect(new Set(recoveryCodes).size).toBe(10);
+    // A stolen session cannot replace the app without a code.
+    expect(await status('2fa/setup', {}, accessToken)).toBe(400);
+
+    const login = (totpCode: string) =>
+      status('login', { email, password, totpCode });
+    const [first, second, third] = recoveryCodes;
+    const both = await Promise.all([login(first), login(first)]);
+    expect(both.sort()).toEqual([201, 401]);
+    expect(await login(second.toLowerCase().replaceAll('-', ' '))).toBe(201);
+    expect(await login('AAAA-BBBB-CCCC-DDDD')).toBe(401);
+    const left = await request(app.getHttpServer() as Server)
+      .get('/auth/2fa/recovery-codes')
+      .auth(accessToken, { type: 'bearer' });
+    expect(left.body).toEqual({ remaining: 8 });
+
+    const replaced = await post(
+      '2fa/recovery-codes',
+      { code: generateTotpCode(secret) },
+      accessToken,
+    );
+    const { recoveryCodes: fresh } = replaced.body as {
+      recoveryCodes: string[];
+    };
+    expect(await login(third)).toBe(401);
+    expect(await login(fresh[0])).toBe(201);
+    expect(await status('2fa/disable', { code: fresh[1] }, accessToken)).toBe(
+      201,
+    );
+    expect(await status('login', { email, password })).toBe(201);
+  });
 
   it('lets tabs refresh together but still ends a session on real reuse', async () => {
     const { refreshToken } = await signUp('tabs');

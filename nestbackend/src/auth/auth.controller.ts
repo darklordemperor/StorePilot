@@ -28,7 +28,7 @@ import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
-import { TotpCodeDto } from './dto/totp.dto';
+import { SecondFactorDto, TotpCodeDto } from './dto/totp.dto';
 import { UpdateProfileDto, UploadAvatarDto } from './dto/update-profile.dto';
 import { EmailConfirmationService } from './email-confirmation.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -281,8 +281,26 @@ export class AuthController {
   @Roles(Role.OWNER, Role.MANAGER)
   @Throttle(authThrottle)
   @Post('2fa/disable')
-  disableTotp(@CurrentUser() user: CurrentUser, @Body() dto: TotpCodeDto) {
+  disableTotp(@CurrentUser() user: CurrentUser, @Body() dto: SecondFactorDto) {
     return this.authService.disableTotp(user.userId, dto.code);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get('2fa/recovery-codes')
+  countRecoveryCodes(@CurrentUser() user: CurrentUser) {
+    return this.authService.countRecoveryCodes(user.userId);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Throttle(authThrottle)
+  @Post('2fa/recovery-codes')
+  replaceRecoveryCodes(
+    @CurrentUser() user: CurrentUser,
+    @Body() dto: SecondFactorDto,
+  ) {
+    return this.authService.replaceRecoveryCodes(user.userId, dto.code);
   }
 
   @ApiBearerAuth()

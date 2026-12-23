@@ -27,6 +27,7 @@ describe('AuthService', () => {
     signInAttempt: { deleteMany: jest.Mock };
     $queryRaw: jest.Mock;
     $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
     refreshToken: {
       create: jest.Mock;
       findFirst: jest.Mock;
@@ -66,6 +67,7 @@ describe('AuthService', () => {
     signInAttempt: { deleteMany: jest.fn() },
     $queryRaw: jest.fn(),
     $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
+    $executeRaw: jest.fn(),
     refreshToken: {
       create: jest.fn(),
       findFirst: jest.fn(),
@@ -433,7 +435,14 @@ describe('AuthService', () => {
     prisma.user.update.mockResolvedValueOnce({ ...user, totpEnabled: true });
     await expect(service.enableTotp(user.id, validCode)).resolves.toEqual({
       totpEnabled: true,
+      recoveryCodes: expect.any(Array) as unknown,
     });
+
+    prisma.user.findUnique.mockResolvedValueOnce({
+      ...user,
+      totpEnabled: true,
+    });
+    await expect(service.setupTotp(user.id)).rejects.toThrow('Turn off 2FA');
 
     const hashed = await bcrypt.hash('password123', 4);
     const totpUser = {

@@ -95,16 +95,15 @@ export default function LoginPage() {
 
       {needsTotp ? (
         <label className="mt-5 block text-sm font-semibold text-foreground-secondary">
-          {t("twoFactorCode")}
+          {t("twoFactorOrRecoveryCode")}
           <input
             value={totpCode}
             onChange={(event) => setTotpCode(event.target.value)}
             type="text"
-            inputMode="numeric"
             autoComplete="one-time-code"
             placeholder="123456"
             required
-            maxLength={6}
+            maxLength={24}
             className={authInputClass}
           />
         </label>
