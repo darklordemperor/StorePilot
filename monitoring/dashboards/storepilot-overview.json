@@ -72,6 +72,61 @@
         { "expr": "storepilot_process_resident_memory_bytes", "legendFormat": "RSS Bytes" },
         { "expr": "storepilot_nodejs_eventloop_lag_seconds", "legendFormat": "Event Loop Lag" }
       ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Log Lines by Level",
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 14 },
+      "targets": [
+        {
+          "expr": "sum by (level) (count_over_time({service=~\"$service\"}[$__auto]))",
+          "legendFormat": "{{level}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Logs",
+      "description": "Paste an X-Request-Id or X-Error-Id into Search to follow one request.",
+      "datasource": { "type": "loki", "uid": "Loki" },
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 20 },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        { "expr": "{service=~\"$service\", level=~\"$level\"} |= `$search`" }
+      ]
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "custom",
+        "query": "backend,worker,frontend",
+        "includeAll": true,
+        "allValue": ".+",
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "level",
+        "label": "Level",
+        "type": "custom",
+        "query": "info,warn,error,fatal,unknown",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      },
+      { "name": "search", "label": "Search", "type": "textbox", "query": "" }
+    ]
+  }
 }

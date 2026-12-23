@@ -73,6 +73,8 @@ services:
     build:
       context: ./nestbackend
     container_name: storepilot-backend
+    labels:
+      storepilot.logs: "true"
     restart: unless-stopped
     env_file:
       - .env
@@ -102,6 +104,8 @@ services:
     build:
       context: ./nestbackend
     container_name: storepilot-worker
+    labels:
+      storepilot.logs: "true"
     # The backend applies migrations; the worker only starts the app.
     command: ["node", "dist/src/main.js"]
     init: true
@@ -137,6 +141,8 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
     container_name: storepilot-frontend
+    labels:
+      storepilot.logs: "true"
     restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
@@ -175,6 +181,46 @@ services:
       - loki_data:/loki
     mem_limit: 256m
 
+  # Reads container logs through the Docker socket, which gives it control of Docker.
+  alloy:
+    image: grafana/alloy:v1.23.0
+    container_name: storepilot-alloy
+    profiles:
+      - logging
+    restart: unless-stopped
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy-config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    mem_limit: 256m
+    depends_on:
+      - loki
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: storepilot-alertmanager
+    profiles:
+      - logging
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_GROUP_WAIT: ${ALERT_GROUP_WAIT:-30s}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./monitoring/alertmanager-entrypoint.sh:/etc/alertmanager/entrypoint.sh:ro
+      - alertmanager_data:/alertmanager
+    mem_limit: 128m
+
   prometheus:
     image: prom/prometheus:v3.2.0
     container_name: storepilot-prometheus
@@ -191,6 +237,8 @@ services:
       - ./monitoring/prometheus-alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     mem_limit: 256m
+    depends_on:
+      - alertmanager
 
   grafana:
     image: grafana/grafana:11.4.0
@@ -207,7 +255,7 @@ services:
     volumes:
       - ./monitoring/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
       - ./monitoring/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
-      - ./monitoring/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/dashboards:/etc/storepilot/dashboards:ro
       - grafana_data:/var/lib/grafana
     mem_limit: 256m
     depends_on:
@@ -218,5 +266,7 @@ volumes:
   postgres_data:
   redis_data:
   loki_data:
+  alloy_data:
+  alertmanager_data:
   prometheus_data:
   grafana_data:

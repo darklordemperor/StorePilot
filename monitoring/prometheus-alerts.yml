@@ -3,13 +3,14 @@ groups:
     interval: 15s
     rules:
       - alert: StorePilotBackendDown
-        expr: up{job="storepilot-backend-docker"} == 0
+        # The backend runs either in Docker or on the host, so one of the two is always down.
+        expr: max(up{service="storepilot-backend"}) == 0
         for: 1m
         labels:
           severity: critical
         annotations:
           summary: "StorePilot backend is unreachable"
-          description: "Prometheus cannot scrape /api/metrics from backend:3001 for over 1 minute."
+          description: "Prometheus cannot scrape /api/metrics from the backend for over 1 minute."
 
       - alert: StorePilotHigh5xxRate
         expr: |
