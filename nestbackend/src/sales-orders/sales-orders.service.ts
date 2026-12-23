@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import {
   BadRequestException,
@@ -25,7 +25,7 @@ import {
   Role,
   SalesOrderStatus,
 } from '../generated/prisma/enums';
-import { lockGiftCardByCode } from '../gift-cards/lock-gift-card';
+import { lockGiftCard, lockGiftCardByCode } from '../gift-cards/lock-gift-card';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import {
   resolveCursorOption,
@@ -44,6 +44,7 @@ import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
 import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
 import { lockSalesOrder } from './lock-sales-order';
+import { reverseSalePoints } from './sale-points';
 import { planSalesRefund, remainingSaleItems } from './sales-refund-plan';
 
 const orderDetailInclude = {
@@ -61,6 +62,17 @@ const orderDetailInclude = {
 } satisfies Prisma.SalesOrderInclude;
 
 type SaleWithItems = Prisma.SalesOrderGetPayload<{ include: { items: true } }>;
+
+type CompletedSale = Pick<
+  SaleWithItems,
+  'id' | 'orderNumber' | 'storeId' | 'branchId' | 'paymentMethod'
+> & {
+  customerId?: string | null;
+  giftCardId?: string | null;
+  totalAmount: Decimal | number;
+  items: { productId: string; quantity: number }[];
+  payments: { method: PaymentMethod; amount: Decimal | number }[];
+};
 
 @Injectable()
 export class SalesOrdersService {
@@ -85,8 +97,22 @@ export class SalesOrdersService {
       }
     }
 
+    const requestHash = dto.idempotencyKey
+      ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
+      : undefined;
+
     return this.prisma
       .$transaction(async (tx) => {
+        if (dto.idempotencyKey) {
+          const original = await this.findSubmittedSale(
+            tx,
+            dto.storeId,
+            dto.idempotencyKey,
+            requestHash,
+          );
+          if (original) return { salesOrder: original, isNew: false };
+        }
+
         // 1. Validate branch exists and belongs to the store
         const branch = await tx.branch.findUnique({
           where: { id: dto.branchId },
@@ -255,6 +281,13 @@ export class SalesOrdersService {
           dto.paymentMethod ?? splitPayments?.[0]?.method ?? PaymentMethod.CASH;
 
         const status = dto.status ?? SalesOrderStatus.COMPLETED;
+        const paidByGiftCard =
+          paymentMethod === PaymentMethod.GIFT_CARD ||
+          splitPayments?.some((p) => p.method === PaymentMethod.GIFT_CARD);
+        const giftCardId =
+          paidByGiftCard && dto.giftCardCode?.trim()
+            ? await this.findUsableGiftCardId(tx, dto.storeId, dto.giftCardCode)
+            : undefined;
 
         // 5. Create sales order record
         const salesOrder = await tx.salesOrder.create({
@@ -269,6 +302,9 @@ export class SalesOrdersService {
             paymentMethod,
             promoCodeId,
             pointsRedeemed: pointsToRedeem,
+            giftCardId,
+            idempotencyKey: dto.idempotencyKey,
+            requestHash,
             storeId: dto.storeId,
             branchId: dto.branchId,
             customerId: dto.customerId,
@@ -298,60 +334,23 @@ export class SalesOrdersService {
 
         // 6. If COMPLETED, deduct stock via inventory domain service & sync metrics
         if (status === SalesOrderStatus.COMPLETED) {
-          const stockItems = await this.expandBundleStockItems(tx, items);
-          await this.inventoryDomainService.deductStockBatch(
+          await this.completeSale(
             tx,
-            stockItems,
-            dto.branchId,
-            salesOrder.id,
+            {
+              id: salesOrder.id,
+              orderNumber: dto.orderNumber,
+              storeId: dto.storeId,
+              branchId: dto.branchId,
+              customerId: dto.customerId,
+              giftCardId,
+              paymentMethod,
+              totalAmount,
+              items,
+              payments: splitPayments ?? [],
+            },
             userId,
             `Sales order ${dto.orderNumber}`,
           );
-
-          const totalUnits = items.reduce(
-            (sum, item) => sum + item.quantity,
-            0,
-          );
-          await this.statisticsService.syncMetrics(tx, {
-            revenue: totalAmount,
-            orderCount: 1,
-            unitsSold: totalUnits,
-            productBuyCount: totalUnits,
-            customerCount: dto.customerId ? 1 : 0,
-          });
-
-          const earnedPoints = Math.floor(totalAmount / 10);
-          if (dto.customerId && earnedPoints > 0 && tx.customerPointEntry) {
-            await tx.customerPointEntry.create({
-              data: {
-                customerId: dto.customerId,
-                salesOrderId: salesOrder.id,
-                type: PointEntryType.EARN,
-                points: earnedPoints,
-                note: `Earned from ${dto.orderNumber}`,
-              },
-            });
-          }
-
-          const giftCardAmount = splitPayments
-            ? Math.round(
-                splitPayments
-                  .filter((p) => p.method === PaymentMethod.GIFT_CARD)
-                  .reduce((sum, p) => sum + p.amount, 0) * 100,
-              ) / 100
-            : paymentMethod === PaymentMethod.GIFT_CARD
-              ? totalAmount
-              : 0;
-          if (dto.giftCardCode?.trim() && giftCardAmount > 0 && tx.giftCard) {
-            await this.redeemGiftCardForOrder(
-              tx,
-              dto.storeId,
-              dto.giftCardCode.trim().toUpperCase(),
-              giftCardAmount,
-              salesOrder.id,
-              dto.orderNumber,
-            );
-          }
         }
 
         await recordSaleActivity(
@@ -363,27 +362,133 @@ export class SalesOrdersService {
           salesOrder,
           salesOrder.createdAt,
         );
-        return salesOrder;
+        return { salesOrder, isNew: true };
       })
-      .then((salesOrder) => {
-        if (salesOrder.status === SalesOrderStatus.COMPLETED) {
-          this.eventsService?.emit(dto.storeId, 'SALE_COMPLETED', {
-            orderId: salesOrder.id,
-            orderNumber: salesOrder.orderNumber,
-            branchId: dto.branchId,
-            totalAmount: salesOrder.totalAmount,
-          });
-          void this.webhooksService
-            ?.dispatch(dto.storeId, 'SALE_COMPLETED', {
-              orderId: salesOrder.id,
-              orderNumber: salesOrder.orderNumber,
-              branchId: dto.branchId,
-              totalAmount: salesOrder.totalAmount,
-            })
-            .catch(() => undefined);
+      .then(({ salesOrder, isNew }) => {
+        if (isNew && salesOrder.status === SalesOrderStatus.COMPLETED) {
+          this.emitSaleCompleted(dto.storeId, dto.branchId, salesOrder);
         }
         return salesOrder;
       });
+  }
+
+  private emitSaleCompleted(
+    storeId: string,
+    branchId: string,
+    sale: Pick<SaleWithItems, 'id' | 'orderNumber' | 'totalAmount'>,
+  ) {
+    this.eventsService?.emit(storeId, 'SALE_COMPLETED', {
+      orderId: sale.id,
+      orderNumber: sale.orderNumber,
+      branchId,
+      totalAmount: sale.totalAmount,
+    });
+  }
+
+  /** Returns the sale an earlier request with this key created, if there is one. */
+  private async findSubmittedSale(
+    tx: Prisma.TransactionClient,
+    storeId: string,
+    idempotencyKey: string,
+    requestHash?: string,
+  ) {
+    // Held until commit, so a retry waits for the first request to finish.
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended(${`sale:${storeId}:${idempotencyKey}`}, 0))
+    `;
+    const original = await tx.salesOrder.findUnique({
+      where: { storeId_idempotencyKey: { storeId, idempotencyKey } },
+      include: {
+        items: { include: { product: true } },
+        customer: true,
+        branch: true,
+        user: { select: PUBLIC_USER_SELECT },
+      },
+    });
+    if (original && original.requestHash !== requestHash) {
+      throw new ConflictException({
+        code: 'SALE_REFERENCE_REUSED',
+        message: 'This sale reference already belongs to a different sale.',
+      });
+    }
+    return original;
+  }
+
+  /** Everything that happens once a sale is final, for new sales and approved drafts. */
+  private async completeSale(
+    tx: Prisma.TransactionClient,
+    sale: CompletedSale,
+    actorId: string,
+    stockNote: string,
+  ) {
+    const stockItems = await this.expandBundleStockItems(tx, sale.items);
+    await this.inventoryDomainService.deductStockBatch(
+      tx,
+      stockItems,
+      sale.branchId,
+      sale.id,
+      actorId,
+      stockNote,
+    );
+
+    const total = new Decimal(sale.totalAmount);
+    const totalUnits = sale.items.reduce((sum, item) => sum + item.quantity, 0);
+    await this.statisticsService.syncMetrics(tx, {
+      revenue: total.toNumber(),
+      orderCount: 1,
+      unitsSold: totalUnits,
+      productBuyCount: totalUnits,
+      customerCount: sale.customerId ? 1 : 0,
+    });
+
+    const earnedPoints = total.div(10).floor().toNumber();
+    if (sale.customerId && earnedPoints > 0) {
+      await tx.customerPointEntry.create({
+        data: {
+          customerId: sale.customerId,
+          salesOrderId: sale.id,
+          type: PointEntryType.EARN,
+          points: earnedPoints,
+          note: `Earned from ${sale.orderNumber}`,
+        },
+      });
+    }
+
+    const giftCardTender = sale.payments
+      .filter((payment) => payment.method === PaymentMethod.GIFT_CARD)
+      .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
+    const giftCardAmount = sale.payments.length
+      ? Decimal.min(giftCardTender, total)
+      : sale.paymentMethod === PaymentMethod.GIFT_CARD
+        ? total
+        : new Decimal(0);
+    if (giftCardAmount.gt(0)) {
+      if (!sale.giftCardId) {
+        throw new BadRequestException({
+          code: 'GIFT_CARD_REQUIRED',
+          message: 'Enter the gift card code that pays for this sale',
+        });
+      }
+      await this.redeemGiftCardForOrder(
+        tx,
+        sale.giftCardId,
+        giftCardAmount,
+        sale.id,
+        sale.orderNumber,
+      );
+    }
+
+    await this.webhooksService?.dispatch(
+      sale.storeId,
+      'SALE_COMPLETED',
+      {
+        orderId: sale.id,
+        orderNumber: sale.orderNumber,
+        branchId: sale.branchId,
+        totalAmount: total.toString(),
+      },
+      tx,
+    );
   }
 
   private orderFilters(query?: SalesOrderQueryDto) {
@@ -614,7 +719,7 @@ export class SalesOrdersService {
     customerId?: string,
     storeCredit?: { giftCardCode?: string },
   ) {
-    const refund = planSalesRefund(order.items, requested);
+    const refund = planSalesRefund(order.items, order, requested);
     const claim = await tx.salesRefund.createMany({
       data: {
         id: refundId,
@@ -643,6 +748,8 @@ export class SalesOrdersService {
       `Refund for sales order ${order.orderNumber}`,
       refundId,
     );
+
+    await reverseSalePoints(tx, order, refund.keptShare);
 
     await this.statisticsService.syncMetrics(tx, {
       revenue: -Number(refund.amount),
@@ -763,40 +870,56 @@ export class SalesOrdersService {
       note,
     );
     const units = items.reduce((sum, item) => sum + item.quantity, 0);
+    const unrefunded = new Decimal(order.totalAmount).minus(
+      order.refundedAmount,
+    );
     await this.statisticsService.syncMetrics(tx, {
-      revenue: -Number(
-        new Decimal(order.totalAmount).minus(order.refundedAmount),
-      ),
+      revenue: -Number(unrefunded),
       orderCount: -1,
       unitsSold: -units,
       productReturnCount: units,
     });
-    await this.refundGiftCardRedemptions(tx, order.id, order.orderNumber);
+    await reverseSalePoints(tx, order);
+    await this.refundGiftCardRedemptions(
+      tx,
+      order.id,
+      order.orderNumber,
+      unrefunded,
+    );
+  }
+
+  private async findUsableGiftCardId(
+    tx: Prisma.TransactionClient,
+    storeId: string,
+    rawCode: string,
+  ) {
+    const code = rawCode.trim().toUpperCase();
+    const card = await tx.giftCard.findUnique({
+      where: { storeId_code: { storeId, code } },
+    });
+    if (!card?.isActive) {
+      throw new NotFoundException(`Active gift card ${code} not found`);
+    }
+    return card.id;
   }
 
   private async redeemGiftCardForOrder(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    code: string,
-    amount: number,
+    giftCardId: string,
+    amount: Decimal,
     salesOrderId: string,
     orderNumber: string,
   ) {
-    await lockGiftCardByCode(tx, storeId, code);
-    const card = await tx.giftCard.findUnique({
-      where: { storeId_code: { storeId, code } },
-    });
-    if (!card || !card.isActive) {
-      throw new NotFoundException(`Active gift card ${code} not found`);
+    await lockGiftCard(tx, giftCardId);
+    const card = await tx.giftCard.findUnique({ where: { id: giftCardId } });
+    if (!card?.isActive) {
+      throw new NotFoundException('The gift card for this sale is not active');
     }
     if (card.expiresAt && card.expiresAt < new Date()) {
-      throw new BadRequestException(`Gift card ${code} has expired`);
+      throw new BadRequestException(`Gift card ${card.code} has expired`);
     }
     const balance = new Decimal(card.balance);
-    const charge = new Decimal(amount).toDecimalPlaces(
-      2,
-      Decimal.ROUND_HALF_UP,
-    );
+    const charge = amount.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
     if (balance.lessThan(charge)) {
       throw new BadRequestException(
         `Insufficient gift card balance (available: ${balance.toFixed(2)})`,
@@ -821,14 +944,17 @@ export class SalesOrdersService {
     tx: Prisma.TransactionClient,
     salesOrderId: string,
     orderNumber: string,
+    unrefunded: Decimal,
   ) {
-    if (!tx.giftCardTransaction?.findMany || !tx.giftCard?.update) return;
+    let creditLeft = unrefunded;
     const redemptions = await tx.giftCardTransaction.findMany({
       where: { salesOrderId, type: GiftCardTransactionType.REDEEM },
     });
     for (const entry of redemptions) {
-      const credit = new Decimal(entry.amount).abs();
+      // Item refunds already paid part of the sale back another way.
+      const credit = Decimal.min(new Decimal(entry.amount).abs(), creditLeft);
       if (credit.lte(0)) continue;
+      creditLeft = creditLeft.minus(credit);
       await tx.giftCard.update({
         where: { id: entry.giftCardId },
         data: { balance: { increment: credit } },
@@ -973,120 +1099,139 @@ export class SalesOrdersService {
     });
   }
 
-  update(id: string, dto: UpdateSalesOrderDto, actorId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      await lockSalesOrder(tx, id);
-      const existing = await tx.salesOrder.findUniqueOrThrow({
-        where: { id },
-        include: {
-          items: { include: { product: true } },
-          customer: true,
-          branch: true,
-          user: { select: PUBLIC_USER_SELECT },
-        },
-      });
+  async update(
+    id: string,
+    { giftCardCode, ...dto }: UpdateSalesOrderDto,
+    actorId: string,
+  ) {
+    const { updated, completed } = await this.prisma.$transaction(
+      async (tx) => {
+        await lockSalesOrder(tx, id);
+        const existing = await tx.salesOrder.findUniqueOrThrow({
+          where: { id },
+          include: {
+            items: { include: { product: true } },
+            payments: true,
+            customer: true,
+            branch: true,
+            user: { select: PUBLIC_USER_SELECT },
+          },
+        });
 
-      if (dto.status && dto.status !== existing.status) {
-        // Enforce valid state transitions
-        if (
-          existing.status === SalesOrderStatus.DRAFT &&
-          dto.status === SalesOrderStatus.COMPLETED
-        ) {
-          if (!existing.items.length) {
+        let giftCardId = existing.giftCardId;
+        if (giftCardCode?.trim()) {
+          if (existing.status !== SalesOrderStatus.DRAFT) {
             throw new BadRequestException(
-              'Sales order requires at least one item',
+              'The gift card can only be changed while the order is a draft',
             );
           }
-          // Deduct stock in batch
-          const stockItems = await this.expandBundleStockItems(
+          giftCardId = await this.findUsableGiftCardId(
             tx,
-            existing.items,
-          );
-          await this.inventoryDomainService.deductStockBatch(
-            tx,
-            stockItems,
-            existing.branchId,
-            existing.id,
-            actorId,
-            `Approved sales order ${existing.orderNumber}`,
-          );
-
-          const totalUnits = existing.items.reduce(
-            (sum, item) => sum + item.quantity,
-            0,
-          );
-          await this.statisticsService.syncMetrics(tx, {
-            revenue: Number(existing.totalAmount),
-            orderCount: 1,
-            unitsSold: totalUnits,
-            productBuyCount: totalUnits,
-            customerCount: existing.customerId ? 1 : 0,
-          });
-        } else if (
-          existing.status === SalesOrderStatus.COMPLETED &&
-          dto.status === SalesOrderStatus.REFUNDED
-        ) {
-          return this.recordRefund(
-            tx,
-            existing,
-            actorId,
-            randomUUID(),
-            undefined,
-            dto.customerId,
-          );
-        } else if (
-          existing.status === SalesOrderStatus.COMPLETED &&
-          dto.status === SalesOrderStatus.CANCELLED
-        ) {
-          await this.reverseRemainingSale(
-            tx,
-            existing,
-            actorId,
-            `CANCELLED sales order ${existing.orderNumber}`,
-          );
-        } else if (
-          existing.status === SalesOrderStatus.DRAFT &&
-          dto.status === SalesOrderStatus.CANCELLED
-        ) {
-          // Draft to cancelled has no stock impact
-        } else {
-          throw new BadRequestException(
-            `Invalid status transition from ${existing.status} to ${dto.status}`,
+            existing.storeId,
+            giftCardCode,
           );
         }
-      }
 
-      const updated = await tx.salesOrder.update({
-        where: { id },
-        data: dto,
-        include: {
-          items: { include: { product: true } },
-          customer: true,
-          branch: true,
-          user: { select: PUBLIC_USER_SELECT },
-        },
-      });
-      if (dto.status && dto.status !== existing.status) {
-        await recordSaleActivity(
-          tx,
-          dto.status === SalesOrderStatus.COMPLETED
-            ? 'SALE_COMPLETED'
-            : 'SALE_CANCELLED',
-          actorId,
+        if (dto.status && dto.status !== existing.status) {
+          // Enforce valid state transitions
+          if (
+            existing.status === SalesOrderStatus.DRAFT &&
+            dto.status === SalesOrderStatus.COMPLETED
+          ) {
+            if (!existing.items.length) {
+              throw new BadRequestException(
+                'Sales order requires at least one item',
+              );
+            }
+            await this.completeSale(
+              tx,
+              {
+                ...existing,
+                customerId: dto.customerId ?? existing.customerId,
+                giftCardId,
+              },
+              actorId,
+              `Approved sales order ${existing.orderNumber}`,
+            );
+          } else if (
+            existing.status === SalesOrderStatus.COMPLETED &&
+            dto.status === SalesOrderStatus.REFUNDED
+          ) {
+            return {
+              updated: await this.recordRefund(
+                tx,
+                existing,
+                actorId,
+                randomUUID(),
+                undefined,
+                dto.customerId,
+              ),
+              completed: false,
+            };
+          } else if (
+            existing.status === SalesOrderStatus.COMPLETED &&
+            dto.status === SalesOrderStatus.CANCELLED
+          ) {
+            await this.reverseRemainingSale(
+              tx,
+              existing,
+              actorId,
+              `CANCELLED sales order ${existing.orderNumber}`,
+            );
+          } else if (
+            existing.status === SalesOrderStatus.DRAFT &&
+            dto.status === SalesOrderStatus.CANCELLED
+          ) {
+            // No stock moved yet, but the draft may have spent loyalty points.
+            await reverseSalePoints(tx, existing);
+          } else {
+            throw new BadRequestException(
+              `Invalid status transition from ${existing.status} to ${dto.status}`,
+            );
+          }
+        }
+
+        const updated = await tx.salesOrder.update({
+          where: { id },
+          data: { ...dto, giftCardId },
+          include: {
+            items: { include: { product: true } },
+            customer: true,
+            branch: true,
+            user: { select: PUBLIC_USER_SELECT },
+          },
+        });
+        if (dto.status && dto.status !== existing.status) {
+          await recordSaleActivity(
+            tx,
+            dto.status === SalesOrderStatus.COMPLETED
+              ? 'SALE_COMPLETED'
+              : 'SALE_CANCELLED',
+            actorId,
+            updated,
+            updated.updatedAt,
+          );
+        } else if (dto.customerId && dto.customerId !== existing.customerId) {
+          await recordSaleActivity(
+            tx,
+            'SALE_EDITED',
+            actorId,
+            updated,
+            updated.updatedAt,
+          );
+        }
+        return {
           updated,
-          updated.updatedAt,
-        );
-      } else if (dto.customerId && dto.customerId !== existing.customerId) {
-        await recordSaleActivity(
-          tx,
-          'SALE_EDITED',
-          actorId,
-          updated,
-          updated.updatedAt,
-        );
-      }
-      return updated;
-    });
+          completed:
+            existing.status === SalesOrderStatus.DRAFT &&
+            dto.status === SalesOrderStatus.COMPLETED,
+        };
+      },
+    );
+    if (completed) {
+      this.emitSaleCompleted(updated.storeId, updated.branchId, updated);
+    }
+    return updated;
   }
 
   remove(id: string, actorId: string) {
@@ -1104,6 +1249,8 @@ export class SalesOrdersService {
           actorId,
           `Deleted sales order ${existing.orderNumber}`,
         );
+      } else if (existing.status === SalesOrderStatus.DRAFT) {
+        await reverseSalePoints(tx, existing);
       }
 
       const deleted = await tx.salesOrder.delete({

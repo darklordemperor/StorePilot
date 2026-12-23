@@ -8,6 +8,7 @@ import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError, type SalesOrderDetail, type SalesRefundQuantity } from "@/lib/api";
 import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency } from "@/lib/dashboard-data";
+import { estimateRefundCents } from "@/lib/refund-estimate";
 import { orderFieldClass, orderSecondaryButton } from "./order-items-editor";
 
 export function RefundItemsEditor({
@@ -40,14 +41,7 @@ export function RefundItemsEditor({
       : [];
   });
   const quantityChanged = error instanceof ApiError && error.code === "REFUND_QUANTITY_UNAVAILABLE";
-  const estimateInCents = lines.reduce((total, line) => {
-    const selected = items.find((item) => item.salesOrderItemId === line.id);
-    if (!selected) return total;
-    const cents = Math.round(Number(line.lineTotal) * 100);
-    const previous = Math.round((cents * line.refundedQuantity) / line.quantity);
-    const next = Math.round((cents * (line.refundedQuantity + selected.quantity)) / line.quantity);
-    return total + next - previous;
-  }, 0);
+  const estimateInCents = estimateRefundCents(order, items);
 
   async function refund(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

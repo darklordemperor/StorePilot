@@ -15,6 +15,7 @@ import {
   formatPrimaryShortcut,
   formatShortcutHint,
 } from "../lib/platform-shortcut.ts";
+import { estimateRefundCents } from "../lib/refund-estimate.ts";
 import { clearResourceCache, readResource } from "../lib/resource-cache.ts";
 
 const uuidV4Pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -198,4 +199,20 @@ test("avatar-crop fits full horizontal and vertical images and maps movable squa
     sy: 100,
     sSize: 200,
   });
+});
+
+test("refund estimates share the discount, settle the last cent, and never exceed what is left", () => {
+  const line = { id: "a", quantity: 3, refundedQuantity: 0, lineTotal: "10.00" };
+  const one = [{ salesOrderItemId: "a", quantity: 1 }];
+  const order = (totalAmount, refundedAmount = "0", refundedQuantity = 0) => ({
+    totalAmount,
+    refundedAmount,
+    items: [{ ...line, refundedQuantity }],
+  });
+  assert.equal(estimateRefundCents(order("10.00"), one), 333);
+  assert.equal(estimateRefundCents(order("5.00"), one), 167);
+  assert.equal(estimateRefundCents(order("5.00", "3.33", 2), one), 167);
+  assert.equal(estimateRefundCents(order("5.00", "4.90", 1), one), 10);
+  assert.equal(estimateRefundCents(order("5.00"), []), 0);
+  assert.equal(estimateRefundCents({ ...order("0"), items: [{ ...line, lineTotal: 0 }] }, one), 0);
 });

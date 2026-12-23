@@ -109,7 +109,8 @@ export default function SalesOrdersPage() {
     try {
       await changeOrder(order, action);
     } catch (failure) {
-      setQueueError(failure instanceof ApiError ? failure : t("requestFailed"));
+      const needsGiftCard = failure instanceof ApiError && failure.code === "GIFT_CARD_REQUIRED";
+      setQueueError(needsGiftCard ? t("draftGiftCardMissing") : failure instanceof ApiError ? failure : t("requestFailed"));
     } finally {
       setApproving(false);
     }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
@@ -28,6 +29,17 @@ describeWithDatabase('Payment concurrency (e2e)', () => {
   let branchId: string;
   let userId: string;
   let productId: string;
+  let deadlocksBefore: number;
+
+  async function countDeadlocks() {
+    // PostgreSQL publishes this counter up to a second late.
+    await delay(1_200);
+    const [row] = await prisma.$queryRaw<{ deadlocks: number }[]>`
+      SELECT "deadlocks"::int FROM pg_stat_database
+      WHERE "datname" = current_database()
+    `;
+    return row.deadlocks;
+  }
 
   beforeAll(async () => {
     if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test')) {
@@ -71,6 +83,7 @@ describeWithDatabase('Payment concurrency (e2e)', () => {
     await prisma.inventoryStock.create({
       data: { productId, branchId, quantity: 10_000 },
     });
+    deadlocksBefore = await countDeadlocks();
   });
 
   afterAll(async () => {
@@ -244,5 +257,10 @@ describeWithDatabase('Payment concurrency (e2e)', () => {
     );
     expect(succeeded).toBe(1);
     expect((await customers.points(customerId)).balance).toBe(20);
+  });
+
+  // Deadlocks are retried, so a bad lock order would only show up as slowness.
+  it('took its locks in an order that never deadlocks', async () => {
+    expect(await countDeadlocks()).toBe(deadlocksBefore);
   });
 });

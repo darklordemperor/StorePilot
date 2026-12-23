@@ -614,6 +614,9 @@ model SalesOrder {
   paymentMethod  PaymentMethod        @default(CASH)
   promoCodeId    String?
   pointsRedeemed Int                  @default(0)
+  giftCardId     String?
+  idempotencyKey String?
+  requestHash    String?
   storeId        String
   branchId       String
   customerId     String?
@@ -623,6 +626,7 @@ model SalesOrder {
   customer       Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
   user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   promoCode      PromoCode?           @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  giftCard       GiftCard?            @relation(fields: [giftCardId], references: [id], onDelete: SetNull)
   items          SalesOrderItem[]
   payments       SalesOrderPayment[]
   refunds        SalesRefund[]
@@ -633,6 +637,7 @@ model SalesOrder {
   updatedAt      DateTime             @updatedAt
 
   @@unique([storeId, orderNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([storeId])
   @@index([branchId])
   @@index([customerId])
@@ -641,6 +646,7 @@ model SalesOrder {
   @@index([branchId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([userId])
   @@index([promoCodeId])
+  @@index([giftCardId])
 }
 
 model SalesOrderItem {
@@ -832,6 +838,7 @@ model GiftCard {
   store          Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
   customer       Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
   transactions   GiftCardTransaction[]
+  salesOrders    SalesOrder[]
 
   @@unique([storeId, code])
   @@index([storeId, isActive])

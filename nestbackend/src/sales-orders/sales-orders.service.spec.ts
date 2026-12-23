@@ -23,6 +23,11 @@ describe('SalesOrdersService', () => {
       create: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    customerPointEntry: {
+      create: jest.fn(),
+      createMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     branch: {
       findUnique: jest.fn(),
     },
@@ -88,6 +93,7 @@ describe('SalesOrdersService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     tx.giftCardTransaction.findMany.mockResolvedValue([]);
+    tx.customerPointEntry.findMany.mockResolvedValue([]);
     inventoryDomainService.deductStockBatch.mockResolvedValue(undefined);
     inventoryDomainService.restoreStockBatch.mockResolvedValue(undefined);
     service = new SalesOrdersService(
@@ -355,6 +361,7 @@ describe('SalesOrdersService', () => {
       userId: 'user-1',
       customerId: null,
       items: [{ productId: 'prod-1', quantity: 2, product: validProduct }],
+      payments: [],
     };
     tx.salesOrder.findUniqueOrThrow.mockResolvedValue(draftOrder);
     tx.salesOrder.update.mockResolvedValue({
@@ -636,6 +643,7 @@ describe('SalesOrdersService', () => {
       status: SalesOrderStatus.COMPLETED,
       updatedAt: now,
       totalAmount: new Decimal('20.00'),
+      refundedAmount: new Decimal('0.00'),
       items: [
         {
           id: 'item-1',
@@ -966,20 +974,21 @@ describe('SalesOrdersService', () => {
   it('rejects gift card checkout when card is missing, expired, or has insufficient balance', async () => {
     tx.branch.findUnique.mockResolvedValue(validBranch);
     tx.product.findMany.mockResolvedValue([validProduct]);
+    const expired = {
+      id: 'gc-exp',
+      code: 'EXPIRED',
+      isActive: true,
+      expiresAt: new Date('2020-01-01'),
+      balance: 100,
+    };
+    const low = { ...expired, id: 'gc-low', expiresAt: null, balance: 5 };
+    // Each card is read once to find it and again after it is locked.
     tx.giftCard.findUnique
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: 'gc-exp',
-        isActive: true,
-        expiresAt: new Date('2020-01-01'),
-        balance: 100,
-      })
-      .mockResolvedValueOnce({
-        id: 'gc-low',
-        isActive: true,
-        expiresAt: null,
-        balance: 5,
-      });
+      .mockResolvedValueOnce(expired)
+      .mockResolvedValueOnce(expired)
+      .mockResolvedValueOnce(low)
+      .mockResolvedValueOnce(low);
     tx.salesOrder.create.mockResolvedValue({
       id: 'so-gc-err',
       orderNumber: 'SO-GC-ERR',
@@ -989,7 +998,11 @@ describe('SalesOrdersService', () => {
       items: [{ productId: 'prod-1', quantity: 2 }],
     });
 
-    for (const code of ['MISSING', 'EXPIRED', 'LOW']) {
+    for (const [code, message] of [
+      ['MISSING', 'not found'],
+      ['EXPIRED', 'expired'],
+      ['LOW', 'Insufficient gift card balance'],
+    ]) {
       await expect(
         service.create(
           {
@@ -1002,7 +1015,7 @@ describe('SalesOrdersService', () => {
           },
           'user-1',
         ),
-      ).rejects.toThrow();
+      ).rejects.toThrow(message);
     }
   });
 

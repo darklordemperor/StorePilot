@@ -105,6 +105,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
   );
   const scanInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const attempt = useRef<{ sale: string; key: string } | null>(null);
   const [form, setForm] = useState(initialForm);
   const [parkedCarts, setParkedCarts] = useState<ParkedCart[]>(readParkedCarts);
   const [scanInput, setScanInput] = useState("");
@@ -223,7 +224,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
     setError("");
     setCreated(false);
     try {
-      await onCreate({
+      const input: CreateSalesOrderInput = {
         orderNumber: form.orderNumber,
         status: form.status,
         storeId: branch.storeId,
@@ -243,7 +244,12 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
         pointsToRedeem: customerId && Number(form.pointsToRedeem) > 0 ? Math.floor(Number(form.pointsToRedeem)) : undefined,
         giftCardCode: form.giftCardCode.trim() || undefined,
         items: pricedLines.map(({ line, quantity, unitPrice }) => ({ productId: line.productId, quantity, unitPrice: Number(unitPrice) })),
-      });
+      };
+      // Sending the same sale again reuses its key, so a lost reply cannot record it twice.
+      const sale = JSON.stringify(input);
+      if (attempt.current?.sale !== sale) attempt.current = { sale, key: createClientReference() };
+      await onCreate({ ...input, idempotencyKey: attempt.current.key });
+      attempt.current = null;
       setForm(initialForm);
       setCreated(true);
     } catch (failure) {
@@ -376,6 +382,7 @@ export function NewOrderEditor({ stores, branches, products, customers, inventor
                     }
                   }}
                   placeholder="GC-VIP-100"
+                  required
                   className={`${orderFieldClass} font-mono placeholder:text-foreground-muted`}
                 />
               </label>

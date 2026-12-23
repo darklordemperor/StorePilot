@@ -1215,6 +1215,7 @@ export type SalesOrderPaymentInput = {
 };
 
 export type CreateSalesOrderInput = {
+  idempotencyKey?: string;
   orderNumber: string;
   status?: "DRAFT" | "COMPLETED";
   storeId: string;

@@ -41,6 +41,14 @@ export class SalesOrderPaymentInputDto {
 }
 
 export class CreateSalesOrderDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Reuse this key when retrying the same sale.',
+  })
+  @IsOptional()
+  @IsUUID()
+  idempotencyKey?: string;
+
   @ApiProperty({ example: 'SO-1001' })
   @IsString()
   orderNumber: string;

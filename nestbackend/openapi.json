@@ -7823,6 +7823,11 @@
       "CreateSalesOrderDto": {
         "type": "object",
         "properties": {
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Reuse this key when retrying the same sale."
+          },
           "orderNumber": {
             "type": "string",
             "example": "SO-1001"
@@ -8008,6 +8013,12 @@
           },
           "customerId": {
             "type": "string"
+          },
+          "giftCardCode": {
+            "type": "string",
+            "maxLength": 60,
+            "example": "GC-VIP-100",
+            "description": "Gift card that pays for a draft. Charged when the draft is completed."
           }
         }
       },
