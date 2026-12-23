@@ -330,7 +330,10 @@ describeWithDatabase('Store isolation (e2e)', () => {
       const { series } = response.body as {
         series: Array<{ date: string; orderCount: number }>;
       };
-      const date = new Date().toISOString().slice(0, 10);
+      // Days are counted in the time zone of the store.
+      const date = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Bangkok',
+      }).format();
       return series.find((day) => day.date === date)?.orderCount ?? 0;
     };
     const before = await today(headOffice);

@@ -18,6 +18,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:seed:big": "tsx prisma/seed-big-data.ts",
+    "stats:rebuild": "tsx src/rebuild-statistics.ts",
     "prisma:studio": "prisma studio",
     "test": "jest",
     "typecheck": "tsc --noEmit --incremental false -p tsconfig.json",

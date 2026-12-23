@@ -25,6 +25,7 @@
     "db:deploy": "npm --workspace nestbackend run prisma:deploy",
     "db:seed": "npm --workspace nestbackend run prisma:seed",
     "db:seed:big": "npm --workspace nestbackend run prisma:seed:big",
+    "stats:rebuild": "npm --workspace nestbackend run stats:rebuild --",
     "openapi:export": "npm --workspace nestbackend run openapi:export",
     "openapi:check": "npm --workspace nestbackend run openapi:check",
     "verify": "npm run db:generate && npm run typecheck && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",

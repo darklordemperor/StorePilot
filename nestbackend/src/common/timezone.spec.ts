@@ -2,6 +2,7 @@ import {
   DEFAULT_TIMEZONE,
   isValidTimeZone,
   resolveStoreTimezone,
+  zonedCalendarDay,
   zonedDayStart,
   zonedNextDayStart,
 } from './timezone';
@@ -24,6 +25,16 @@ describe('timezone helpers', () => {
     );
     expect(Number.isNaN(zonedDayStart('2026-02-30').getTime())).toBe(true);
     expect(Number.isNaN(zonedNextDayStart('bad-date').getTime())).toBe(true);
+  });
+
+  it('finds the calendar day of a moment in a time zone', () => {
+    const lateEvening = new Date('2026-06-15T18:30:00Z');
+    expect(zonedCalendarDay(lateEvening, 'Asia/Bangkok')).toEqual(
+      new Date('2026-06-16T00:00:00Z'),
+    );
+    expect(zonedCalendarDay(lateEvening, 'America/New_York')).toEqual(
+      new Date('2026-06-15T00:00:00Z'),
+    );
   });
 
   it('validates IANA timezones and resolves Store.timezone with fallback', async () => {

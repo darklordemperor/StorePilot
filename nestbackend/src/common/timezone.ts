@@ -52,6 +52,17 @@ export function isValidTimeZone(timeZone: string | null | undefined): boolean {
   }
 }
 
+/** Midnight UTC of the calendar day that `date` falls on in `timeZone`. */
+export function zonedCalendarDay(
+  date: Date,
+  timeZone = DEFAULT_TIMEZONE,
+): Date {
+  const local = new Date(date.getTime() + timezoneOffsetMs(date, timeZone));
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()),
+  );
+}
+
 /**
  * Returns the UTC Date corresponding to 00:00:00 of `dateStr` (YYYY-MM-DD) in `timeZone`.
  * Returns an Invalid Date when `dateStr` is not a valid calendar date.

@@ -68,7 +68,7 @@ const ORDER = {
 };
 
 export async function findStockLevels(
-  prisma: PrismaService,
+  prisma: Pick<PrismaService, '$queryRaw'>,
   query: StockLevelsQueryDto,
 ) {
   const view = query.view ?? 'all';
@@ -87,7 +87,7 @@ export async function findStockLevels(
 }
 
 export async function summarizeStock(
-  prisma: PrismaService,
+  prisma: Pick<PrismaService, '$queryRaw'>,
   query: StockLevelsQueryDto,
 ) {
   const [summary] = await prisma.$queryRaw<

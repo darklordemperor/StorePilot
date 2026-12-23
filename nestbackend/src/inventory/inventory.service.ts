@@ -135,7 +135,11 @@ export class InventoryService {
         quantity,
         userId,
       );
-      if (updated.quantity <= 10 && this.webhooksService) {
+      const { productId, branchId } = updated;
+      const [level] = this.webhooksService
+        ? (await findStockLevels(tx, { productId, branchId })).items
+        : [];
+      if (level?.isLow && this.webhooksService) {
         const branch = await tx.branch.findUnique({
           where: { id: updated.branchId },
           select: { storeId: true },

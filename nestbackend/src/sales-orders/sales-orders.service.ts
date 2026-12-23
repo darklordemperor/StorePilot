@@ -77,6 +77,7 @@ type CompletedSale = Pick<
   customerId?: string | null;
   giftCardId?: string | null;
   totalAmount: Decimal | number;
+  completedAt: Date;
   items: { productId: string; quantity: number }[];
   payments: { method: PaymentMethod; amount: Decimal | number }[];
 };
@@ -363,7 +364,7 @@ export class SalesOrdersService {
         }
 
         // 6. If COMPLETED, deduct stock via inventory domain service & sync metrics
-        if (status === SalesOrderStatus.COMPLETED) {
+        if (completedAt) {
           await this.completeSale(
             tx,
             {
@@ -375,6 +376,7 @@ export class SalesOrdersService {
               giftCardId,
               paymentMethod,
               totalAmount,
+              completedAt,
               items,
               payments: splitPayments ?? [],
             },
@@ -493,6 +495,7 @@ export class SalesOrdersService {
       unitsSold: totalUnits,
       productBuyCount: totalUnits,
       customerCount: sale.customerId ? 1 : 0,
+      date: sale.completedAt,
     });
 
     if (sale.customerId) await this.earnPoints(tx, sale, total);
@@ -804,6 +807,7 @@ export class SalesOrdersService {
       orderCount: refund.closesOrder ? -1 : 0,
       unitsSold: -refund.units,
       productReturnCount: refund.units,
+      date: createdAt,
     });
 
     let issuedGiftCardCode: string | undefined;
@@ -906,6 +910,7 @@ export class SalesOrdersService {
     order: SaleWithItems,
     actorId: string,
     note: string,
+    date: Date,
   ) {
     const items = remainingSaleItems(order.items);
     const stockItems = await this.expandBundleStockItems(tx, items);
@@ -927,6 +932,7 @@ export class SalesOrdersService {
       orderCount: -1,
       unitsSold: -units,
       productReturnCount: units,
+      date,
     });
     await reverseSalePoints(tx, order);
     await this.refundGiftCardRedemptions(
@@ -1200,6 +1206,7 @@ export class SalesOrdersService {
                 ...existing,
                 customerId: dto.customerId ?? existing.customerId,
                 giftCardId,
+                completedAt,
                 // Drafts edited by older versions may have payments that no
                 // longer add up to the total.
                 payments: await rebalanceDraftPayments(
@@ -1236,6 +1243,7 @@ export class SalesOrdersService {
               existing,
               actorId,
               `CANCELLED sales order ${existing.orderNumber}`,
+              cancelledAt,
             );
           } else if (
             existing.status === SalesOrderStatus.DRAFT &&
@@ -1304,12 +1312,13 @@ export class SalesOrdersService {
       });
 
       if (existing.status === SalesOrderStatus.COMPLETED) {
-        await joinCashShift(tx, existing.branchId);
+        const deletedAt = await joinCashShift(tx, existing.branchId);
         await this.reverseRemainingSale(
           tx,
           existing,
           actorId,
           `Deleted sales order ${existing.orderNumber}`,
+          deletedAt,
         );
       } else if (existing.status === SalesOrderStatus.DRAFT) {
         await releasePromoCode(tx, existing.promoCodeId);

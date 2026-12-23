@@ -1,5 +1,11 @@
 import { Injectable, Optional } from '@nestjs/common';
+import {
+  calculateShiftTotals,
+  shiftOrderSelect,
+} from '../cash-shifts/shift-totals';
 import { CacheService } from '../common/scale/cache.service';
+import { resolveStoreTimezone, zonedCalendarDay } from '../common/timezone';
+import { findStockLevels, summarizeStock } from '../inventory/stock-levels';
 import { PrismaService } from '../prisma/prisma.service';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { resolveFxRate } from '../fx-rates/fx-rates.service';
@@ -51,49 +57,42 @@ export class StatisticsService {
     const branchScope = storeId
       ? { storeId, archivedAt: null }
       : { archivedAt: null };
-    const [lowStockRows, pendingTransfers, pendingCounts, varianceShifts] =
-      await Promise.all([
-        this.prisma.inventoryStock.findMany({
-          where: {
-            quantity: { lte: 10 },
-            branch: branchScope,
-            product: { archivedAt: null, isActive: true },
-          },
-          select: {
-            quantity: true,
-            product: { select: { name: true, sku: true } },
-            branch: { select: { name: true } },
-          },
-          orderBy: { quantity: 'asc' },
-          take: 5,
-        }),
-        this.prisma.stockTransfer.count({
-          where: {
-            status: 'REQUESTED',
-            sourceBranch: branchScope,
-          },
-        }),
-        this.prisma.stockCount.count({
-          where: {
-            status: { in: ['PENDING_REVIEW', 'RECOUNT_REQUIRED'] },
-            branch: branchScope,
-          },
-        }),
-        this.prisma.cashShift.findMany({
-          where: {
-            status: 'CLOSED',
-            variance: { not: 0 },
-            branch: branchScope,
-          },
-          select: {
-            id: true,
-            variance: true,
-            branch: { select: { name: true } },
-          },
-          orderBy: { closedAt: 'desc' },
-          take: 3,
-        }),
-      ]);
+    const [
+      { items: lowStock },
+      { lowCount },
+      pendingTransfers,
+      pendingCounts,
+      varianceShifts,
+    ] = await Promise.all([
+      findStockLevels(this.prisma, { storeId, view: 'low', limit: 5 }),
+      summarizeStock(this.prisma, { storeId }),
+      this.prisma.stockTransfer.count({
+        where: {
+          status: 'REQUESTED',
+          sourceBranch: branchScope,
+        },
+      }),
+      this.prisma.stockCount.count({
+        where: {
+          status: { in: ['PENDING_REVIEW', 'RECOUNT_REQUIRED'] },
+          branch: branchScope,
+        },
+      }),
+      this.prisma.cashShift.findMany({
+        where: {
+          status: 'CLOSED',
+          variance: { not: 0 },
+          branch: branchScope,
+        },
+        select: {
+          id: true,
+          variance: true,
+          branch: { select: { name: true } },
+        },
+        orderBy: { closedAt: 'desc' },
+        take: 3,
+      }),
+    ]);
 
     const items: Array<{
       type:
@@ -105,14 +104,20 @@ export class StatisticsService {
       title: string;
       detail: string;
       href: string;
+      /** The parts of the text, for clients that show it in another language. */
+      branch?: string;
+      quantity?: number;
+      variance?: number;
     }> = [];
 
-    for (const row of lowStockRows) {
+    for (const row of lowStock) {
       items.push({
         type: 'LOW_STOCK',
         severity: row.quantity <= 0 ? 'danger' : 'warning',
-        title: `${row.product.name} (${row.product.sku})`,
-        detail: `${row.branch.name}: ${row.quantity} in stock`,
+        title: `${row.product} (${row.sku})`,
+        detail: `${row.branch}: ${row.quantity} in stock`,
+        branch: row.branch,
+        quantity: row.quantity,
         href: '/dashboard/inventory',
       });
     }
@@ -122,6 +127,7 @@ export class StatisticsService {
         severity: 'warning',
         title: `${pendingTransfers} stock transfer(s) awaiting approval`,
         detail: 'Review requested branch transfers',
+        quantity: pendingTransfers,
         href: '/dashboard/inventory',
       });
     }
@@ -131,6 +137,7 @@ export class StatisticsService {
         severity: 'warning',
         title: `${pendingCounts} stock count(s) awaiting review`,
         detail: 'Reconcile or request recount',
+        quantity: pendingCounts,
         href: '/dashboard/inventory/counts',
       });
     }
@@ -140,17 +147,16 @@ export class StatisticsService {
         severity: 'danger',
         title: `Cash shift variance (${shift.branch.name})`,
         detail: `Variance: ${Number(shift.variance ?? 0).toFixed(2)}`,
+        branch: shift.branch.name,
+        variance: Number(shift.variance ?? 0),
         href: '/dashboard/cash-shifts',
       });
     }
 
     return {
       total:
-        lowStockRows.length +
-        pendingTransfers +
-        pendingCounts +
-        varianceShifts.length,
-      lowStockCount: lowStockRows.length,
+        lowCount + pendingTransfers + pendingCounts + varianceShifts.length,
+      lowStockCount: lowCount,
       pendingTransfers,
       pendingStockCounts: pendingCounts,
       cashVarianceShifts: varianceShifts.length,
@@ -167,10 +173,8 @@ export class StatisticsService {
       this.prisma.salesOrder.findMany({
         where: orderWhere,
         select: {
-          paymentMethod: true,
-          totalAmount: true,
-          refundedAmount: true,
-          payments: { select: { method: true, amount: true } },
+          ...shiftOrderSelect,
+          createdAt: true,
           items: {
             select: { quantity: true, refundedQuantity: true, unitCost: true },
           },
@@ -184,14 +188,6 @@ export class StatisticsService {
 
     let netSales = 0;
     let totalCogs = 0;
-    const paymentMix: Record<string, number> = {
-      CASH: 0,
-      CARD: 0,
-      QR: 0,
-      TRANSFER: 0,
-      GIFT_CARD: 0,
-    };
-
     for (const order of orders) {
       const net = Number(order.totalAmount) - Number(order.refundedAmount);
       netSales += net;
@@ -199,15 +195,17 @@ export class StatisticsService {
         const activeQty = Math.max(0, item.quantity - item.refundedQuantity);
         totalCogs += activeQty * Number(item.unitCost ?? 0);
       }
-      if (order.payments?.length) {
-        for (const p of order.payments) {
-          paymentMix[p.method] = (paymentMix[p.method] ?? 0) + Number(p.amount);
-        }
-      } else {
-        paymentMix[order.paymentMethod] =
-          (paymentMix[order.paymentMethod] ?? 0) + net;
-      }
     }
+    // Refunds leave the method that a cash shift takes them from, so the
+    // methods add up to the net sales.
+    const { byMethod } = calculateShiftTotals(
+      orders.map((order) => ({
+        ...order,
+        completedAt: order.completedAt ?? order.createdAt,
+      })),
+      new Date(0),
+      new Date(8.64e15),
+    );
 
     const operatingExpenses = Number(expensesAgg._sum.amount ?? 0);
     const grossProfit = netSales - totalCogs;
@@ -221,7 +219,10 @@ export class StatisticsService {
       operatingExpenses: round2(operatingExpenses),
       netProfit: round2(netProfit),
       paymentMix: Object.fromEntries(
-        Object.entries(paymentMix).map(([k, v]) => [k, round2(v)]),
+        Object.entries(byMethod).map(([method, amount]) => [
+          method,
+          round2(amount.toNumber()),
+        ]),
       ),
     };
   }
@@ -302,14 +303,11 @@ export class StatisticsService {
     };
   }
 
+  /** Adds to the totals of the day it was in the store's own time zone. */
   async syncMetrics(tx: TransactionClient, delta: MetricSyncDelta) {
-    const targetDate = delta.date ?? new Date();
-    const dayStart = new Date(
-      Date.UTC(
-        targetDate.getUTCFullYear(),
-        targetDate.getUTCMonth(),
-        targetDate.getUTCDate(),
-      ),
+    const day = zonedCalendarDay(
+      delta.date ?? new Date(),
+      await resolveStoreTimezone(tx, delta.storeId),
     );
 
     const revenue = delta.revenue ?? 0;
@@ -320,7 +318,7 @@ export class StatisticsService {
     const customerCount = delta.customerCount ?? 0;
 
     await tx.businessStatistic.upsert({
-      where: { storeId_date: { storeId: delta.storeId, date: dayStart } },
+      where: { storeId_date: { storeId: delta.storeId, date: day } },
       update: {
         revenue: { increment: revenue },
         orderCount: { increment: orderCount },
@@ -331,13 +329,14 @@ export class StatisticsService {
       },
       create: {
         storeId: delta.storeId,
-        date: dayStart,
-        revenue: Math.max(0, revenue),
-        orderCount: Math.max(0, orderCount),
-        unitsSold: Math.max(0, unitsSold),
-        productBuyCount: Math.max(0, productBuyCount),
-        productReturnCount: Math.max(0, productReturnCount),
-        customerCount: Math.max(0, customerCount),
+        date: day,
+        // A day can start with a refund, and is then below zero.
+        revenue,
+        orderCount,
+        unitsSold,
+        productBuyCount,
+        productReturnCount,
+        customerCount,
       },
     });
   }

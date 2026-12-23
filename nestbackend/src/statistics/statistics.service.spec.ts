@@ -12,6 +12,7 @@ describe('StatisticsService', () => {
       findFirst: jest.Mock;
       groupBy: jest.Mock;
     };
+    $queryRaw: jest.Mock;
     inventoryStock: { findMany: jest.Mock };
     stockTransfer: { count: jest.Mock };
     stockCount: { count: jest.Mock };
@@ -25,6 +26,7 @@ describe('StatisticsService', () => {
       findFirst: jest.fn(),
       groupBy: jest.fn(),
     },
+    $queryRaw: jest.fn(),
     inventoryStock: { findMany: jest.fn() },
     stockTransfer: { count: jest.fn() },
     stockCount: { count: jest.fn() },
@@ -194,14 +196,18 @@ describe('StatisticsService', () => {
   });
 
   describe('syncMetrics', () => {
-    it('upserts metrics into businessStatistic atomically by UTC day', async () => {
+    it('adds to the day it is in the time zone of the store', async () => {
       const tx = {
+        store: {
+          findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Bangkok' }),
+        },
         businessStatistic: {
           upsert: jest.fn().mockResolvedValue({}),
         },
       };
 
-      const syncDate = new Date(Date.UTC(2026, 6, 15, 14, 30, 0));
+      // 01:30 on 16 July in Bangkok.
+      const syncDate = new Date(Date.UTC(2026, 6, 15, 18, 30, 0));
 
       await service.syncMetrics(tx as unknown as TransactionClient, {
         storeId: 'store-1',
@@ -214,7 +220,7 @@ describe('StatisticsService', () => {
         date: syncDate,
       });
 
-      const expectedDayStart = new Date(Date.UTC(2026, 6, 15, 0, 0, 0, 0));
+      const expectedDayStart = new Date(Date.UTC(2026, 6, 16, 0, 0, 0, 0));
 
       expect(tx.businessStatistic.upsert).toHaveBeenCalledWith({
         where: {
@@ -241,7 +247,7 @@ describe('StatisticsService', () => {
       });
     });
 
-    it('defaults date to current day and clamps negative values on create', async () => {
+    it('keeps a refund that is the first event of its day', async () => {
       const tx = {
         businessStatistic: {
           upsert: jest.fn().mockResolvedValue({}),
@@ -265,9 +271,9 @@ describe('StatisticsService', () => {
             productReturnCount: { increment: 2 },
           }) as unknown,
           create: expect.objectContaining({
-            revenue: 0,
-            orderCount: 0,
-            unitsSold: 0,
+            revenue: -50,
+            orderCount: -1,
+            unitsSold: -2,
             productReturnCount: 2,
           }) as unknown,
         }),
@@ -277,18 +283,23 @@ describe('StatisticsService', () => {
 
   describe('operationalAlerts', () => {
     it('aggregates low stock, pending transfers, stock counts, and cash shift variances', async () => {
-      prisma.inventoryStock.findMany.mockResolvedValue([
-        {
-          quantity: 0,
-          product: { name: 'Cold Brew', sku: 'CB-01' },
-          branch: { name: 'Central' },
-        },
-        {
-          quantity: 4,
-          product: { name: 'Croissant', sku: 'CR-01' },
-          branch: { name: 'Riverside' },
-        },
-      ]);
+      prisma.$queryRaw
+        .mockResolvedValueOnce([
+          {
+            quantity: 0,
+            product: 'Cold Brew',
+            sku: 'CB-01',
+            branch: 'Central',
+          },
+          {
+            quantity: 14,
+            product: 'Croissant',
+            sku: 'CR-01',
+            branch: 'Riverside',
+          },
+        ])
+        // More products are low than the list shows.
+        .mockResolvedValueOnce([{ value: '0', units: 14, lowCount: 9 }]);
       prisma.stockTransfer.count.mockResolvedValue(2);
       prisma.stockCount.count.mockResolvedValue(1);
       prisma.cashShift.findMany.mockResolvedValue([
@@ -297,13 +308,18 @@ describe('StatisticsService', () => {
 
       const result = await service.operationalAlerts('store-1');
 
-      expect(result.total).toBe(6);
-      expect(result.lowStockCount).toBe(2);
+      expect(result.total).toBe(13);
+      expect(result.lowStockCount).toBe(9);
       expect(result.pendingTransfers).toBe(2);
       expect(result.pendingStockCounts).toBe(1);
       expect(result.cashVarianceShifts).toBe(1);
       expect(result.items).toHaveLength(5);
-      expect(result.items[0].severity).toBe('danger');
+      expect(result.items[0]).toMatchObject({
+        severity: 'danger',
+        title: 'Cold Brew (CB-01)',
+        branch: 'Central',
+        quantity: 0,
+      });
       expect(result.items[4].type).toBe('CASH_VARIANCE');
     });
   });
@@ -315,17 +331,30 @@ describe('StatisticsService', () => {
           paymentMethod: 'CASH',
           totalAmount: '100.00',
           refundedAmount: '10.00',
+          discountAmount: '0',
+          taxAmount: '0',
           payments: [
             { method: 'CASH', amount: '60.00' },
             { method: 'QR', amount: '40.00' },
           ],
+          refunds: [
+            { amount: '10.00', toGiftCard: false, createdAt: new Date() },
+          ],
+          completedAt: new Date(),
+          cancelledAt: null,
           items: [{ quantity: 4, refundedQuantity: 1, unitCost: '10.00' }],
         },
         {
           paymentMethod: 'CARD',
           totalAmount: '50.00',
           refundedAmount: '0.00',
+          discountAmount: '0',
+          taxAmount: '0',
           payments: [],
+          refunds: [],
+          completedAt: null,
+          createdAt: new Date(),
+          cancelledAt: null,
           items: [{ quantity: 2, refundedQuantity: 0, unitCost: '8.00' }],
         },
       ]);
@@ -339,7 +368,8 @@ describe('StatisticsService', () => {
       expect(result.grossProfit).toBe(94);
       expect(result.operatingExpenses).toBe(25.5);
       expect(result.netProfit).toBe(68.5);
-      expect(result.paymentMix.CASH).toBe(60);
+      // The refund was paid in cash, so the methods add up to the net sales.
+      expect(result.paymentMix.CASH).toBe(50);
       expect(result.paymentMix.QR).toBe(40);
       expect(result.paymentMix.CARD).toBe(50);
     });
@@ -366,7 +396,11 @@ describe('StatisticsService', () => {
             paymentMethod: 'CASH',
             totalAmount: '100.00',
             refundedAmount: '0.00',
+            discountAmount: '0',
+            taxAmount: '0',
             payments: [],
+            refunds: [],
+            createdAt: new Date(),
             items: [{ quantity: 1, refundedQuantity: 0, unitCost: '40.00' }],
           },
         ])
@@ -375,7 +409,11 @@ describe('StatisticsService', () => {
             paymentMethod: 'QR',
             totalAmount: '3500.00',
             refundedAmount: '0.00',
+            discountAmount: '0',
+            taxAmount: '0',
             payments: [],
+            refunds: [],
+            createdAt: new Date(),
             items: [{ quantity: 1, refundedQuantity: 0, unitCost: '1400.00' }],
           },
         ]);

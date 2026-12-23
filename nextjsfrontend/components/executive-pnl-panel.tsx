@@ -22,7 +22,7 @@ export function ExecutivePnlPanel() {
     return isLoading ? <Section title={t("executivePnl")}><LoadingState><CardsSkeleton /></LoadingState></Section> : null;
   }
 
-  const mixEntries = Object.entries(data.paymentMix).filter(([, amount]) => amount > 0);
+  const mixEntries = Object.entries(data.paymentMix).filter(([, amount]) => amount !== 0);
   const mixTotal = mixEntries.reduce((sum, [, amount]) => sum + amount, 0) || 1;
 
   return (

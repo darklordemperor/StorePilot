@@ -186,6 +186,7 @@ npm.cmd run db:generate
 npm.cmd run db:migrate
 npm.cmd run db:seed
 npm.cmd run db:seed:big
+npm.cmd run stats:rebuild
 npm.cmd run lint:cpd
 npm.cmd run openapi:export
 npm.cmd run openapi:check
@@ -381,6 +382,21 @@ tailscale serve --bg http://127.0.0.1:3180
 ```
 
 If the tailnet has HTTPS certificates disabled, use `tailscale serve --bg --http=80 http://127.0.0.1:3180` and set `STAGING_ORIGIN` to the resulting HTTP origin. Open the URL from a device signed in to the same tailnet. Seed only when initializing or intentionally resetting the demo database. Seeding replaces existing demo records.
+
+## Rebuild the daily statistics
+
+The Overview counts each sale and refund on the day it happened in the store's time zone. Versions
+before this one used the UTC day and could drop a refund. To correct the days they saved, look at
+the differences first, then save them:
+
+```powershell
+npm.cmd run stats:rebuild
+npm.cmd run stats:rebuild -- --apply
+```
+
+In Docker, run `docker exec storepilot-backend node dist/src/rebuild-statistics.js` (with `--apply`
+to save). Days without any orders are removed, which includes the sample history of the demo data.
+Make a backup first.
 
 ## API error log
 

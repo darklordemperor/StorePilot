@@ -1524,6 +1524,9 @@ export type OperationalAlertItem = {
   title: string;
   detail: string;
   href: string;
+  branch?: string;
+  quantity?: number;
+  variance?: number;
 };
 
 export type OperationalAlerts = {
