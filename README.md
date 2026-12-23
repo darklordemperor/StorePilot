@@ -300,7 +300,9 @@ the backend, worker, and frontend containers, so an API started with `npm.cmd ru
 appear there. Alloy uses the Docker socket, which gives it control of Docker on that machine.
 
 Alerts go to `ALERT_EMAIL_TO` (through the `SMTP_*` mail server) and to `ALERT_WEBHOOK_URL`
-(Slack, Discord, or any other webhook). With neither set, they only show in Alertmanager.
+(Slack, Discord, or any other webhook). With neither set, they only show in Alertmanager. They
+cover the backend being down, 5xx errors, slow responses, failed or waiting background jobs, a
+stopped worker or backup service, failed or missing backups, and less than 10% free disk space.
 
 ### Email and webhooks
 

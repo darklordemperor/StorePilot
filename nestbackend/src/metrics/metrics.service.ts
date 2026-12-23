@@ -80,7 +80,7 @@ export class MetricsService {
       },
     });
 
-    // The three queue gauges share one query per scrape. If it fails they keep
+    // The queue gauges share one query per scrape. If it fails they keep
     // their last values, so the other metrics still export.
     let pendingStats: ReturnType<JobQueueService['stats']> | undefined;
     const queueStats = async () => {
@@ -98,6 +98,16 @@ export class MetricsService {
       collect: async function collectQueueDepth(this: Gauge) {
         const stats = await queueStats();
         if (stats) this.set(stats.queued);
+      },
+    });
+
+    new Gauge({
+      name: 'storepilot_job_queue_waiting_seconds',
+      help: 'How long the oldest due background job has waited',
+      registers: [this.registry],
+      collect: async function collectQueueWait(this: Gauge) {
+        const stats = await queueStats();
+        if (stats) this.set(stats.waitingSeconds);
       },
     });
 

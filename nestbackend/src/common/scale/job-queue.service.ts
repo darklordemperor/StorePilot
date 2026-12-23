@@ -132,10 +132,18 @@ export class JobQueueService
 
   /** Queue-wide counts. `completed` covers the 7-day retention window. */
   async stats() {
-    const groups = await this.prisma.backgroundJob.groupBy({
-      by: ['status'],
-      _count: { _all: true },
-    });
+    const now = new Date();
+    const [groups, due] = await Promise.all([
+      this.prisma.backgroundJob.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.backgroundJob.aggregate({
+        where: { status: BackgroundJobStatus.PENDING, runAt: { lte: now } },
+        _min: { runAt: true },
+      }),
+    ]);
+    const oldestDue = due._min.runAt ?? now;
     const count = (status: BackgroundJobStatus) =>
       groups.find((group) => group.status === status)?._count._all ?? 0;
     const dead = count(BackgroundJobStatus.DEAD);
@@ -145,6 +153,8 @@ export class JobQueueService
       completed: count(BackgroundJobStatus.COMPLETED),
       failed: dead,
       deadLetters: dead,
+      /** How long the oldest job that is due has waited. */
+      waitingSeconds: Math.round((now.getTime() - oldestDue.getTime()) / 1000),
       concurrency: this.concurrency,
     };
   }

@@ -58,6 +58,10 @@ function fakePrisma() {
     findMany: jest.fn(({ where }: { where: Record<string, unknown> }) =>
       Promise.resolve(rows.filter((row) => matches(row, where))),
     ),
+    aggregate: jest.fn(() => {
+      const waiting = rows.filter((row) => row.status === 'PENDING');
+      return Promise.resolve({ _min: { runAt: waiting[0]?.runAt ?? null } });
+    }),
     groupBy: jest.fn(() =>
       Promise.resolve(
         [...new Set(rows.map((row) => row.status))].map((status) => ({
@@ -113,7 +117,12 @@ describe('JobQueueService', () => {
     await api.enqueue('greet', { to: 'worker', skipped: undefined });
     await delay(150);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
-    expect(await api.stats()).toMatchObject({ queued: 1, completed: 0 });
+    rows[0].runAt = new Date(Date.now() - 60_000);
+    expect(await api.stats()).toMatchObject({
+      queued: 1,
+      completed: 0,
+      waitingSeconds: 60,
+    });
 
     const worker = createQueue(prisma, true);
     const workerHandler = jest.fn().mockResolvedValue(undefined);
@@ -122,7 +131,11 @@ describe('JobQueueService', () => {
     expect(apiHandler).not.toHaveBeenCalled();
     expect(workerHandler).toHaveBeenCalledWith({ to: 'worker' }, 1);
     expect(rows[0].status).toBe('COMPLETED');
-    expect(await api.stats()).toMatchObject({ queued: 0, completed: 1 });
+    expect(await api.stats()).toMatchObject({
+      queued: 0,
+      completed: 1,
+      waitingSeconds: 0,
+    });
   });
 
   it('retries with backoff, moves exhausted jobs to the DLQ, and can retry or clear them', async () => {

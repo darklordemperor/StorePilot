@@ -21,7 +21,12 @@ describe('MetricsService (Prometheus)', () => {
     cache.get('stats:test');
     const stats = jest
       .fn()
-      .mockResolvedValueOnce({ queued: 3, active: 2, deadLetters: 1 })
+      .mockResolvedValueOnce({
+        queued: 3,
+        active: 2,
+        deadLetters: 1,
+        waitingSeconds: 40,
+      })
       .mockRejectedValueOnce(new Error('database offline'));
     const queue = { stats } as unknown as JobQueueService;
     const metrics = new MetricsService(cache, queue);
@@ -37,6 +42,7 @@ describe('MetricsService (Prometheus)', () => {
     expect(output).toContain('storepilot_cache_entries 1');
     expect(output).toContain('storepilot_cache_hits_total 1');
     expect(output).toContain('storepilot_job_queue_depth 3');
+    expect(output).toContain('storepilot_job_queue_waiting_seconds 40');
     expect(output).toContain('storepilot_job_queue_active 2');
     expect(output).toContain('storepilot_job_queue_dead_letters 1');
     expect(stats).toHaveBeenCalledTimes(1);

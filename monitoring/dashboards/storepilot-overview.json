@@ -57,9 +57,9 @@
       "datasource": { "type": "prometheus", "uid": "Prometheus" },
       "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 },
       "targets": [
-        { "expr": "storepilot_job_queue_depth", "legendFormat": "Queued" },
-        { "expr": "storepilot_job_queue_active", "legendFormat": "Active" },
-        { "expr": "storepilot_job_queue_dead_letters", "legendFormat": "DLQ" }
+        { "expr": "max(storepilot_job_queue_depth)", "legendFormat": "Queued" },
+        { "expr": "max(storepilot_job_queue_active)", "legendFormat": "Active" },
+        { "expr": "max(storepilot_job_queue_dead_letters)", "legendFormat": "DLQ" }
       ]
     },
     {

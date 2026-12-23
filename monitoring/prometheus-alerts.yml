@@ -40,10 +40,71 @@ groups:
           description: "95th percentile HTTP response time has exceeded 1 second for 3 minutes."
 
       - alert: StorePilotJobQueueDeadLetters
-        expr: storepilot_job_queue_dead_letters > 0
+        expr: max(storepilot_job_queue_dead_letters) > 0
         for: 1m
         labels:
           severity: warning
         annotations:
           summary: "Background jobs detected in dead-letter queue"
           description: "One or more async jobs (e.g. webhook deliveries) failed all retries and entered the DLQ."
+
+      - alert: StorePilotJobQueueStuck
+        expr: max(storepilot_job_queue_waiting_seconds) > 300
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Background jobs are not being processed"
+          description: "A job has waited more than 5 minutes. Start the worker, or set JOB_PROCESSING_ENABLED=true on the backend."
+
+      - alert: StorePilotJobQueueGrowing
+        expr: max(storepilot_job_queue_depth) > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 100 background jobs are waiting"
+          description: "Jobs arrive faster than they finish. Check slow webhook receivers, or raise JOB_QUEUE_CONCURRENCY."
+
+  - name: storepilot-operations
+    interval: 15s
+    rules:
+      - alert: StorePilotServiceStopped
+        # Both services are optional, so this only covers one that ran in the last 6 days.
+        expr: |
+          up{service=~"storepilot-(worker|backup)"} == 0
+          and
+          max_over_time(up{service=~"storepilot-(worker|backup)"}[6d]) == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} has stopped"
+          description: "It ran before, but Prometheus has not reached it for over 2 minutes."
+
+      - alert: StorePilotBackupFailed
+        expr: storepilot_backup_last_run_success == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The last database backup failed"
+          description: "It is tried again every 15 minutes. See: docker compose logs backup"
+
+      - alert: StorePilotBackupOverdue
+        expr: time() - storepilot_backup_last_success_timestamp_seconds > 1.5 * storepilot_backup_interval_seconds
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "There is no recent database backup"
+          description: "The newest tested backup is older than one and a half backup intervals."
+
+      - alert: StorePilotLowDiskSpace
+        expr: storepilot_disk_free_bytes / storepilot_disk_size_bytes < 0.10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Less than 10% of the {{ $labels.disk }} disk is free"
+          description: "PostgreSQL stops when its disk is full. Free some space, or lower BACKUP_KEEP_DAYS."

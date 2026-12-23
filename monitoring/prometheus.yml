@@ -19,6 +19,21 @@ scrape_configs:
           service: storepilot-backend
           env: docker
 
+  # Optional: the worker runs only with the "scale" profile.
+  - job_name: storepilot-worker
+    metrics_path: /api/metrics
+    static_configs:
+      - targets: ["worker:3002"]
+        labels:
+          service: storepilot-worker
+
+  # Backup results and free disk space, from scripts/backup.sh.
+  - job_name: storepilot-backup
+    static_configs:
+      - targets: ["backup:9102"]
+        labels:
+          service: storepilot-backup
+
   - job_name: storepilot-backend-local
     metrics_path: /api/metrics
     static_configs:
