@@ -1,5 +1,3 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   BadRequestException,
   ConflictException,
@@ -10,8 +8,8 @@ import {
 import { recordCatalogArchiveActivity } from '../activity/record-activity';
 import type { CurrentUser } from '../auth/current-user.decorator';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { validateAndStoreImage } from '../common/image-upload.util';
 import { assertStoreAccess } from '../common/tenant-scope';
-import { resolveProductUploadDir } from './product-images.controller';
 import {
   PaginationQueryDto,
   resolveCursorOption,
@@ -95,16 +93,6 @@ export class ProductsService {
   }
 
   async uploadImage(id: string, dataUrl: string, user?: CurrentUser) {
-    const trimmed = dataUrl.trim();
-    const isHttps =
-      /^https:\/\/[^\s]+$/i.test(trimmed) && trimmed.length <= 2048;
-    const dataMatch =
-      /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(trimmed);
-    if (!isHttps && !dataMatch) {
-      throw new BadRequestException(
-        'Product image must be an https:// URL or base64 PNG/JPEG/WebP data URL',
-      );
-    }
     if (user && 'findUnique' in this.prisma.product) {
       const existing = await this.prisma.product.findUnique({
         where: { id },
@@ -115,24 +103,13 @@ export class ProductsService {
       }
       assertStoreAccess(user, existing.storeId);
     }
-    let storedUrl = trimmed;
-    if (dataMatch) {
-      const approxBytes = Math.floor((dataMatch[2].length * 3) / 4);
-      if (approxBytes > 2 * 1024 * 1024) {
-        throw new BadRequestException('Product image must not exceed 2 MB');
-      }
-      const buffer = Buffer.from(dataMatch[2], 'base64');
-      if (buffer.length > 2 * 1024 * 1024) {
-        throw new BadRequestException('Product image must not exceed 2 MB');
-      }
-      const ext = dataMatch[1] === 'jpeg' ? 'jpg' : dataMatch[1];
-      const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
-      const filename = `${safeId}.${ext}`;
-      const uploadDir = resolveProductUploadDir();
-      mkdirSync(uploadDir, { recursive: true });
-      writeFileSync(join(uploadDir, filename), buffer);
-      storedUrl = `/api/products/images/${filename}`;
-    }
+    const storedUrl = await validateAndStoreImage({
+      id,
+      dataUrl,
+      subdir: 'products',
+      publicPrefix: '/api/products/images',
+      label: 'Product image',
+    });
     return this.prisma.product.update({
       where: { id, archivedAt: null },
       data: { imageUrl: storedUrl },

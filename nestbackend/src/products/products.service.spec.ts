@@ -199,11 +199,39 @@ describe('ProductsService variants and bundles', () => {
         'p-1',
         'data:image/png;base64,iVBORw0KGgo=',
       );
-      expect(uploaded).toEqual({
-        id: 'p-1',
-        imageUrl: '/api/products/images/p-1.png',
-      });
-      expect(existsSync(join(tempRoot, 'products', 'p-1.png'))).toBe(true);
+      expect(uploaded.imageUrl).toMatch(
+        /^\/api\/products\/images\/p-1-\d+\.png$/,
+      );
+      const filename = uploaded.imageUrl!.split('/').pop()!;
+      expect(existsSync(join(tempRoot, 'products', filename))).toBe(true);
+
+      // With S3 configured, the image goes to the bucket like avatars do.
+      const s3 = {
+        MEDIA_STORAGE_DRIVER: 's3',
+        S3_PUBLIC_BASE_URL: 'https://cdn.example.com',
+        S3_ENDPOINT: 'https://s3.test',
+        S3_BUCKET: 'media',
+        S3_ACCESS_KEY_ID: 'key',
+        S3_LOCAL_FALLBACK: 'false',
+      };
+      const originalEnv = process.env;
+      process.env = { ...originalEnv, ...s3 };
+      const upload = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response('', { status: 200 }));
+      try {
+        const stored = await service.uploadImage(
+          'p-1',
+          'data:image/png;base64,iVBORw0KGgo=',
+        );
+        expect(stored.imageUrl).toMatch(
+          /^https:\/\/cdn\.example\.com\/products\/p-1-\d+\.png$/,
+        );
+        expect(upload).toHaveBeenCalledTimes(1);
+      } finally {
+        upload.mockRestore();
+        process.env = originalEnv;
+      }
 
       await expect(
         service.uploadImage('p-1', 'javascript:alert(1)'),
