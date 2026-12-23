@@ -88,7 +88,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "The last database backup failed"
+          summary: "The last backup failed"
           description: "It is tried again every 15 minutes. See: docker compose logs backup"
 
       - alert: StorePilotBackupOverdue
@@ -99,6 +99,15 @@ groups:
         annotations:
           summary: "There is no recent database backup"
           description: "The newest tested backup is older than one and a half backup intervals."
+
+      - alert: StorePilotBackupCopyFailed
+        expr: storepilot_backup_copy_success == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backups are not copied to the second folder"
+          description: "It is tried again every 15 minutes. Check that BACKUP_COPY_DIR is available and has free space."
 
       - alert: StorePilotLowDiskSpace
         expr: storepilot_disk_free_bytes / storepilot_disk_size_bytes < 0.10

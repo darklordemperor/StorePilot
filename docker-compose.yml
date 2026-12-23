@@ -44,9 +44,13 @@ services:
       PGDATABASE: ${POSTGRES_DB:-storepilot}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_COPY_DIR: ${BACKUP_COPY_DIR:-}
     volumes:
       - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
       - ./backups:/backups
+      - ./nestbackend/uploads:/uploads:ro
+      # Not used until BACKUP_COPY_DIR is set.
+      - ${BACKUP_COPY_DIR:-./backups}:/copy
     mem_limit: 256m
     depends_on:
       postgres:

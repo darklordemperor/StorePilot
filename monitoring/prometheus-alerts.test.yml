@@ -18,6 +18,9 @@ tests:
         values: "0x10 200x60"
       - series: storepilot_backup_last_run_success
         values: "1x10 0x60"
+      # The second folder is missing for 2 minutes, and then again for longer.
+      - series: storepilot_backup_copy_success
+        values: "1x5 0x2 1x3 0x60"
       - series: storepilot_backup_last_success_timestamp_seconds
         values: "0x70"
       - series: storepilot_backup_interval_seconds
@@ -44,6 +47,8 @@ tests:
           - labels: '{alertname="StorePilotJobQueueGrowing"}'
             value: 1
           - labels: '{alertname="StorePilotBackupFailed"}'
+            value: 1
+          - labels: '{alertname="StorePilotBackupCopyFailed"}'
             value: 1
           - labels: '{alertname="StorePilotBackupOverdue"}'
             value: 1

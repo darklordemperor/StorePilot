@@ -195,10 +195,15 @@ npm.cmd --workspace nextjsfrontend run build
 ### Backups
 
 With the full stack running, the `backup` service saves the database to `backups/auto-*.dump`
-every `BACKUP_INTERVAL_HOURS` (24). It restores each backup into a temporary database before it
-counts as good, retries a failure after 15 minutes, and deletes its files after `BACKUP_KEEP_DAYS`
-(14). The files are on the same computer as the database, so copy them somewhere else too. They
-do not include uploaded images.
+every `BACKUP_INTERVAL_HOURS` (24), and the uploaded images next to it as `auto-*-images.tar`. It
+restores each database backup into a temporary database before it counts as good, retries a failure
+after 15 minutes, and deletes its files after `BACKUP_KEEP_DAYS` (14). Images kept in S3 are not
+included.
+
+Set `BACKUP_COPY_DIR` in `.env` to keep a second copy away from this computer, for example a
+network share or a folder that OneDrive or Google Drive syncs. The service checks each copy, and
+sends the missing ones later if the folder was not available. The files hold customer data, so
+keep that folder private. Without this setting, all backups are on the same disk as the database.
 
 Make an extra backup, or restore one (add `-Staging` for `compose.staging.yml`). Restoring
 replaces the current data:
@@ -208,6 +213,14 @@ replaces the current data:
 .\scripts\backup-staging.ps1 -Action backup -Staging
 .\scripts\backup-staging.ps1 -Action restore -BackupFile .\backups\auto-storepilot-YYYYMMDD-HHMMSS.dump
 .\scripts\verify-backup-restore.ps1
+```
+
+Put the images from a backup back, on this computer or in staging:
+
+```powershell
+tar -xf .\backups\auto-storepilot-YYYYMMDD-HHMMSS-images.tar -C .\nestbackend\uploads
+docker compose --env-file .env.staging -f compose.staging.yml cp .\backups\auto-storepilot_staging-YYYYMMDD-HHMMSS-images.tar backend:/tmp/images.tar
+docker compose --env-file .env.staging -f compose.staging.yml exec backend tar -xf /tmp/images.tar -C /app/uploads
 ```
 
 Run focused backend tests:
@@ -305,7 +318,8 @@ appear there. Alloy uses the Docker socket, which gives it control of Docker on 
 Alerts go to `ALERT_EMAIL_TO` (through the `SMTP_*` mail server) and to `ALERT_WEBHOOK_URL`
 (Slack, Discord, or any other webhook). With neither set, they only show in Alertmanager. They
 cover the backend being down, 5xx errors, slow responses, failed or waiting background jobs, a
-stopped worker or backup service, failed or missing backups, and less than 10% free disk space.
+stopped worker or backup service, failed or missing backups, copies that do not reach the second
+folder, and less than 10% free disk space.
 
 ### Email and webhooks
 
