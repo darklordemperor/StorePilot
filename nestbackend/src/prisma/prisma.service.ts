@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
+import { retryTransaction } from './transaction-retry';
 
 @Injectable()
 export class PrismaService
@@ -34,6 +35,22 @@ export class PrismaService
         connectionTimeoutMillis,
       }),
     });
+
+    // Callers must keep outside effects, such as HTTP calls, out of the callback:
+    // it runs again when PostgreSQL rolls it back because of a deadlock.
+    const runTransaction = this.$transaction.bind(this) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    this.$transaction = ((...args: unknown[]) =>
+      typeof args[0] === 'function'
+        ? retryTransaction(
+            () => runTransaction(...args),
+            (attempt) =>
+              this.logger.warn(
+                `Transaction conflict, retrying (attempt ${attempt})`,
+              ),
+          )
+        : runTransaction(...args)) as typeof this.$transaction;
   }
 
   async onModuleInit() {
