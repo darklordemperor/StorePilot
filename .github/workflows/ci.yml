@@ -101,3 +101,39 @@ jobs:
           name: playwright-browser-artifacts
           path: output/playwright-ci
           if-no-files-found: ignore
+
+  containers:
+    name: Build Docker images and scan dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare Compose configuration
+        run: |
+          sed "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env.example > .env
+
+      - name: Build the application images
+        run: docker compose build backend frontend
+
+      - name: Start the stack and wait until it is healthy
+        run: docker compose up -d --wait --wait-timeout 120 backend
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Check the monitoring configuration
+        run: |
+          docker compose --profile logging run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+          docker compose --profile logging run --rm --no-deps alloy validate /etc/alloy/config.alloy
+          docker compose --profile logging run --rm --no-deps loki -config.file=/etc/loki/local-config.yaml -verify-config
+
+      # Reports only. Make this step required once the known advisories are fixed.
+      - name: Scan production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
