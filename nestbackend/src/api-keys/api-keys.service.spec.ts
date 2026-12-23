@@ -38,6 +38,21 @@ describe('Automated Key Rotation & API Keys', () => {
     expect(() => resolveJwtKeyring(undefined, undefined)).toThrow(
       'JWT_SECRET or JWT_KEYS is required',
     );
+
+    // The example secret is public, so production must not start with it.
+    const example = 'change-me-in-production';
+    expect(resolveJwtKeyring(undefined, example).active.secret).toBe(example);
+    const originalEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      expect(() => resolveJwtKeyring(undefined, example)).toThrow('example');
+      expect(() => resolveJwtKeyring(`k1:real,k0:${example}`)).toThrow(
+        'example',
+      );
+      expect(resolveJwtKeyring(undefined, 'real').active.secret).toBe('real');
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+    }
   });
 
   it('creates, verifies, rotates, and revokes store-scoped hashed API keys', async () => {

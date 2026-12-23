@@ -3,6 +3,9 @@ export interface JwtKeyEntry {
   secret: string;
 }
 
+/** Published in this repository, so tokens signed with them can be forged. */
+const PUBLIC_SECRETS = new Set(['change-me-in-production']);
+
 export interface JwtKeyring {
   active: JwtKeyEntry;
   keys: Map<string, string>;
@@ -47,6 +50,15 @@ export function resolveJwtKeyring(
 
   if (!active) {
     throw new Error('JWT_SECRET or JWT_KEYS is required');
+  }
+
+  if (
+    process.env.NODE_ENV === 'production' &&
+    [...keys.values()].some((secret) => PUBLIC_SECRETS.has(secret))
+  ) {
+    throw new Error(
+      'JWT_SECRET is still the example value. Set it to a long random string.',
+    );
   }
 
   return { active, keys };

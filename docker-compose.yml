@@ -83,7 +83,7 @@ services:
       DB_POOL_MAX: ${DB_POOL_MAX:-15}
       # Set to false in .env when the worker runs, so it handles all background jobs.
       JOB_PROCESSING_ENABLED: ${JOB_PROCESSING_ENABLED:-true}
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_SECRET: ${JWT_SECRET:-}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
     ports:
@@ -116,7 +116,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://storepilot:storepilot@postgres:5432/storepilot?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-10}
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_SECRET: ${JWT_SECRET:-}
       API_ERROR_LOG_FILE: /app/logs/worker-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
     volumes:
