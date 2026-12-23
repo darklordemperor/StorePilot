@@ -1,3 +1,7 @@
+jest.mock('../prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
 import { CacheService } from '../common/scale/cache.service';
 import { JobQueueService } from '../common/scale/job-queue.service';
 import { MetricsService, normalizeMetricsRoute } from './metrics.service';
@@ -15,7 +19,11 @@ describe('MetricsService (Prometheus)', () => {
     const cache = new CacheService();
     cache.set('stats:test', { ok: true }, 5_000);
     cache.get('stats:test');
-    const queue = new JobQueueService();
+    const stats = jest
+      .fn()
+      .mockResolvedValueOnce({ queued: 3, active: 2, deadLetters: 1 })
+      .mockRejectedValueOnce(new Error('database offline'));
+    const queue = { stats } as unknown as JobQueueService;
     const metrics = new MetricsService(cache, queue);
 
     metrics.recordHttpRequest('GET', '/api/products', 200, 0.042);
@@ -28,7 +36,14 @@ describe('MetricsService (Prometheus)', () => {
     expect(output).toContain('storepilot_http_request_duration_seconds_count');
     expect(output).toContain('storepilot_cache_entries 1');
     expect(output).toContain('storepilot_cache_hits_total 1');
-    expect(output).toContain('storepilot_job_queue_depth 0');
-    queue.onModuleDestroy();
+    expect(output).toContain('storepilot_job_queue_depth 3');
+    expect(output).toContain('storepilot_job_queue_active 2');
+    expect(output).toContain('storepilot_job_queue_dead_letters 1');
+    expect(stats).toHaveBeenCalledTimes(1);
+
+    // A failed queue query keeps the last values and the rest of the scrape.
+    const duringOutage = await metrics.scrape();
+    expect(duringOutage).toContain('storepilot_job_queue_depth 3');
+    expect(duringOutage).toContain('storepilot_http_requests_total');
   });
 });

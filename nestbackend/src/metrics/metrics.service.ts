@@ -80,12 +80,24 @@ export class MetricsService {
       },
     });
 
+    // The three queue gauges share one query per scrape. If it fails they keep
+    // their last values, so the other metrics still export.
+    let pendingStats: ReturnType<JobQueueService['stats']> | undefined;
+    const queueStats = async () => {
+      if (!jobQueue) return null;
+      pendingStats ??= jobQueue.stats().finally(() => {
+        pendingStats = undefined;
+      });
+      return pendingStats.catch(() => null);
+    };
+
     new Gauge({
       name: 'storepilot_job_queue_depth',
       help: 'Number of queued background jobs waiting to execute',
       registers: [this.registry],
-      collect: function collectQueueDepth(this: Gauge) {
-        this.set(jobQueue?.stats().queued ?? 0);
+      collect: async function collectQueueDepth(this: Gauge) {
+        const stats = await queueStats();
+        if (stats) this.set(stats.queued);
       },
     });
 
@@ -93,8 +105,9 @@ export class MetricsService {
       name: 'storepilot_job_queue_active',
       help: 'Number of currently executing background jobs',
       registers: [this.registry],
-      collect: function collectQueueActive(this: Gauge) {
-        this.set(jobQueue?.stats().active ?? 0);
+      collect: async function collectQueueActive(this: Gauge) {
+        const stats = await queueStats();
+        if (stats) this.set(stats.active);
       },
     });
 
@@ -102,8 +115,9 @@ export class MetricsService {
       name: 'storepilot_job_queue_dead_letters',
       help: 'Number of background jobs moved to dead-letter queue',
       registers: [this.registry],
-      collect: function collectQueueDlq(this: Gauge) {
-        this.set(jobQueue?.stats().deadLetters ?? 0);
+      collect: async function collectQueueDlq(this: Gauge) {
+        const stats = await queueStats();
+        if (stats) this.set(stats.deadLetters);
       },
     });
   }

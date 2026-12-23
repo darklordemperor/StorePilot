@@ -38,6 +38,68 @@ describe('WebhooksService', () => {
     expect(signWebhookPayload('top-secret', '{"hello":"world"}')).toBe(sig);
   });
 
+  it('queues deliveries without the secret and delivers them from the job handler', async () => {
+    const { prisma } = makeService();
+    const jobQueue = {
+      register: jest.fn(),
+      enqueue: jest.fn().mockResolvedValue(true),
+    };
+    const service = new WebhooksService(prisma as never, jobQueue as never);
+    service.onModuleInit();
+    const [type, handler] = jobQueue.register.mock.calls[0] as [
+      string,
+      (job: unknown, attempt: number) => Promise<void>,
+    ];
+
+    const endpoint = {
+      id: 'wh-1',
+      url: 'https://example.com/hook',
+      secret: 'sec',
+      isActive: true,
+    };
+    prisma.webhookEndpoint.findMany.mockResolvedValueOnce([endpoint]);
+    await service.dispatch('s-1', 'SALE_COMPLETED', { orderId: 'so-1' });
+    const job = {
+      endpointId: 'wh-1',
+      event: 'SALE_COMPLETED',
+      payload: { orderId: 'so-1' },
+    };
+    expect(jobQueue.enqueue).toHaveBeenCalledWith(type, job, {
+      name: 'webhook:SALE_COMPLETED:wh-1',
+      maxAttempts: 3,
+      backoffMs: 1_000,
+    });
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(new Response('', { status: 503 })),
+      );
+    try {
+      prisma.webhookEndpoint.findUnique.mockResolvedValueOnce(endpoint);
+      prisma.webhookDelivery.create.mockImplementationOnce(
+        ({ data }: { data: unknown }) => Promise.resolve(data),
+      );
+      await expect(handler(job, 2)).rejects.toThrow('HTTP 503');
+      expect(prisma.webhookDelivery.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          attempts: 2,
+          success: false,
+        }) as unknown,
+      });
+
+      // Endpoints disabled or deleted after the event are skipped.
+      prisma.webhookEndpoint.findUnique
+        .mockResolvedValueOnce({ ...endpoint, isActive: false })
+        .mockResolvedValueOnce(null);
+      await handler(job, 1);
+      await handler(job, 1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('manages endpoints, dispatches signed deliveries, and retries failures', async () => {
     const { service, prisma } = makeService();
     prisma.webhookEndpoint.findMany.mockResolvedValueOnce([{ id: 'wh-1' }]);

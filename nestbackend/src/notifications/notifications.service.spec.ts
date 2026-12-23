@@ -92,4 +92,36 @@ describe('NotificationsService', () => {
     ]);
     scheduled.onModuleDestroy();
   });
+
+  it('schedules each digest run as one shared job per interval', async () => {
+    const jobQueue = {
+      register: jest.fn(),
+      enqueue: jest.fn().mockResolvedValue(true),
+    };
+    const service = new NotificationsService(
+      {} as never,
+      {} as never,
+      undefined,
+      jobQueue as never,
+    );
+    service.onModuleInit();
+    const [type, handler] = jobQueue.register.mock.calls[0] as [
+      string,
+      () => Promise<void>,
+    ];
+    await expect(handler()).resolves.toBeUndefined();
+
+    const now = jest.spyOn(Date, 'now').mockReturnValue(7_200_000);
+    try {
+      await service.enqueueScheduledDigest(3_600_000);
+    } finally {
+      now.mockRestore();
+    }
+    expect(jobQueue.enqueue).toHaveBeenCalledWith(
+      type,
+      {},
+      { dedupeKey: `${type}:2`, maxAttempts: 1 },
+    );
+    service.onModuleDestroy();
+  });
 });

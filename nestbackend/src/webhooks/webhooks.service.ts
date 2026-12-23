@@ -1,5 +1,10 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import type { CurrentUser } from '../auth/current-user.decorator';
 import {
   PaginationQueryDto,
@@ -18,12 +23,27 @@ export function signWebhookPayload(secret: string, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
 }
 
+const WEBHOOK_DELIVERY_JOB = 'webhook.deliver';
+
+interface WebhookDeliveryJob {
+  endpointId: string;
+  event: string;
+  payload: Record<string, unknown>;
+}
+
 @Injectable()
-export class WebhooksService {
+export class WebhooksService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly jobQueue?: JobQueueService,
   ) {}
+
+  onModuleInit() {
+    this.jobQueue?.register<WebhookDeliveryJob>(
+      WEBHOOK_DELIVERY_JOB,
+      (job, attempt) => this.runDeliveryJob(job, attempt),
+    );
+  }
 
   findAll(query: PaginationQueryDto, user?: CurrentUser) {
     const storeId = resolveTenantStoreId(user, query.storeId);
@@ -132,21 +152,14 @@ export class WebhooksService {
     const results: Array<{ endpointId: string; success: boolean }> = [];
     for (const endpoint of endpoints) {
       if (this.jobQueue) {
-        this.jobQueue.enqueue(
-          `webhook:${event}:${endpoint.id}`,
-          async () => {
-            const delivery = await this.deliverToEndpoint(
-              endpoint,
-              event,
-              payload,
-            );
-            if (!delivery.success) {
-              throw new Error(
-                delivery.responseBody || `HTTP ${delivery.statusCode ?? 0}`,
-              );
-            }
+        await this.jobQueue.enqueue(
+          WEBHOOK_DELIVERY_JOB,
+          { endpointId: endpoint.id, event, payload },
+          {
+            name: `webhook:${event}:${endpoint.id}`,
+            maxAttempts: 3,
+            backoffMs: 1_000,
           },
-          { maxAttempts: 3, backoffMs: 1_000 },
         );
         results.push({ endpointId: endpoint.id, success: true });
       } else {
@@ -200,6 +213,25 @@ export class WebhooksService {
         updatedAt: true,
       },
     });
+  }
+
+  private async runDeliveryJob(job: WebhookDeliveryJob, attempt: number) {
+    // Loaded at delivery time so the secret is never copied into the job.
+    const endpoint = await this.prisma.webhookEndpoint.findUnique({
+      where: { id: job.endpointId },
+    });
+    if (!endpoint?.isActive) return;
+    const delivery = await this.deliverToEndpoint(
+      endpoint,
+      job.event,
+      job.payload,
+      attempt,
+    );
+    if (!delivery.success) {
+      throw new Error(
+        delivery.responseBody || `HTTP ${delivery.statusCode ?? 0}`,
+      );
+    }
   }
 
   private async deliverToEndpoint(

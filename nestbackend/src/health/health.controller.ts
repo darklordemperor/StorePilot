@@ -39,7 +39,7 @@ export class HealthController {
       memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
       nodeVersion: process.version,
       cache: this.cache?.stats(),
-      queue: this.jobQueue?.stats(),
+      queue: await this.jobQueue?.stats(),
       timestamp: new Date().toISOString(),
     };
   }
@@ -56,7 +56,7 @@ export class HealthController {
     return {
       ...base,
       redisConfigured: Boolean(process.env.REDIS_URL),
-      deadLetters: this.jobQueue?.getDeadLetters() ?? [],
+      deadLetters: (await this.jobQueue?.getDeadLetters()) ?? [],
     };
   }
 
@@ -65,8 +65,8 @@ export class HealthController {
   @Roles(Role.OWNER)
   @Post('dlq/:id/retry')
   @ApiOperation({ summary: 'Re-enqueue a failed background job from the DLQ' })
-  retryDeadLetter(@Param('id') id: string) {
-    const retried = this.jobQueue?.retryDeadLetter(id) ?? false;
+  async retryDeadLetter(@Param('id') id: string) {
+    const retried = (await this.jobQueue?.retryDeadLetter(id)) ?? false;
     if (!retried) {
       throw new NotFoundException(`Dead-letter job ${id} not found`);
     }
@@ -78,8 +78,8 @@ export class HealthController {
   @Roles(Role.OWNER)
   @Delete('dlq')
   @ApiOperation({ summary: 'Clear all dead-letter queue entries' })
-  clearDeadLetters() {
-    return { cleared: this.jobQueue?.clearDeadLetters() ?? 0 };
+  async clearDeadLetters() {
+    return { cleared: (await this.jobQueue?.clearDeadLetters()) ?? 0 };
   }
 
   @ApiBearerAuth()

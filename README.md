@@ -257,6 +257,13 @@ docker compose --profile scale up -d
 docker compose --profile logging up -d loki prometheus grafana
 ```
 
+Background jobs (webhook deliveries and scheduled digests) are stored in the PostgreSQL
+`BackgroundJob` table. The backend processes them by default, so the worker is optional.
+To move that work to the worker, set `JOB_PROCESSING_ENABLED=false` in `.env` and start the
+`scale` profile; with `false` and no worker, jobs wait in the table until one starts. Running
+both with `true` is safe: each job is claimed by one process. A job interrupted by a crash
+runs again, so webhook receivers should tolerate an occasional duplicate.
+
 - Prometheus: `http://localhost:9090` (scrapes `/api/metrics`)
 - Loki: `http://localhost:3100`
 - Grafana: `http://localhost:3005` (`admin` / `storepilot`, Loki & Prometheus pre-provisioned)

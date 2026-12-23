@@ -5,10 +5,13 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
+import { JobQueueService } from '../common/scale/job-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatisticsService } from '../statistics/statistics.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import type { UpdateDailyDigestConfigDto } from './dto/update-daily-digest-config.dto';
+
+const DAILY_DIGEST_JOB = 'daily-digest.run';
 
 @Injectable()
 export class NotificationsService implements OnModuleInit, OnModuleDestroy {
@@ -19,9 +22,13 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     private readonly statisticsService: StatisticsService,
     private readonly webhooksService: WebhooksService,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly jobQueue?: JobQueueService,
   ) {}
 
   onModuleInit() {
+    this.jobQueue?.register(DAILY_DIGEST_JOB, async () => {
+      await this.runScheduledDigest();
+    });
     const intervalMs = Number(process.env.DAILY_DIGEST_INTERVAL_MS);
     if (
       process.env.NODE_ENV === 'test' ||
@@ -31,9 +38,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     this.schedulerTimer = setInterval(() => {
-      void this.runScheduledDigest().catch((err: unknown) => {
+      void this.enqueueScheduledDigest(intervalMs).catch((err: unknown) => {
         this.logger.warn(
-          `Scheduled daily digest failed: ${err instanceof Error ? err.message : String(err)}`,
+          `Scheduling the daily digest failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       });
     }, intervalMs);
@@ -45,6 +52,20 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
     }
+  }
+
+  /** Every process runs this timer; the key keeps one digest run per interval. */
+  async enqueueScheduledDigest(intervalMs: number) {
+    const period = Math.floor(Date.now() / intervalMs);
+    await this.jobQueue?.enqueue(
+      DAILY_DIGEST_JOB,
+      {},
+      {
+        dedupeKey: `${DAILY_DIGEST_JOB}:${period}`,
+        // A retry could resend the digest to stores that already received it.
+        maxAttempts: 1,
+      },
+    );
   }
 
   async runScheduledDigest() {

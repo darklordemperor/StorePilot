@@ -15,40 +15,43 @@ describe('HealthController', () => {
     } as unknown as PrismaService;
     const cache = new CacheService();
     cache.set('k1', 'v1', 5_000);
-    const jobQueue = new JobQueueService();
+    const queueStats = { queued: 1, active: 0, deadLetters: 0 };
     const retrySpy = jest
-      .spyOn(jobQueue, 'retryDeadLetter')
-      .mockReturnValueOnce(true)
-      .mockReturnValueOnce(false);
-    const clearSpy = jest
-      .spyOn(jobQueue, 'clearDeadLetters')
-      .mockReturnValue(2);
+      .fn()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const clearSpy = jest.fn().mockResolvedValue(2);
+    const jobQueue = {
+      stats: jest.fn().mockResolvedValue(queueStats),
+      getDeadLetters: jest.fn().mockResolvedValue([]),
+      retryDeadLetter: retrySpy,
+      clearDeadLetters: clearSpy,
+    } as unknown as JobQueueService;
 
     const controller = new HealthController(prisma, cache, jobQueue);
 
     const health = await controller.check();
     expect(health.status).toBe('ok');
     expect(health.database).toBe('ok');
+    expect(health.queue).toEqual(queueStats);
 
     const system = await controller.systemStatus();
     expect(system.deadLetters).toEqual([]);
     expect(typeof system.redisConfigured).toBe('boolean');
 
-    expect(controller.retryDeadLetter('job-1')).toEqual({
+    expect(await controller.retryDeadLetter('job-1')).toEqual({
       retried: true,
       id: 'job-1',
     });
-    expect(() => controller.retryDeadLetter('missing')).toThrow(
+    await expect(controller.retryDeadLetter('missing')).rejects.toThrow(
       NotFoundException,
     );
     expect(retrySpy).toHaveBeenCalledTimes(2);
 
-    expect(controller.clearDeadLetters()).toEqual({ cleared: 2 });
+    expect(await controller.clearDeadLetters()).toEqual({ cleared: 2 });
     expect(clearSpy).toHaveBeenCalledTimes(1);
 
     expect(controller.clearCache()).toEqual({ cleared: true });
     expect(cache.stats().size).toBe(0);
-
-    jobQueue.onModuleDestroy();
   });
 });

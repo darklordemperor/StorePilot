@@ -72,6 +72,7 @@ model ActivityEvent {
 
   @@index([createdAt, id])
   @@index([action, createdAt, id])
+  @@index([storeId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 enum StockMovementType {
@@ -155,6 +156,13 @@ enum GiftCardTransactionType {
   REDEEM
   REFUND_CREDIT
   ADJUSTMENT
+}
+
+enum BackgroundJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  DEAD
 }
 
 model User {
@@ -323,6 +331,7 @@ model Product {
   @@index([categoryId])
   @@index([parentProductId])
   @@index([preferredSupplierId])
+  @@index([storeId, archivedAt, name])
 }
 
 model ProductBundleItem {
@@ -396,6 +405,7 @@ model StockMovement {
   @@index([userId])
   @@index([salesOrderId])
   @@index([salesRefundId])
+  @@index([branchId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model StockCount {
@@ -627,6 +637,8 @@ model SalesOrder {
   @@index([branchId])
   @@index([customerId])
   @@index([customerId, status, createdAt, id])
+  @@index([storeId, status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([branchId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([userId])
   @@index([promoCodeId])
 }
@@ -718,6 +730,8 @@ model CashShift {
 
   @@index([branchId, status, openedAt])
   @@index([openedAt, id])
+  @@index([branchId, openedAt(sort: Desc), id(sort: Desc)])
+  @@index([status, openedAt(sort: Desc)])
 }
 
 model CashShiftMovement {
@@ -800,6 +814,8 @@ model Expense {
 
   @@index([storeId, incurredAt])
   @@index([branchId, incurredAt])
+  @@index([storeId, incurredAt(sort: Desc), id(sort: Desc)])
+  @@index([branchId, incurredAt(sort: Desc), id(sort: Desc)])
 }
 
 model GiftCard {
@@ -916,6 +932,25 @@ model DailyDigestLog {
   store             Store?   @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
   @@index([storeId, createdAt])
+}
+
+model BackgroundJob {
+  id          String              @id @default(uuid())
+  type        String
+  name        String
+  payload     Json
+  status      BackgroundJobStatus @default(PENDING)
+  attempts    Int                 @default(0)
+  maxAttempts Int                 @default(3)
+  backoffMs   Int                 @default(500)
+  dedupeKey   String?             @unique
+  lastError   String?
+  runAt       DateTime            @default(now()) @db.Timestamptz(3)
+  lockedAt    DateTime?           @db.Timestamptz(3)
+  finishedAt  DateTime?           @db.Timestamptz(3)
+  createdAt   DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([status, runAt])
 }
 
 model ApiKey {

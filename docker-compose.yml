@@ -81,6 +81,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://storepilot:storepilot@postgres:5432/storepilot?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      # Set to false in .env when the worker runs, so it handles all background jobs.
+      JOB_PROCESSING_ENABLED: ${JOB_PROCESSING_ENABLED:-true}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
       API_ERROR_LOG_FILE: /app/logs/api-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
@@ -100,6 +102,9 @@ services:
     build:
       context: ./nestbackend
     container_name: storepilot-worker
+    # The backend applies migrations; the worker only starts the app.
+    command: ["node", "dist/src/main.js"]
+    init: true
     profiles:
       - scale
     restart: unless-stopped
@@ -107,7 +112,7 @@ services:
       - .env
     environment:
       PORT: 3002
-      STOREPILOT_WORKER_MODE: "true"
+      JOB_PROCESSING_ENABLED: "true"
       DATABASE_URL: ${DATABASE_URL:-postgresql://storepilot:storepilot@postgres:5432/storepilot?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-10}
@@ -122,6 +127,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      backend:
         condition: service_healthy
 
   frontend:

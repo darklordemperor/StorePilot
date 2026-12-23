@@ -13,7 +13,6 @@ import {
 import { responseCompressionMiddleware } from '../middleware/compression.middleware';
 import { buildS3SigV4Headers, uploadObjectToS3 } from '../s3-storage.util';
 import { CacheService } from './cache.service';
-import { JobQueueService } from './job-queue.service';
 import {
   encodeRespCommand,
   parseRedisUrl,
@@ -56,45 +55,6 @@ describe('System Design Scale Infrastructure', () => {
     }
     cache.clear();
     expect(cache.stats().size).toBe(0);
-  });
-
-  it('retries failed jobs with backoff and records exhausted jobs in DLQ', async () => {
-    const queue = new JobQueueService();
-    let flakyAttempts = 0;
-    let recovered = false;
-
-    queue.enqueue(
-      'flaky-job',
-      () => {
-        flakyAttempts += 1;
-        if (flakyAttempts < 2) {
-          return Promise.reject(new Error('transient error'));
-        }
-        recovered = true;
-        return Promise.resolve();
-      },
-      { maxAttempts: 3, backoffMs: 50 },
-    );
-
-    queue.enqueue(
-      'always-fails',
-      () => Promise.reject(new Error('permanent failure')),
-      { maxAttempts: 2, backoffMs: 50 },
-    );
-
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    queue.onModuleDestroy();
-
-    expect(recovered).toBe(true);
-    expect(flakyAttempts).toBe(2);
-    expect(queue.stats().completed).toBe(1);
-    expect(queue.stats().failed).toBe(1);
-    const dlq = queue.getDeadLetters();
-    expect(dlq[0]?.name).toBe('always-fails');
-    expect(dlq[0]?.id).toBeTruthy();
-    expect(queue.retryDeadLetter('missing-id')).toBe(false);
-    expect(queue.clearDeadLetters()).toBe(1);
-    expect(queue.getDeadLetters()).toHaveLength(0);
   });
 
   it('encodes/parses Redis RESP2 protocol and parses redis:// URLs', () => {
