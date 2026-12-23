@@ -10,6 +10,12 @@ import type { ApiError } from "@/lib/api";
 export const authInputClass =
   "mt-2 h-11 w-full rounded-lg border border-control-border bg-surface placeholder:text-foreground-muted px-3 text-foreground shadow-ui-field outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/20";
 
+export const authHeroCards = [
+  { heading: "98%", subheading: "Inventory", tabular: true },
+  { heading: "24h", subheading: "Orders", tabular: true },
+  { heading: "12", subheading: "Branches", tabular: true },
+];
+
 export function AuthPageShell({
   heroTitle,
   heroDescription,

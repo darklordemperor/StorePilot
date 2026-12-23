@@ -209,6 +209,19 @@ export const translations = {
     createAccount: "สร้างบัญชี",
     signIn: "เข้าสู่ระบบ",
     needAccount: "ยังไม่มีบัญชี?",
+    forgotPassword: "ลืมรหัสผ่าน", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    forgotPasswordHelp: "ใส่อีเมลของคุณ แล้วเราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ให้", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    sendResetLink: "ส่งลิงก์",
+    resetLinkSent: "หากอีเมลนี้มีบัญชี ลิงก์จะไปถึงในไม่กี่นาที ลิงก์ใช้ได้ 30 นาที",
+    resetEmailUnavailable: "ระบบนี้ยังส่งอีเมลไม่ได้ ให้ขอรหัสผ่านใหม่จากเจ้าของร้าน",
+    backToSignIn: "กลับไปหน้าเข้าสู่ระบบ",
+    resetPassword: "ตั้งรหัสผ่านใหม่", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    saveNewPassword: "บันทึกรหัสผ่านใหม่", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    confirmNewPassword: "ใส่รหัสผ่านใหม่อีกครั้ง", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    passwordsDoNotMatch: "รหัสผ่านทั้งสองช่องไม่ตรงกัน", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    resetLinkInvalid: "ลิงก์นี้หมดอายุหรือถูกใช้ไปแล้ว ให้ขอลิงก์ใหม่",
+    requestNewLink: "ขอลิงก์ใหม่",
+    passwordResetDone: "เปลี่ยนรหัสผ่านแล้ว และออกจากระบบทุกอุปกรณ์แล้ว เข้าสู่ระบบด้วยรหัสผ่านใหม่ได้เลย", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
     alreadyRegistered: "มีบัญชีแล้ว?",
     loginHeroTitle: "โต๊ะควบคุมร้านของคุณพร้อมแล้ว",
     loginHeroDescription: "ตรวจออเดอร์ ปรับสต็อก และประสานทีมสาขาได้ในที่เดียว",
@@ -940,6 +953,19 @@ export const translations = {
     createAccount: "Create account",
     signIn: "Sign in",
     needAccount: "Need an account?",
+    forgotPassword: "Forgot password?", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    forgotPasswordHelp: "Enter your email and we will send you a link to set a new password.", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    sendResetLink: "Send link",
+    resetLinkSent: "If this email has an account, the link will arrive in a few minutes. It works for 30 minutes.",
+    resetEmailUnavailable: "This server cannot send email yet. Ask a store owner for a new password.",
+    backToSignIn: "Back to sign in",
+    resetPassword: "Set a new password", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    saveNewPassword: "Save new password", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    confirmNewPassword: "New password again", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    passwordsDoNotMatch: "The two passwords do not match.", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
+    resetLinkInvalid: "This link has expired or was already used. Request a new one.",
+    requestNewLink: "Request a new link",
+    passwordResetDone: "Your password is changed and every device is signed out. Sign in with the new password.", // NOSONAR(typescript:S2068) - i18n UI label, not a credential
     alreadyRegistered: "Already registered?",
     loginHeroTitle: "Your store operations desk is ready.",
     loginHeroDescription: "Review orders, adjust stock, and keep branch teams aligned.",

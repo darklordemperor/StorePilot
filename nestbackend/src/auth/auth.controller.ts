@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -19,11 +21,13 @@ import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { TotpCodeDto } from './dto/totp.dto';
 import { UpdateProfileDto, UploadAvatarDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { PasswordResetService } from './password-reset.service';
 import { Roles } from './roles.decorator';
 import { RolesGuard } from './roles.guard';
 
@@ -71,7 +75,10 @@ const authThrottle = {
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly passwordResetService: PasswordResetService,
+  ) {}
 
   @Throttle(authThrottle)
   @Post('register')
@@ -106,6 +113,20 @@ export class AuthController {
     const response = await this.authService.refresh({ refreshToken: token });
     setRefreshCookie(res, response.refreshToken);
     return response;
+  }
+
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.passwordResetService.requestReset(dto.email);
+  }
+
+  @Throttle(authThrottle)
+  @HttpCode(HttpStatus.OK)
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.passwordResetService.resetPassword(dto);
   }
 
   @Post('logout')

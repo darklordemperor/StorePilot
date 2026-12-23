@@ -22,6 +22,33 @@ async function ensurePortAvailable(port) {
   });
 }
 
+/** Accepts every email and keeps its text. */
+async function startMailServer() {
+  const emails = [];
+  const server = createServer((socket) => {
+    let message;
+    socket.write('220 ready\r\n');
+    socket.on('error', () => undefined);
+    socket.on('data', (chunk) => {
+      const text = chunk.toString('utf8');
+      if (message === undefined) {
+        const verb = text.slice(0, 4).toUpperCase();
+        if (verb === 'DATA') message = '';
+        socket.write({ DATA: '354 go\r\n', QUIT: '221 bye\r\n' }[verb] ?? '250 ok\r\n');
+        return;
+      }
+      message += text;
+      if (!message.endsWith('\r\n.\r\n')) return;
+      const [headers, body] = message.slice(0, -5).split(/\r\n\r\n(.*)/s);
+      emails.push({ headers, text: Buffer.from(body, 'base64').toString('utf8') });
+      message = undefined;
+      socket.write('250 queued\r\n');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { emails, port: server.address().port, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
 async function startBrowserApp() {
   const database = process.env.STOREPILOT_BROWSER_DATABASE_URL;
   assert(database && new URL(database).pathname.endsWith('_test'), 'Set STOREPILOT_BROWSER_DATABASE_URL to the migrated, seeded disposable test database.');
@@ -32,6 +59,7 @@ async function startBrowserApp() {
   const services = [];
   const logDirectory = await mkdtemp(path.join(tmpdir(), 'storepilot-browser-'));
   const errorLog = path.join(logDirectory, 'errors.jsonl');
+  const mail = await startMailServer();
 
   function start(name, args, cwd, overrides = {}) {
     const child = spawn(process.execPath, args, {
@@ -55,6 +83,7 @@ async function startBrowserApp() {
         await exited;
       }
     }));
+    await mail.close();
     await rm(errorLog, { force: true });
     await rmdir(logDirectory);
   }
@@ -68,6 +97,9 @@ async function startBrowserApp() {
       PORT: '3001',
       API_ERROR_LOG_FILE: errorLog,
       THROTTLE_DISABLED: 'true',
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: String(mail.port),
+      SMTP_FROM: 'storepilot@example.com',
     });
     start('Next', [next, 'start', '--hostname', 'localhost', '--port', '3100'], frontendDirectory);
 
@@ -78,7 +110,7 @@ async function startBrowserApp() {
       ));
       if (ready.every(Boolean)) {
         const browser = await chromium.launch({ channel: process.env.STOREPILOT_BROWSER_CHANNEL || undefined });
-        return { browser, stop };
+        return { browser, emails: mail.emails, stop };
       }
       if (services.some(({ child }) => child.exitCode !== null)) break;
       await delay(200);

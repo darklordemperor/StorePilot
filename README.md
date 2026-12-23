@@ -292,6 +292,10 @@ Alerts go to `ALERT_EMAIL_TO` (through the `SMTP_*` mail server) and to `ALERT_W
 With `SMTP_HOST` set, each daily digest is also emailed to the store's owners. Failed emails are
 retried through the job queue. See `.env.example` for the `SMTP_*` settings.
 
+"Forgot password?" on the sign-in page also needs it. The emailed link opens `FRONTEND_ORIGIN`,
+works once within 30 minutes, and signs the user out of every device. Two-factor accounts still
+need their code to sign in. Without `SMTP_HOST`, the page says to ask an owner.
+
 Webhooks are only sent to public addresses, and redirects are not followed. Set
 `WEBHOOK_ALLOW_PRIVATE_HOSTS=true` to test against a receiver on your own machine.
 
@@ -338,7 +342,7 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 
 ## API Areas
 
-- `/api/auth` (including `PATCH /api/auth/profile`, `POST /api/auth/avatar`, `GET /api/auth/avatars/:filename`, `PATCH /api/auth/password`, `POST /api/auth/logout-all`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`, multi-key `JWT_KEYS` / `kid` rotation, and `HttpOnly` refresh cookies)
+- `/api/auth` (including `PATCH /api/auth/profile`, `POST /api/auth/avatar`, `GET /api/auth/avatars/:filename`, `PATCH /api/auth/password`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/logout-all`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/:id`, multi-key `JWT_KEYS` / `kid` rotation, and `HttpOnly` refresh cookies)
 - `/api/api-keys` (`GET`, `POST`, `POST /:id/rotate`, `DELETE /:id`) for owner-managed, store-scoped SHA-256 hashed API keys (`sp_live_...`)
 - `/api/metrics` (Prometheus RED + Node.js runtime + cache/queue telemetry; optionally gated by `METRICS_TOKEN` and blocked externally in Nginx)
 - `/api/users`

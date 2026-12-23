@@ -180,6 +180,7 @@ model User {
   store                Store?            @relation(fields: [storeId], references: [id], onDelete: SetNull)
   branch               Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
   refreshTokens        RefreshToken[]
+  passwordResetToken   PasswordResetToken?
   salesOrders          SalesOrder[]
   salesRefunds         SalesRefund[]
   stockMovements       StockMovement[]
@@ -219,6 +220,15 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@index([expiresAt])
+}
+
+/// The newest reset link of a user. Asking again replaces it; using it deletes it.
+model PasswordResetToken {
+  userId    String   @id
+  tokenHash String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }
 
 model Store {

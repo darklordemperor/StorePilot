@@ -1266,3 +1266,47 @@ test('manager sees the full price of a draft, adds its gift card, and the card p
   });
 });
 
+test('a forgotten password is replaced through the emailed link, which works once', { timeout: 60_000 }, async () => {
+  const email = `reset-${randomUUID().slice(0, 8)}@storepilot.local`;
+  assert.equal((await call('/auth/register', { method: 'POST', data: { email, password: 'old-password' } })).status, 201);
+  await withPage(mobile, async (page) => {
+    await page.addInitScript(() => localStorage.setItem('storepilot.language', 'en'));
+    await page.goto(`${site}/login`);
+    await page.getByRole('link', { name: 'Forgot password?' }).tap();
+    await page.waitForURL(`${site}/forgot-password`);
+    await page.getByRole('textbox', { name: 'Email' }).fill(email);
+    await page.getByRole('button', { name: 'Send link' }).tap();
+    await page.getByText(/^If this email has an account/).waitFor();
+    await screenshot(page, 'forgot-password-mobile');
+
+    const deadline = Date.now() + 15_000;
+    let link;
+    while (!link && Date.now() < deadline) {
+      const message = app.emails.find(({ headers }) => headers.includes(email));
+      link = message && /http\S+/.exec(message.text)[0];
+      if (!link) await page.waitForTimeout(100);
+    }
+    assert(link?.startsWith(`${site}/reset-password#token=`), 'The reset email did not arrive');
+
+    async function choosePassword(first, second) {
+      await page.getByLabel('New password', { exact: true }).fill(first);
+      await page.getByLabel('New password again').fill(second);
+      await page.getByRole('button', { name: 'Save new password' }).tap();
+    }
+    await page.goto(link);
+    await choosePassword('new-password', 'other-password');
+    await page.getByText('The two passwords do not match.').waitFor();
+    await choosePassword('new-password', 'new-password');
+    await page.getByText(/^Your password is changed/).waitFor();
+    await screenshot(page, 'reset-password-mobile');
+    assert.equal(new URL(page.url()).hash, '');
+    for (const [password, status] of [['old-password', 401], ['new-password', 201]]) {
+      assert.equal((await call('/auth/login', { method: 'POST', data: { email, password } })).status, status);
+    }
+
+    await page.goto('about:blank');
+    await page.goto(link);
+    await choosePassword('third-password', 'third-password');
+    await page.getByText(/^This link has expired or was already used/).waitFor();
+  });
+});

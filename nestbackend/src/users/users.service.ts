@@ -151,6 +151,11 @@ export class UsersService {
         select: userSelect,
       });
 
+      if (dto.email || dto.password || dto.isBanned) {
+        // A link sent before this change must not undo it.
+        await tx.passwordResetToken.deleteMany({ where: { userId: id } });
+      }
+
       if (dto.isBanned) {
         await tx.refreshToken.updateMany({
           where: { userId: id, revokedAt: null },

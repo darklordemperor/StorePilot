@@ -23,6 +23,7 @@ describe('UsersService', () => {
     refreshToken: {
       updateMany: jest.fn(),
     },
+    passwordResetToken: { deleteMany: jest.fn() },
   };
   const prisma = {
     ...tx,
@@ -101,6 +102,9 @@ describe('UsersService', () => {
       data: expect.objectContaining({
         revokedAt: expect.any(Date) as unknown,
       }) as unknown,
+    });
+    expect(tx.passwordResetToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
     });
     expect(result.isBanned).toBe(true);
     expect(tx.activityEvent.create).toHaveBeenCalledWith({

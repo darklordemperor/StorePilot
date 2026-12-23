@@ -18,6 +18,7 @@ describe('AuthService', () => {
       findUniqueOrThrow: jest.Mock;
       update: jest.Mock;
     };
+    passwordResetToken: { deleteMany: jest.Mock };
     refreshToken: {
       create: jest.Mock;
       findFirst: jest.Mock;
@@ -52,6 +53,7 @@ describe('AuthService', () => {
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
     },
+    passwordResetToken: { deleteMany: jest.fn() },
     refreshToken: {
       create: jest.fn(),
       findFirst: jest.fn(),

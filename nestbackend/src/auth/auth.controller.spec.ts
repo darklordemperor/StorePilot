@@ -39,7 +39,10 @@ describe('AuthController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    controller = new AuthController(authService as unknown as AuthService);
+    controller = new AuthController(
+      authService as unknown as AuthService,
+      {} as never,
+    );
     res = { cookie: jest.fn(), clearCookie: jest.fn() };
   });
 

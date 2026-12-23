@@ -274,6 +274,7 @@ export class AuthService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.prisma.passwordResetToken.deleteMany({ where: { userId } });
 
     return this.createAuthResponse(updated);
   }

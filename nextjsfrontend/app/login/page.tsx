@@ -3,16 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { authInputClass, AuthPageShell } from "@/components/auth-page-shell";
+import { authHeroCards, authInputClass, AuthPageShell } from "@/components/auth-page-shell";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { ApiError } from "@/lib/api";
-
-const heroCards = [
-  { heading: "98%", subheading: "Inventory", tabular: true },
-  { heading: "24h", subheading: "Orders", tabular: true },
-  { heading: "12", subheading: "Branches", tabular: true },
-];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -51,7 +45,7 @@ export default function LoginPage() {
     <AuthPageShell
       heroTitle={t("loginHeroTitle")}
       heroDescription={t("loginHeroDescription")}
-      heroCards={heroCards}
+      heroCards={authHeroCards}
       formTitle={t("login")}
       submitLabel={isSubmitting ? t("signingIn") : t("signIn")}
       isSubmitting={isSubmitting}
@@ -88,6 +82,10 @@ export default function LoginPage() {
           className={authInputClass}
         />
       </label>
+
+      <Link href="/forgot-password" className="mt-3 inline-block text-sm font-semibold text-primary">
+        {t("forgotPassword")}
+      </Link>
 
       {needsTotp ? (
         <label className="mt-5 block text-sm font-semibold text-foreground-secondary">

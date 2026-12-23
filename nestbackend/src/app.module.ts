@@ -70,6 +70,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
             'req.body.newPassword',
             'req.body.refreshToken',
             'req.body.secret',
+            'req.body.token',
             'res.headers["set-cookie"]',
           ],
           censor: '[REDACTED]',

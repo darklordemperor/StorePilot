@@ -169,6 +169,18 @@ export const api = {
       credentials: "include",
     });
   },
+  forgotPassword(email: string) {
+    return request<{ success: true }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+  resetPassword(input: { token: string; newPassword: string }) {
+    return request<{ success: true }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
   changePassword(
     accessToken: string,
     input: { currentPassword: string; newPassword: string },
