@@ -75,6 +75,9 @@ test("downloadCsv throttles rapid repeat clicks (e.g. 1000 bot clicks -> 1 downl
     }
     assert.equal(triggered, 1);
     assert.equal(clickCount, 1);
+    // The same file name with other rows, such as after changing a filter.
+    assert.equal(downloadCsv("storepilot-spam-test.csv", [["A"], ["2"]]), true);
+    assert.equal(clickCount, 2);
   } finally {
     URL.createObjectURL = origCreate;
     URL.revokeObjectURL = origRevoke;

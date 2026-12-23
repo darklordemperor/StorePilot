@@ -1,7 +1,7 @@
 type CsvCell = string | number;
 
 const DEFAULT_CSV_COOLDOWN_MS = 2_500;
-const lastDownloadByFile = new Map<string, number>();
+const lastDownloadByFile = new Map<string, { at: number; csv: string }>();
 
 function encodeCell(value: CsvCell) {
   if (typeof value === "number") return String(value);
@@ -25,13 +25,19 @@ export function downloadCsv(
 ): boolean {
   const cooldownMs = options?.cooldownMs ?? DEFAULT_CSV_COOLDOWN_MS;
   const now = Date.now();
-  const lastAt = lastDownloadByFile.get(filename);
-  if (cooldownMs > 0 && lastAt !== undefined && now - lastAt < cooldownMs) {
+  const csv = encodeCsv(rows);
+  const last = lastDownloadByFile.get(filename);
+  // Only a repeat of the same file is skipped. New filters can produce different
+  // rows under the same name, and that file must still download.
+  if (cooldownMs > 0 && last?.csv === csv && now - last.at < cooldownMs) {
     return false;
   }
-  lastDownloadByFile.set(filename, now);
+  lastDownloadByFile.set(filename, { at: now, csv });
+  window.setTimeout(() => {
+    if (lastDownloadByFile.get(filename)?.at === now) lastDownloadByFile.delete(filename);
+  }, cooldownMs);
 
-  const url = URL.createObjectURL(new Blob([encodeCsv(rows)], { type: "text/csv;charset=utf-8" }));
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
