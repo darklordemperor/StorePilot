@@ -34,16 +34,28 @@ import {
 import { ImportProductsDto } from './dto/import-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductsService } from './products.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('products')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('product')
 @Controller('products')
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({
+    categoryId: 'category',
+    parentProductId: 'product',
+    preferredSupplierId: 'supplier',
+    'bundleComponents.componentProductId': 'product',
+  })
   @Post()
   create(@Body() dto: CreateProductDto, @CurrentUser() user: CurrentUserType) {
     assertStoreAccess(user, dto.storeId);
@@ -125,6 +137,12 @@ export class ProductsController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({
+    categoryId: 'category',
+    parentProductId: 'product',
+    preferredSupplierId: 'supplier',
+    'bundleComponents.componentProductId': 'product',
+  })
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,

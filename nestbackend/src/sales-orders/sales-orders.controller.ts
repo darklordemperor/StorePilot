@@ -41,10 +41,16 @@ import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
 import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
 import { SalesOrdersService } from './sales-orders.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('sales-orders')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('salesOrder')
 @Controller('sales-orders')
 export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
@@ -84,8 +90,8 @@ export class SalesOrdersController {
       },
     },
   })
-  summarize() {
-    return this.salesOrdersService.summarize();
+  summarize(@CurrentUser() user: CurrentUserType) {
+    return this.salesOrdersService.summarize(resolveTenantStoreId(user));
   }
 
   @RequireApiKeyScopes('orders:read')
@@ -168,6 +174,7 @@ export class SalesOrdersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ customerId: 'customer' })
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,

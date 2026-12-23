@@ -9,6 +9,7 @@ import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.d
 export type StatisticsPeriod = 'week' | 'month' | 'year';
 
 export type StatisticsQuery = {
+  storeId?: string;
   period?: StatisticsPeriod;
   month?: number;
   year?: number;
@@ -19,6 +20,7 @@ export type TransactionClient = Parameters<
 >[0];
 
 export type MetricSyncDelta = {
+  storeId: string;
   revenue?: number;
   orderCount?: number;
   unitsSold?: number;
@@ -226,29 +228,41 @@ export class StatisticsService {
 
   async findAll(query: StatisticsQuery) {
     const latest = await this.prisma.businessStatistic.findFirst({
+      where: { storeId: query.storeId },
       orderBy: { date: 'desc' },
     });
     const latestDate = latest?.date ?? new Date(Date.UTC(2026, 5, 30));
     const period = query.period ?? 'week';
     const range = this.getRange(period, latestDate, query.month, query.year);
-    const rows = await this.prisma.businessStatistic.findMany({
+    // Without a store, each day adds up every store.
+    const rows = await this.prisma.businessStatistic.groupBy({
+      by: ['date'],
       where: {
+        storeId: query.storeId,
         date: {
           gte: range.start,
           lte: range.end,
         },
       },
+      _sum: {
+        revenue: true,
+        orderCount: true,
+        unitsSold: true,
+        productBuyCount: true,
+        productReturnCount: true,
+        customerCount: true,
+      },
       orderBy: { date: 'asc' },
     });
 
-    const series = rows.map((row) => ({
-      date: row.date.toISOString().slice(0, 10),
-      revenue: Number(row.revenue),
-      orderCount: row.orderCount,
-      unitsSold: row.unitsSold,
-      productBuyCount: row.productBuyCount,
-      productReturnCount: row.productReturnCount,
-      customerCount: row.customerCount,
+    const series = rows.map(({ date, _sum }) => ({
+      date: date.toISOString().slice(0, 10),
+      revenue: Number(_sum.revenue ?? 0),
+      orderCount: _sum.orderCount ?? 0,
+      unitsSold: _sum.unitsSold ?? 0,
+      productBuyCount: _sum.productBuyCount ?? 0,
+      productReturnCount: _sum.productReturnCount ?? 0,
+      customerCount: _sum.customerCount ?? 0,
     }));
     const totals = series.reduce(
       (total, row) => ({
@@ -306,7 +320,7 @@ export class StatisticsService {
     const customerCount = delta.customerCount ?? 0;
 
     await tx.businessStatistic.upsert({
-      where: { date: dayStart },
+      where: { storeId_date: { storeId: delta.storeId, date: dayStart } },
       update: {
         revenue: { increment: revenue },
         orderCount: { increment: orderCount },
@@ -316,6 +330,7 @@ export class StatisticsService {
         customerCount: { increment: customerCount },
       },
       create: {
+        storeId: delta.storeId,
         date: dayStart,
         revenue: Math.max(0, revenue),
         orderCount: Math.max(0, orderCount),

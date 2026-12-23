@@ -10,7 +10,7 @@ describe('StatisticsService', () => {
   type MockPrismaService = {
     businessStatistic: {
       findFirst: jest.Mock;
-      findMany: jest.Mock;
+      groupBy: jest.Mock;
     };
     inventoryStock: { findMany: jest.Mock };
     stockTransfer: { count: jest.Mock };
@@ -23,7 +23,7 @@ describe('StatisticsService', () => {
   const prisma: MockPrismaService = {
     businessStatistic: {
       findFirst: jest.fn(),
-      findMany: jest.fn(),
+      groupBy: jest.fn(),
     },
     inventoryStock: { findMany: jest.fn() },
     stockTransfer: { count: jest.fn() },
@@ -53,24 +53,26 @@ describe('StatisticsService', () => {
   describe('findAll', () => {
     const mockStatRows = [
       {
-        id: 'stat-1',
         date: new Date('2026-06-28T00:00:00.000Z'),
-        revenue: 100.5,
-        orderCount: 2,
-        unitsSold: 5,
-        productBuyCount: 4,
-        productReturnCount: 1,
-        customerCount: 2,
+        _sum: {
+          revenue: 100.5,
+          orderCount: 2,
+          unitsSold: 5,
+          productBuyCount: 4,
+          productReturnCount: 1,
+          customerCount: 2,
+        },
       },
       {
-        id: 'stat-2',
         date: new Date('2026-06-29T00:00:00.000Z'),
-        revenue: 250.0,
-        orderCount: 3,
-        unitsSold: 8,
-        productBuyCount: 7,
-        productReturnCount: 0,
-        customerCount: 3,
+        _sum: {
+          revenue: 250.0,
+          orderCount: 3,
+          unitsSold: 8,
+          productBuyCount: 7,
+          productReturnCount: 0,
+          customerCount: 3,
+        },
       },
     ];
 
@@ -79,19 +81,25 @@ describe('StatisticsService', () => {
       prisma.businessStatistic.findFirst.mockResolvedValue({
         date: latestDate,
       });
-      prisma.businessStatistic.findMany.mockResolvedValue(mockStatRows);
+      prisma.businessStatistic.groupBy.mockResolvedValue(mockStatRows);
 
-      const result = await service.findAll({ period: 'week' });
-
-      expect(prisma.businessStatistic.findMany).toHaveBeenCalledWith({
-        where: {
-          date: {
-            gte: new Date(Date.UTC(2026, 5, 23, 0, 0, 0, 0)),
-            lte: new Date(Date.UTC(2026, 5, 29, 23, 59, 59, 999)),
-          },
-        },
-        orderBy: { date: 'asc' },
+      const result = await service.findAll({
+        period: 'week',
+        storeId: 'store-1',
       });
+
+      expect(prisma.businessStatistic.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          by: ['date'],
+          where: {
+            storeId: 'store-1',
+            date: {
+              gte: new Date(Date.UTC(2026, 5, 23, 0, 0, 0, 0)),
+              lte: new Date(Date.UTC(2026, 5, 29, 23, 59, 59, 999)),
+            },
+          },
+        }),
+      );
 
       expect(result.period).toBe('week');
       expect(result.startDate).toBe('2026-06-23');
@@ -116,7 +124,7 @@ describe('StatisticsService', () => {
       prisma.businessStatistic.findFirst.mockResolvedValue({
         date: new Date(Date.UTC(2026, 5, 30)),
       });
-      prisma.businessStatistic.findMany.mockResolvedValue([]);
+      prisma.businessStatistic.groupBy.mockResolvedValue([]);
 
       const result = await service.findAll({
         period: 'month',
@@ -124,15 +132,17 @@ describe('StatisticsService', () => {
         year: 2026,
       });
 
-      expect(prisma.businessStatistic.findMany).toHaveBeenCalledWith({
-        where: {
-          date: {
-            gte: new Date(Date.UTC(2026, 4, 1, 0, 0, 0, 0)),
-            lte: new Date(Date.UTC(2026, 4, 31, 23, 59, 59, 999)),
+      expect(prisma.businessStatistic.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          by: ['date'],
+          where: {
+            date: {
+              gte: new Date(Date.UTC(2026, 4, 1, 0, 0, 0, 0)),
+              lte: new Date(Date.UTC(2026, 4, 31, 23, 59, 59, 999)),
+            },
           },
-        },
-        orderBy: { date: 'asc' },
-      });
+        }),
+      );
 
       expect(result.period).toBe('month');
       expect(result.month).toBe(5);
@@ -143,22 +153,24 @@ describe('StatisticsService', () => {
 
     it('returns year statistics for a requested year', async () => {
       prisma.businessStatistic.findFirst.mockResolvedValue(null);
-      prisma.businessStatistic.findMany.mockResolvedValue([]);
+      prisma.businessStatistic.groupBy.mockResolvedValue([]);
 
       const result = await service.findAll({
         period: 'year',
         year: 2025,
       });
 
-      expect(prisma.businessStatistic.findMany).toHaveBeenCalledWith({
-        where: {
-          date: {
-            gte: new Date(Date.UTC(2025, 0, 1, 0, 0, 0, 0)),
-            lte: new Date(Date.UTC(2025, 11, 31, 23, 59, 59, 999)),
+      expect(prisma.businessStatistic.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          by: ['date'],
+          where: {
+            date: {
+              gte: new Date(Date.UTC(2025, 0, 1, 0, 0, 0, 0)),
+              lte: new Date(Date.UTC(2025, 11, 31, 23, 59, 59, 999)),
+            },
           },
-        },
-        orderBy: { date: 'asc' },
-      });
+        }),
+      );
 
       expect(result.period).toBe('year');
       expect(result.year).toBe(2025);
@@ -168,7 +180,7 @@ describe('StatisticsService', () => {
 
     it('uses fallback date (2026-06-30 UTC) when database has no existing statistics', async () => {
       prisma.businessStatistic.findFirst.mockResolvedValue(null);
-      prisma.businessStatistic.findMany.mockResolvedValue([]);
+      prisma.businessStatistic.groupBy.mockResolvedValue([]);
 
       const result = await service.findAll({});
 
@@ -189,6 +201,7 @@ describe('StatisticsService', () => {
       const syncDate = new Date(Date.UTC(2026, 6, 15, 14, 30, 0));
 
       await service.syncMetrics(tx as unknown as TransactionClient, {
+        storeId: 'store-1',
         revenue: 120.75,
         orderCount: 1,
         unitsSold: 3,
@@ -201,7 +214,9 @@ describe('StatisticsService', () => {
       const expectedDayStart = new Date(Date.UTC(2026, 6, 15, 0, 0, 0, 0));
 
       expect(tx.businessStatistic.upsert).toHaveBeenCalledWith({
-        where: { date: expectedDayStart },
+        where: {
+          storeId_date: { storeId: 'store-1', date: expectedDayStart },
+        },
         update: {
           revenue: { increment: 120.75 },
           orderCount: { increment: 1 },
@@ -211,6 +226,7 @@ describe('StatisticsService', () => {
           customerCount: { increment: 1 },
         },
         create: {
+          storeId: 'store-1',
           date: expectedDayStart,
           revenue: 120.75,
           orderCount: 1,
@@ -230,6 +246,7 @@ describe('StatisticsService', () => {
       };
 
       await service.syncMetrics(tx as unknown as TransactionClient, {
+        storeId: 'store-1',
         revenue: -50.0,
         orderCount: -1,
         unitsSold: -2,

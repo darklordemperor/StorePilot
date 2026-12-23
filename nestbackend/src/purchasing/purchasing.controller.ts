@@ -34,10 +34,16 @@ import {
 import { CreateSupplierDto, UpdateSupplierDto } from './dto/supplier.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 import { SuppliersService } from './suppliers.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('suppliers')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('supplier')
 @Controller('suppliers')
 export class SuppliersController {
   constructor(private readonly suppliers: SuppliersService) {}
@@ -87,7 +93,8 @@ export class SuppliersController {
 
 @ApiTags('purchase-orders')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('purchaseOrder')
 @Controller('purchase-orders')
 export class PurchaseOrdersController {
   constructor(private readonly orders: PurchaseOrdersService) {}
@@ -124,6 +131,7 @@ export class PurchaseOrdersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ branchId: 'branch', fallbackSupplierId: 'supplier' })
   @Post('generate-low-stock')
   @ApiOperation({
     summary:
@@ -138,6 +146,7 @@ export class PurchaseOrdersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ branchId: 'branch', supplierId: 'supplier' })
   @Post()
   create(
     @Body() dto: CreatePurchaseOrderDto,

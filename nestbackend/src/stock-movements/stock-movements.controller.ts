@@ -24,16 +24,23 @@ import { Role } from '../generated/prisma/enums';
 import { CreateStockMovementDto } from './dto/create-stock-movement.dto';
 import { UpdateStockMovementDto } from './dto/update-stock-movement.dto';
 import { StockMovementsService } from './stock-movements.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('stock-movements')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('stockMovement')
 @Controller('stock-movements')
 export class StockMovementsController {
   constructor(private readonly stockMovementsService: StockMovementsService) {}
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ branchId: 'branch', productId: 'product' })
   @Post()
   create(
     @Body() dto: CreateStockMovementDto,

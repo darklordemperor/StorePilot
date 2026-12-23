@@ -27,16 +27,23 @@ import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
 import { UpdateInventoryStockDto } from './dto/update-inventory-stock.dto';
 import { InventoryService } from './inventory.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('inventory-stock')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('inventoryStock')
 @Controller('inventory-stock')
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ branchId: 'branch', productId: 'product' })
   @Post()
   @ApiOperation({
     summary: 'Create an inventory balance and record its opening adjustment',
@@ -74,6 +81,7 @@ export class InventoryController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ branchId: 'branch', productId: 'product' })
   @Put('reorder-rules')
   @ApiOperation({
     summary: 'Set a minimum and target for an active product at a branch',

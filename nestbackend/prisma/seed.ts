@@ -375,7 +375,10 @@ async function main() {
   });
 
   await prisma.businessStatistic.createMany({
-    data: createStatisticSeedData(),
+    data: createStatisticSeedData().map((day) => ({
+      ...day,
+      storeId: store.id,
+    })),
   });
 
   console.log('Seed complete. Demo accounts are ready.');

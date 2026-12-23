@@ -112,7 +112,7 @@ describe('Resource controllers delegation and tenant scoping', () => {
     await branches.create({ name: 'B1', storeId: 'store-1' }, manager);
     await branches.findAll(manager);
     await branches.findOne('b-1');
-    await branches.update('b-1', { name: 'B2' });
+    await branches.update('b-1', { name: 'B2' }, manager);
     await branches.remove('b-1', owner);
     expect(() =>
       branches.create({ name: 'B1', storeId: 'store-2' }, manager),
@@ -169,8 +169,8 @@ describe('Resource controllers delegation and tenant scoping', () => {
       'remove',
     ]);
     const users = new UsersController(usersSvc as unknown as UsersService);
-    await users.create({ email: 'u@b.com', password: 'password123' });
-    await users.findAll({ limit: 10 });
+    await users.create({ email: 'u@b.com', password: 'password123' }, owner);
+    await users.findAll({ limit: 10 }, owner);
     await users.findOne('u-1');
     await users.update('u-1', { name: 'N' }, owner);
     await users.remove('u-1', owner);
@@ -358,7 +358,7 @@ describe('Resource controllers delegation and tenant scoping', () => {
       { salesOrderId: 'o-1', productId: 'p-1', quantity: 1 },
       manager,
     );
-    await soi.findAll();
+    await soi.findAll(manager);
     await soi.findOne('i-1');
     await soi.update('i-1', { quantity: 2 }, manager);
     await soi.remove('i-1', owner);
@@ -387,7 +387,7 @@ describe('Resource controllers delegation and tenant scoping', () => {
       manager,
     );
     await so.findAll({}, manager);
-    await so.summarize();
+    await so.summarize(manager);
     await so.report(
       { startDate: '2026-06-01', endDate: '2026-06-02' },
       manager,
@@ -417,11 +417,11 @@ describe('Resource controllers delegation and tenant scoping', () => {
       { startDate: '2026-06-01', endDate: '2026-06-02' },
       manager,
     );
-    await stats.findAll({ period: 'month' });
+    await stats.findAll({ period: 'month' }, manager);
 
     const actSvc = stubService(['findAll', 'findApiErrors']);
     const act = new ActivityController(actSvc as unknown as ActivityService);
-    await act.findAll({});
+    await act.findAll({}, owner);
     await act.findApiErrors({ errorId: 'e-1' });
 
     const shiftSvc = stubService([

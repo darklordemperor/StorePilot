@@ -21,10 +21,17 @@ import { Role } from '../generated/prisma/enums';
 import { CreateSalesOrderItemRecordDto } from './dto/create-sales-order-item-record.dto';
 import { UpdateSalesOrderItemDto } from './dto/update-sales-order-item.dto';
 import { SalesOrderItemsService } from './sales-order-items.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
+import { resolveTenantStoreId } from '../common/tenant-scope';
 
 @ApiTags('sales-order-items')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('salesOrderItem')
 @Controller('sales-order-items')
 export class SalesOrderItemsController {
   constructor(
@@ -33,6 +40,7 @@ export class SalesOrderItemsController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordBody({ salesOrderId: 'salesOrder' })
   @Post()
   create(
     @Body() dto: CreateSalesOrderItemRecordDto,
@@ -42,8 +50,8 @@ export class SalesOrderItemsController {
   }
 
   @Get()
-  findAll() {
-    return this.salesOrderItemsService.findAll();
+  findAll(@CurrentUser() user: CurrentUserType) {
+    return this.salesOrderItemsService.findAll(resolveTenantStoreId(user));
   }
 
   @Get(':id')

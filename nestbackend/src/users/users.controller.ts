@@ -23,23 +23,39 @@ import { Role } from '../generated/prisma/enums';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UsersService } from './users.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
+import { assertStoreAccess } from '../common/tenant-scope';
 
 @ApiTags('users')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, StoreRecordGuard)
+@StoreRecordId('user')
 @Roles(Role.OWNER)
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @StoreRecordBody({ branchId: 'branch' })
   @Post()
-  create(@Body() dto: CreateUserDto) {
-    return this.usersService.create(dto);
+  create(@Body() dto: CreateUserDto, @CurrentUser() user: CurrentUserType) {
+    assertStoreAccess(user, dto.storeId);
+    return this.usersService.create({
+      ...dto,
+      storeId: dto.storeId ?? user.storeId ?? undefined,
+    });
   }
 
   @Get()
-  findAll(@Query() query: PaginationQueryDto) {
-    return this.usersService.findAll(query);
+  findAll(
+    @Query() query: PaginationQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    assertStoreAccess(user, query.storeId);
+    return this.usersService.findAll(query, user.storeId);
   }
 
   @Get(':id')
@@ -47,13 +63,22 @@ export class UsersController {
     return this.usersService.findOne(id);
   }
 
+  @StoreRecordBody({ branchId: 'branch' })
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserDto,
     @CurrentUser() user: CurrentUserType,
   ) {
-    return this.usersService.update(id, dto, user.userId);
+    assertStoreAccess(user, dto.storeId);
+    // An owner without a store manages all of them, so one store's owner may
+    // neither remove a store nor make an owner without one.
+    const keepsStore = dto.storeId === null || dto.role === Role.OWNER;
+    return this.usersService.update(
+      id,
+      user.storeId && keepsStore ? { ...dto, storeId: user.storeId } : dto,
+      user.userId,
+    );
   }
 
   @Delete(':id')

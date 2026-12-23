@@ -6,6 +6,11 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Role } from '../generated/prisma/enums';
 import { ActivityQueryDto, ApiErrorLookupQueryDto } from './activity-query.dto';
 import { ActivityService } from './activity.service';
+import {
+  CurrentUser,
+  type CurrentUser as CurrentUserType,
+} from '../auth/current-user.decorator';
+import { resolveTenantStoreId } from '../common/tenant-scope';
 
 @ApiTags('activity')
 @ApiBearerAuth()
@@ -17,8 +22,14 @@ export class ActivityController {
 
   @Get()
   @ApiOperation({ summary: 'Search business activity as an owner' })
-  findAll(@Query() query: ActivityQueryDto) {
-    return this.activity.findAll(query);
+  findAll(
+    @Query() query: ActivityQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.activity.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @Get('errors')

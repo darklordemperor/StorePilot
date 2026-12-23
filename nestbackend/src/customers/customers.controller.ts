@@ -37,10 +37,12 @@ import {
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { CustomersService } from './customers.service';
 import { AdjustCustomerPointsDto } from './dto/adjust-customer-points.dto';
+import { StoreRecordGuard, StoreRecordId } from '../common/store-record.guard';
 
 @ApiTags('customers')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('customer')
 @Controller('customers')
 export class CustomersController {
   constructor(private readonly customersService: CustomersService) {}
@@ -112,6 +114,7 @@ export class CustomersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordId('customerSegment')
   @Put('segments/:id')
   replaceSegment(
     @Param('id', ParseUUIDPipe) id: string,
@@ -122,6 +125,7 @@ export class CustomersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @StoreRecordId('customerSegment')
   @Delete('segments/:id')
   removeSegment(@Param('id', ParseUUIDPipe) id: string) {
     return this.customersService.removeSegment(id);

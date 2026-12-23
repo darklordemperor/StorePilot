@@ -25,10 +25,12 @@ import { Role } from '../generated/prisma/enums';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
+import { StoreRecordGuard, StoreRecordId } from '../common/store-record.guard';
 
 @ApiTags('branches')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('branch')
 @Controller('branches')
 export class BranchesController {
   constructor(private readonly branchesService: BranchesService) {}
@@ -54,7 +56,12 @@ export class BranchesController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
   @Patch(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateBranchDto) {
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateBranchDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    assertStoreAccess(user, dto.storeId);
     return this.branchesService.update(id, dto);
   }
 

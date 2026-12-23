@@ -26,10 +26,16 @@ import {
   SubmitStockCountDto,
 } from './dto/stock-count.dto';
 import { StockCountsService } from './stock-counts.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('stock-counts')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('stockCount')
 @Controller('stock-counts')
 export class StockCountsController {
   constructor(private readonly counts: StockCountsService) {}
@@ -50,6 +56,7 @@ export class StockCountsController {
     return this.counts.findOne(id);
   }
 
+  @StoreRecordBody({ branchId: 'branch' })
   @Post()
   @ApiOperation({
     summary: 'Open a physical count and capture starting stock balances',

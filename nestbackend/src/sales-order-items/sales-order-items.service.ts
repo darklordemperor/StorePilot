@@ -66,8 +66,9 @@ export class SalesOrderItemsService {
     });
   }
 
-  findAll() {
+  findAll(storeId?: string) {
     return this.prisma.salesOrderItem.findMany({
+      where: storeId ? { salesOrder: { storeId } } : undefined,
       orderBy: { createdAt: 'desc' },
       include: { product: true, salesOrder: true },
     });

@@ -59,13 +59,22 @@ export class UsersService {
     });
   }
 
-  findAll(query?: PaginationQueryDto) {
+  /** An owner of one store sees its users and the ones waiting for a store. */
+  findAll(query?: PaginationQueryDto, ownStoreId?: string | null) {
     const search = query?.search?.trim();
 
     return this.prisma.user.findMany({
       where: {
         storeId: query?.storeId,
         branchId: query?.branchId,
+        AND: ownStoreId
+          ? {
+              OR: [
+                { storeId: ownStoreId },
+                { storeId: null, role: { not: Role.OWNER } },
+              ],
+            }
+          : undefined,
         OR: search
           ? [
               { name: { contains: search, mode: 'insensitive' } },

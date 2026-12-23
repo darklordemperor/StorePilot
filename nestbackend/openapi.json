@@ -2747,6 +2747,14 @@
               "maximum": 2100,
               "type": "number"
             }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

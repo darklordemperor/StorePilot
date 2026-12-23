@@ -1064,7 +1064,9 @@ async function main() {
     statCursor.setUTCDate(statCursor.getUTCDate() + 1);
   }
 
-  await prisma.businessStatistic.createMany({ data: statRows });
+  await prisma.businessStatistic.createMany({
+    data: statRows.map((day) => ({ ...day, storeId: storePrimary.id })),
+  });
 
   const counts = {
     stores: 2,

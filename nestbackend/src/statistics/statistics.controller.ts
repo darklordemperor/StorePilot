@@ -98,7 +98,13 @@ export class StatisticsController {
   }
 
   @Get()
-  findAll(@Query() query: StatisticsQueryDto) {
-    return this.statisticsService.findAll(query);
+  findAll(
+    @Query() query: StatisticsQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.findAll({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 }

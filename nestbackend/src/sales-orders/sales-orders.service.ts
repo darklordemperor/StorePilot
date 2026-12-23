@@ -436,6 +436,7 @@ export class SalesOrdersService {
     const total = new Decimal(sale.totalAmount);
     const totalUnits = sale.items.reduce((sum, item) => sum + item.quantity, 0);
     await this.statisticsService.syncMetrics(tx, {
+      storeId: sale.storeId,
       revenue: total.toNumber(),
       orderCount: 1,
       unitsSold: totalUnits,
@@ -591,10 +592,11 @@ export class SalesOrdersService {
     );
   }
 
-  async summarize() {
+  async summarize(storeId?: string) {
     const totals = await this.prisma.salesOrder.groupBy({
       by: ['status'],
       where: {
+        storeId,
         status: { in: [SalesOrderStatus.COMPLETED, SalesOrderStatus.DRAFT] },
       },
       _count: { _all: true },
@@ -754,6 +756,7 @@ export class SalesOrdersService {
     await reverseSalePoints(tx, order, refund.keptShare);
 
     await this.statisticsService.syncMetrics(tx, {
+      storeId: order.storeId,
       revenue: -Number(refund.amount),
       orderCount: refund.closesOrder ? -1 : 0,
       unitsSold: -refund.units,
@@ -876,6 +879,7 @@ export class SalesOrdersService {
       order.refundedAmount,
     );
     await this.statisticsService.syncMetrics(tx, {
+      storeId: order.storeId,
       revenue: -Number(unrefunded),
       orderCount: -1,
       unitsSold: -units,

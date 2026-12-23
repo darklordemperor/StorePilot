@@ -24,6 +24,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 const databaseUrl = process.env.STOREPILOT_TEST_DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
 
+jest.setTimeout(30_000);
+
 describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
   let app: INestApplication<App> | undefined;
   let prisma: PrismaService;
@@ -1553,7 +1555,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       });
       await createOrder(manager.accessToken, {
         supplierId: outsideSupplier.id,
-      }).expect(400);
+      }).expect(403);
       await createOrder(manager.accessToken, {
         items: [{ ...items[0], productId: outsideProduct.id }],
       }).expect(400);
@@ -1903,7 +1905,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
         .put(uri)
         .auth(manager.accessToken, { type: 'bearer' })
         .send({ ...second, branchId: foreignBranch.id })
-        .expect(400);
+        .expect(403);
     } finally {
       await prisma.store.delete({ where: { id: otherStore.id } });
     }

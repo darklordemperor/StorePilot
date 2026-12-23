@@ -22,10 +22,16 @@ import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { CreateStockTransferDto } from './dto/create-stock-transfer.dto';
 import { StockTransfersService } from './stock-transfers.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+  StoreRecordId,
+} from '../common/store-record.guard';
 
 @ApiTags('stock-transfers')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, StoreRecordGuard)
+@StoreRecordId('stockTransfer')
 @Controller('stock-transfers')
 export class StockTransfersController {
   constructor(private readonly transfers: StockTransfersService) {}
@@ -41,6 +47,7 @@ export class StockTransfersController {
     });
   }
 
+  @StoreRecordBody({ sourceBranchId: 'branch', destinationBranchId: 'branch' })
   @Post()
   @ApiOperation({
     summary: 'Request stock between two branches in the same store',

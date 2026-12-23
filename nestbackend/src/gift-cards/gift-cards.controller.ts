@@ -27,10 +27,14 @@ import {
   UpdateGiftCardStatusDto,
 } from './dto/gift-card.dto';
 import { GiftCardsService } from './gift-cards.service';
+import {
+  StoreRecordBody,
+  StoreRecordGuard,
+} from '../common/store-record.guard';
 
 @ApiTags('gift-cards')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, StoreRecordGuard)
 @Controller('gift-cards')
 export class GiftCardsController {
   constructor(private readonly giftCardsService: GiftCardsService) {}
@@ -54,12 +58,14 @@ export class GiftCardsController {
     return this.giftCardsService.lookup(storeId, code ?? '', user);
   }
 
+  @StoreRecordBody({ customerId: 'customer' })
   @Post()
   @Roles(Role.OWNER, Role.MANAGER)
   create(@Body() dto: CreateGiftCardDto, @CurrentUser() user: CurrentUserType) {
     return this.giftCardsService.create(dto, user);
   }
 
+  @StoreRecordBody({ salesOrderId: 'salesOrder' })
   @Post('redeem')
   @Roles(Role.OWNER, Role.MANAGER, Role.STAFF)
   redeem(@Body() dto: RedeemGiftCardDto, @CurrentUser() user: CurrentUserType) {

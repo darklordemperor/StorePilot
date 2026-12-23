@@ -255,6 +255,7 @@ model Store {
   apiKeys           ApiKey[]
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
+  statistics        BusinessStatistic[]
 }
 
 model Branch {
@@ -716,7 +717,10 @@ model SalesRefundLine {
 
 model BusinessStatistic {
   id                 String   @id @default(uuid())
-  date               DateTime @unique
+  /// Empty on totals saved before statistics were kept for each store.
+  storeId            String?
+  store              Store?   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  date               DateTime
   revenue            Decimal  @default(0)
   orderCount         Int      @default(0)
   unitsSold          Int      @default(0)
@@ -725,6 +729,7 @@ model BusinessStatistic {
   customerCount      Int      @default(0)
   createdAt          DateTime @default(now())
 
+  @@unique([storeId, date])
   @@index([date])
 }
 
