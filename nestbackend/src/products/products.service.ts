@@ -8,7 +8,10 @@ import {
 import { recordCatalogArchiveActivity } from '../activity/record-activity';
 import type { CurrentUser } from '../auth/current-user.decorator';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { validateAndStoreImage } from '../common/image-upload.util';
+import {
+  deleteReplacedImage,
+  validateAndStoreImage,
+} from '../common/image-upload.util';
 import { assertStoreAccess } from '../common/tenant-scope';
 import {
   PaginationQueryDto,
@@ -93,16 +96,14 @@ export class ProductsService {
   }
 
   async uploadImage(id: string, dataUrl: string, user?: CurrentUser) {
-    if (user && 'findUnique' in this.prisma.product) {
-      const existing = await this.prisma.product.findUnique({
-        where: { id },
-        select: { storeId: true },
-      });
-      if (!existing) {
-        throw new NotFoundException('Product not found');
-      }
-      assertStoreAccess(user, existing.storeId);
+    const existing = await this.prisma.product.findUnique({
+      where: { id },
+      select: { storeId: true, imageUrl: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Product not found');
     }
+    if (user) assertStoreAccess(user, existing.storeId);
     const storedUrl = await validateAndStoreImage({
       id,
       dataUrl,
@@ -110,10 +111,20 @@ export class ProductsService {
       publicPrefix: '/api/products/images',
       label: 'Product image',
     });
-    return this.prisma.product.update({
+    const updated = await this.prisma.product.update({
       where: { id, archivedAt: null },
       data: { imageUrl: storedUrl },
     });
+    await deleteReplacedImage({
+      id,
+      previousUrl: existing.imageUrl,
+      currentUrl: updated.imageUrl,
+      subdir: 'products',
+      publicPrefix: '/api/products/images',
+      countUses: (imageUrl) =>
+        this.prisma.product.count({ where: { imageUrl } }),
+    });
+    return updated;
   }
 
   async priceHistory(id: string, user?: CurrentUser) {

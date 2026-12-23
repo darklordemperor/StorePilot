@@ -6,6 +6,7 @@ import {
 import * as bcrypt from 'bcryptjs';
 import { recordUserAdminActivity } from '../activity/record-activity';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
+import { deleteReplacedImage } from '../common/image-upload.util';
 import {
   PaginationQueryDto,
   resolvePaginationSkip,
@@ -196,12 +197,12 @@ export class UsersService {
     });
   }
 
-  remove(id: string, actorId?: string) {
+  async remove(id: string, actorId?: string) {
     if (actorId && id === actorId) {
       throw new BadRequestException('You cannot delete your own account');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const removed = await this.prisma.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<
         Array<{ role: Role; isBanned: boolean }>
       >`
@@ -233,5 +234,15 @@ export class UsersService {
 
       return deleted;
     });
+    await deleteReplacedImage({
+      id,
+      previousUrl: removed.avatarUrl,
+      currentUrl: null,
+      subdir: 'avatars',
+      publicPrefix: '/api/auth/avatars',
+      countUses: (avatarUrl) =>
+        this.prisma.user.count({ where: { avatarUrl } }),
+    });
+    return removed;
   }
 }

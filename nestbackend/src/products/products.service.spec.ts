@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -177,13 +177,14 @@ describe('ProductsService variants and bundles', () => {
     const previousDir = process.env.PRODUCT_UPLOAD_DIR;
     process.env.PRODUCT_UPLOAD_DIR = tempRoot;
     try {
+      const saved = { id: 'p-1', imageUrl: '' };
+      const count = jest.fn().mockResolvedValue(0);
       const prisma = {
         product: {
-          update: jest
-            .fn()
-            .mockImplementation(({ data }: { data: { imageUrl: string } }) =>
-              Promise.resolve({ id: 'p-1', imageUrl: data.imageUrl }),
-            ),
+          count,
+          findUnique: () => Promise.resolve({ ...saved }),
+          update: ({ data }: { data: { imageUrl: string } }) =>
+            Promise.resolve({ ...Object.assign(saved, data) }),
         },
       };
       const service = new ProductsService(prisma as unknown as PrismaService);
@@ -203,7 +204,9 @@ describe('ProductsService variants and bundles', () => {
         /^\/api\/products\/images\/p-1-\d+\.png$/,
       );
       const filename = uploaded.imageUrl!.split('/').pop()!;
-      expect(existsSync(join(tempRoot, 'products', filename))).toBe(true);
+      const onDisk = (name: string) =>
+        existsSync(join(tempRoot, 'products', name));
+      expect(onDisk(filename)).toBe(true);
 
       // With S3 configured, the image goes to the bucket like avatars do.
       const s3 = {
@@ -220,6 +223,8 @@ describe('ProductsService variants and bundles', () => {
         .spyOn(global, 'fetch')
         .mockResolvedValue(new Response('', { status: 200 }));
       try {
+        // Another product still shows the first image, so it stays.
+        count.mockResolvedValueOnce(1);
         const stored = await service.uploadImage(
           'p-1',
           'data:image/png;base64,iVBORw0KGgo=',
@@ -228,9 +233,30 @@ describe('ProductsService variants and bundles', () => {
           /^https:\/\/cdn\.example\.com\/products\/p-1-\d+\.png$/,
         );
         expect(upload).toHaveBeenCalledTimes(1);
+        expect(onDisk(filename)).toBe(true);
+
+        // A failed delete does not fail the change.
+        upload.mockResolvedValueOnce(new Response('', { status: 403 }));
+        await service.uploadImage('p-1', 'https://example.com/new.png');
+        expect(upload).toHaveBeenLastCalledWith(
+          `https://s3.test/media/products/${stored.imageUrl!.split('/').pop()}`,
+          expect.objectContaining({ method: 'DELETE' }),
+        );
       } finally {
         upload.mockRestore();
         process.env = originalEnv;
+      }
+
+      // Only this product's own files are deleted.
+      const dir = join(tempRoot, 'products');
+      for (const [name, kept] of [
+        [filename, false],
+        ['p-2-123.png', true],
+      ] as const) {
+        writeFileSync(join(dir, name), 'png');
+        saved.imageUrl = `/api/products/images/${name}`;
+        await service.uploadImage('p-1', 'https://example.com/new.png');
+        expect(onDisk(name)).toBe(kept);
       }
 
       await expect(

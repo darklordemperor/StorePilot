@@ -149,7 +149,7 @@ describe('UsersService', () => {
     await expect(
       service.update('owner-1', { role: Role.MANAGER }, 'owner-1'),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(() => service.remove('owner-1', 'owner-1')).toThrow(
+    await expect(service.remove('owner-1', 'owner-1')).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });

@@ -8,7 +8,10 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import { validateAndStoreImage } from '../common/image-upload.util';
+import {
+  deleteReplacedImage,
+  validateAndStoreImage,
+} from '../common/image-upload.util';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -313,11 +316,7 @@ export class AuthService {
       }
     }
 
-    return this.prisma.user.update({
-      where: { id: userId },
-      data,
-      select: PUBLIC_USER_SELECT,
-    });
+    return this.saveProfile(userId, data);
   }
 
   async uploadAvatar(userId: string, dataUrl: string) {
@@ -329,11 +328,35 @@ export class AuthService {
       label: 'Profile image',
     });
 
-    return this.prisma.user.update({
+    return this.saveProfile(userId, { avatarUrl: storedUrl });
+  }
+
+  private async saveProfile(
+    userId: string,
+    data: { name?: string | null; avatarUrl?: string | null },
+  ) {
+    const previous =
+      data.avatarUrl === undefined
+        ? null
+        : await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { avatarUrl: true },
+          });
+    const user = await this.prisma.user.update({
       where: { id: userId },
-      data: { avatarUrl: storedUrl },
+      data,
       select: PUBLIC_USER_SELECT,
     });
+    await deleteReplacedImage({
+      id: userId,
+      previousUrl: previous?.avatarUrl,
+      currentUrl: user.avatarUrl,
+      subdir: 'avatars',
+      publicPrefix: '/api/auth/avatars',
+      countUses: (avatarUrl) =>
+        this.prisma.user.count({ where: { avatarUrl } }),
+    });
+    return user;
   }
 
   async listSessions(userId: string) {

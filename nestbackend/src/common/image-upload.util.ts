@@ -2,6 +2,7 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +14,11 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { type S3SigV4Config, uploadObjectToS3 } from './s3-storage.util';
+import {
+  deleteObjectFromS3,
+  type S3SigV4Config,
+  uploadObjectToS3,
+} from './s3-storage.util';
 
 const SAFE_FILENAME = /^[a-zA-Z0-9_-]+\.(png|jpg|webp)$/;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -32,6 +37,7 @@ export interface MediaStorageAdapter {
     contentType: string;
     publicPrefix: string;
   }): Promise<string>;
+  delete(subdir: string, filename: string): Promise<void>;
 }
 
 class LocalDiskMediaStorage implements MediaStorageAdapter {
@@ -46,6 +52,11 @@ class LocalDiskMediaStorage implements MediaStorageAdapter {
     mkdirSync(uploadDir, { recursive: true });
     writeFileSync(join(uploadDir, options.filename), options.buffer);
     return `${options.publicPrefix}/${options.filename}`;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- matches the remote adapter
+  async delete(subdir: string, filename: string): Promise<void> {
+    rmSync(join(resolveUploadSubdir(subdir), filename), { force: true });
   }
 }
 
@@ -62,7 +73,7 @@ class S3MediaStorage implements MediaStorageAdapter {
     publicPrefix: string;
   }): Promise<string> {
     const key = `${options.subdir}/${options.filename}`;
-    if (this.config.endpoint && this.config.bucket && this.config.accessKeyId) {
+    if (this.canReachBucket()) {
       try {
         await uploadObjectToS3(
           this.config,
@@ -88,6 +99,19 @@ class S3MediaStorage implements MediaStorageAdapter {
     }
     const trimmedBase = this.config.publicBaseUrl.replace(/\/+$/, '');
     return `${trimmedBase}/${key}`;
+  }
+
+  async delete(subdir: string, filename: string): Promise<void> {
+    // Images saved before S3 was set up, and fallback copies, are on disk.
+    rmSync(join(resolveUploadSubdir(subdir), filename), { force: true });
+    if (this.canReachBucket()) {
+      await deleteObjectFromS3(this.config, `${subdir}/${filename}`);
+    }
+  }
+
+  private canReachBucket(): boolean {
+    const { endpoint, bucket, accessKeyId } = this.config;
+    return Boolean(endpoint && bucket && accessKeyId);
   }
 }
 
@@ -149,8 +173,7 @@ export async function validateAndStoreImage(options: {
   }
 
   const ext = dataMatch[1] === 'jpeg' ? 'jpg' : dataMatch[1];
-  const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '');
-  const filename = `${safeId}-${Date.now()}.${ext}`;
+  const filename = `${safeImageId(id)}-${Date.now()}.${ext}`;
   const storage = resolveMediaStorage();
   return storage.save({
     subdir,
@@ -159,6 +182,48 @@ export async function validateAndStoreImage(options: {
     contentType: CONTENT_TYPES[ext],
     publicPrefix,
   });
+}
+
+/**
+ * Deletes an image that `id` no longer uses. Only files this app stored for
+ * `id` are deleted, and only when nothing else shows them. It never throws,
+ * because the change that replaced the image is already saved.
+ */
+export async function deleteReplacedImage(options: {
+  id: string;
+  previousUrl: string | null | undefined;
+  currentUrl: string | null;
+  subdir: string;
+  publicPrefix: string;
+  countUses: (url: string) => Promise<number>;
+}): Promise<void> {
+  const { id, previousUrl, currentUrl, subdir, publicPrefix } = options;
+  if (!previousUrl || previousUrl === currentUrl) return;
+  const bucketUrl = process.env.S3_PUBLIC_BASE_URL?.replace(/\/+$/, '');
+  const slash = previousUrl.lastIndexOf('/');
+  const folder = previousUrl.slice(0, slash);
+  const filename = previousUrl.slice(slash + 1);
+  const isStoredHere =
+    folder === publicPrefix || folder === `${bucketUrl}/${subdir}`;
+  if (
+    !isStoredHere ||
+    !SAFE_FILENAME.test(filename) ||
+    !filename.startsWith(`${safeImageId(id)}-`)
+  ) {
+    return;
+  }
+  try {
+    if ((await options.countUses(previousUrl)) > 0) return;
+    await resolveMediaStorage().delete(subdir, filename);
+  } catch (error) {
+    new Logger('MediaStorage').warn(
+      `Could not delete the replaced image ${subdir}/${filename}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function safeImageId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
 export function serveUploadedImage(options: {

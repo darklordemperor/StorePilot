@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import * as bcrypt from 'bcryptjs';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -17,6 +20,7 @@ describe('AuthService', () => {
       create: jest.Mock;
       findUniqueOrThrow: jest.Mock;
       update: jest.Mock;
+      count: jest.Mock;
     };
     passwordResetToken: { deleteMany: jest.Mock };
     refreshToken: {
@@ -52,6 +56,7 @@ describe('AuthService', () => {
       create: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
+      count: jest.fn(),
     },
     passwordResetToken: { deleteMany: jest.fn() },
     refreshToken: {
@@ -331,7 +336,10 @@ describe('AuthService', () => {
     ).rejects.toThrow('Profile image URL');
   });
 
-  it('uploads and stores a validated profile avatar image', async () => {
+  it('uploads a validated profile avatar image and deletes the one it replaces', async () => {
+    const uploads = mkdtempSync(join(tmpdir(), 'storepilot-avatar-'));
+    const previousDir = process.env.PRODUCT_UPLOAD_DIR;
+    process.env.PRODUCT_UPLOAD_DIR = uploads;
     const tinyPng =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     prisma.user.update.mockImplementationOnce(({ data }) =>
@@ -343,10 +351,20 @@ describe('AuthService', () => {
 
     const result = await service.uploadAvatar(user.id, tinyPng);
     expect(result.avatarUrl).toMatch(/^\/api\/auth\/avatars\/user-1-\d+\.png$/);
+    expect(readdirSync(join(uploads, 'avatars'))).toHaveLength(1);
+
+    prisma.user.findUnique.mockResolvedValueOnce(result);
+    prisma.user.update.mockResolvedValueOnce({ ...user, avatarUrl: null });
+    prisma.user.count.mockResolvedValueOnce(0);
+    await service.updateProfile(user.id, { avatarUrl: null });
+    expect(readdirSync(join(uploads, 'avatars'))).toEqual([]);
 
     await expect(
       service.uploadAvatar(user.id, 'data:image/svg+xml;base64,PHN2Zz4='),
     ).rejects.toThrow('Profile image must be');
+    if (previousDir === undefined) delete process.env.PRODUCT_UPLOAD_DIR;
+    else process.env.PRODUCT_UPLOAD_DIR = previousDir;
+    rmSync(uploads, { recursive: true });
   });
 
   it('supports TOTP 2FA setup, enable, login verification, and disable', async () => {
