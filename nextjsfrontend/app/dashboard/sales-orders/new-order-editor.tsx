@@ -18,7 +18,7 @@ import {
 } from "@/lib/api";
 import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency } from "@/lib/dashboard-data";
-import { calculateOrderTotals } from "@/lib/draft-totals";
+import { calculateOrderTotals, maxPointsFor } from "@/lib/draft-totals";
 import {
   formatShortcutHint,
   getServerPlatformOs,
@@ -30,6 +30,7 @@ import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-da
 import { OrderPriceSummary } from "./order-price-summary";
 import { useOrderProducts } from "./use-order-products";
 import { usePromoDiscount } from "./use-promo-discount";
+import { useApiResource } from "@/lib/use-api-resource";
 
 type NewOrderForm = {
   orderNumber: string;
@@ -102,6 +103,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   const { auth } = useAuth();
   const { defaultBranchId } = useStoreContext();
   const branchHint = useId();
+  const pointsHint = useId();
   const platformOs = useSyncExternalStore(
     subscribePlatformOs,
     readClientPlatformOs,
@@ -141,6 +143,11 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
     },
     [storeId],
   );
+  const loadPoints = useCallback(
+    async (accessToken: string) => (customerId ? api.customerPoints(accessToken, customerId) : null),
+    [customerId],
+  );
+  const points = useApiResource(loadPoints, stockRevision);
   const storeNames = new Map(stores.map((store) => [store.id, store.name]));
   const pricedLines = priceOrderLines(form.lines, products, form.status === "COMPLETED");
   const uniqueProducts = new Set(form.lines.map((line) => line.productId));
@@ -185,6 +192,12 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   const discountValue = Math.max(0, Number(form.discountAmount) || 0);
   const taxRateValue = Math.min(100, Math.max(0, Number(form.taxRate) || 0));
   const pointsToRedeem = customerId ? Math.max(0, Math.floor(Number(form.pointsToRedeem) || 0)) : 0;
+  const maxPoints = maxPointsFor(subtotal, discountValue, promo.discount);
+  const pointBalance = points.data?.balance;
+  const usablePoints = Math.max(0, Math.min(maxPoints, pointBalance ?? 0));
+  let pointsProblem = "";
+  if (pointBalance !== undefined && pointsToRedeem > pointBalance) pointsProblem = t("pointsOverBalance");
+  else if (pointsToRedeem > maxPoints) pointsProblem = t("pointsOverOrder").replace("{count}", String(maxPoints));
   const totals = calculateOrderTotals({
     subtotal,
     manualDiscount: discountValue,
@@ -201,6 +214,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
     form.orderNumber.trim() &&
     discountValue <= subtotal &&
     validSplit &&
+    !pointsProblem &&
     scansRunning === 0 &&
     uniqueProducts.size === pricedLines.length &&
     pricedLines.every((line) => line.valid && !line.insufficient);
@@ -523,19 +537,34 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
                   min="0"
                   step="1"
                   value={form.pointsToRedeem}
+                  aria-describedby={pointsHint}
+                  aria-invalid={Boolean(pointsProblem) || undefined}
                   onChange={(event) => setForm((current) => ({ ...current, pointsToRedeem: event.target.value }))}
                   className={orderFieldClass}
                 />
               </label>
             ) : null}
           </div>
+          {customerId ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p id={pointsHint} role="status" className={pointsProblem ? "font-semibold text-danger" : "text-foreground-secondary"}>
+                {t("pointBalance")}: {pointBalance ?? "…"}
+                {pointsProblem ? ` · ${pointsProblem}` : ""}
+              </p>
+              {usablePoints > 0 && pointsToRedeem !== usablePoints ? (
+                <button type="button" onClick={() => setForm((current) => ({ ...current, pointsToRedeem: String(usablePoints) }))} className="min-h-11 font-semibold text-primary">
+                  {t("usePoints").replace("{count}", String(usablePoints))}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <p role="status" className={`text-xs font-medium empty:hidden ${promo.error ? "text-danger" : "text-foreground-secondary"}`}>
             {promo.isChecking
               ? t("checkingPromoCode")
               : promo.error?.message ?? (promo.discount > 0 ? `${t("promoCodeApplied")}: -${formatCurrency(promo.discount)}` : "")}
           </p>
           <OrderPriceSummary {...totals} taxRate={taxRateValue} />
-          <RequestErrorNotice error={productsError} />
+          <RequestErrorNotice error={productsError ?? points.error} />
           <RequestErrorNotice error={error} />
           {parkedCarts.length > 0 ? (
             <div className="rounded-md border border-ui-border bg-surface-muted/50 p-2.5 text-xs">

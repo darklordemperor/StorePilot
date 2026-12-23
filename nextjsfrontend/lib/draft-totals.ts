@@ -12,6 +12,11 @@ export type DraftPricing = {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** Mirrors the API: a point takes one unit off, and more than this would be lost. */
+export function maxPointsFor(subtotal: number, manualDiscount: number, promoDiscount: number) {
+  return Math.max(0, Math.floor(round(subtotal - manualDiscount - promoDiscount)));
+}
+
 /** Mirrors calculateSaleTotals in the API. */
 export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, points, taxRate }: {
   subtotal: number;
@@ -42,5 +47,5 @@ export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   } else {
     promoDiscount = Number(promo.value);
   }
-  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points, taxRate: Number(draft.taxRate ?? 0) });
+  return calculateOrderTotals({ subtotal, manualDiscount: manual, promoDiscount, points: Math.min(points, maxPointsFor(subtotal, manual, promoDiscount)), taxRate: Number(draft.taxRate ?? 0) });
 }

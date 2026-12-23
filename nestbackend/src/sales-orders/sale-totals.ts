@@ -1,10 +1,22 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import type { Prisma } from '../generated/prisma/client';
-import type { PaymentMethod } from '../generated/prisma/enums';
+import { type PaymentMethod, PointEntryType } from '../generated/prisma/enums';
 import { promoDiscountFor } from '../promo-codes/promo-codes.service';
 import { rebalanceDraftPayments } from './draft-payments';
 
 const round = (value: number) => Math.round(value * 100) / 100;
+
+/** A point takes one unit off. Using more than this would lose the rest. */
+export function maxPointsFor(
+  subtotal: number,
+  manualDiscount: number,
+  promoDiscount: number,
+) {
+  return Math.max(
+    0,
+    Math.floor(round(subtotal - manualDiscount - promoDiscount)),
+  );
+}
 
 /** Prices a sale. The order form shows the same calculation while it is filled in. */
 export function calculateSaleTotals(sale: {
@@ -30,6 +42,7 @@ export function calculateSaleTotals(sale: {
 
 export interface PricedDraft {
   id: string;
+  orderNumber: string;
   paymentMethod: PaymentMethod;
   promoCodeId: string | null;
   pointsRedeemed: number;
@@ -40,7 +53,8 @@ export interface PricedDraft {
 
 /**
  * Prices a draft again after its items changed, keeping its discounts and tax.
- * Split payments are changed to match; the caller saves the returned totals.
+ * Split payments are changed to match, and points that no longer fit go back to
+ * the customer; the caller saves the returned totals.
  */
 export async function repriceDraft(
   tx: Prisma.TransactionClient,
@@ -63,15 +77,37 @@ export async function repriceDraft(
           .minus(draft.manualDiscount)
           .minus(draft.pointsRedeemed),
       );
+  const manualDiscount = draft.manualDiscount.toNumber();
+  const pointsRedeemed = Math.min(
+    draft.pointsRedeemed,
+    maxPointsFor(subtotal.toNumber(), manualDiscount, promoDiscount.toNumber()),
+  );
+  if (pointsRedeemed < draft.pointsRedeemed) {
+    // The draft may have another customer by now; these points are the payer's.
+    const { customerId } = await tx.customerPointEntry.findFirstOrThrow({
+      where: { salesOrderId: draft.id, type: PointEntryType.REDEEM },
+      orderBy: { createdAt: 'asc' },
+      select: { customerId: true },
+    });
+    await tx.customerPointEntry.create({
+      data: {
+        customerId,
+        salesOrderId: draft.id,
+        type: PointEntryType.REDEEM,
+        points: draft.pointsRedeemed - pointsRedeemed,
+        note: `Not needed on ${draft.orderNumber}`,
+      },
+    });
+  }
   const totals = calculateSaleTotals({
     subtotal: subtotal.toNumber(),
-    manualDiscount: draft.manualDiscount.toNumber(),
+    manualDiscount,
     promoDiscount: promoDiscount.toNumber(),
-    pointsRedeemed: draft.pointsRedeemed,
+    pointsRedeemed,
     taxRate: draft.taxRate.toNumber(),
   });
   await rebalanceDraftPayments(tx, draft, totals.totalAmount);
-  return totals;
+  return { ...totals, pointsRedeemed };
 }
 
 /** Reads the draft's saved items and stores its new totals. */

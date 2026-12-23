@@ -8,7 +8,7 @@ import {
 import { encodeCode39 } from "../lib/barcode.ts";
 import { contentSecurityPolicy } from "../lib/content-security-policy.ts";
 import { createClientReference } from "../lib/client-reference.ts";
-import { calculateOrderTotals, estimateDraftTotals } from "../lib/draft-totals.ts";
+import { calculateOrderTotals, estimateDraftTotals, maxPointsFor } from "../lib/draft-totals.ts";
 import { downloadCsv, encodeCsv, resetCsvDownloadCooldown } from "../lib/csv.ts";
 import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
 import { invalidationPathsForLiveEvent } from "../lib/live-events.ts";
@@ -93,6 +93,10 @@ test("calculateOrderTotals takes the discount, promo code and points off before 
   const sale = { subtotal: 200, manualDiscount: 20, promoDiscount: 20, points: 5, taxRate: 7 };
   assert.deepEqual(calculateOrderTotals(sale), { subtotal: 200, discountAmount: 45, taxAmount: 10.85, totalAmount: 165.85 });
   assert.equal(calculateOrderTotals({ ...sale, points: 500 }).totalAmount, 0);
+  assert.equal(maxPointsFor(10.3, 0.1, 0.2), 10);
+  assert.equal(maxPointsFor(5, 3, 4), 0);
+  // A smaller draft keeps only the points it can use.
+  assert.equal(estimateDraftTotals({ pointsRedeemed: 5, discountAmount: 5 }, 3.5).totalAmount, 0.5);
 });
 
 test("estimateDraftTotals matches how the API prices an edited draft", () => {

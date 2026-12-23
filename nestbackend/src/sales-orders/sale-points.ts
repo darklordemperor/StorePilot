@@ -11,17 +11,20 @@ export function planPointReversals(
 ): { customerId: string; points: number }[] {
   const customerIds = [...new Set(entries.map((entry) => entry.customerId))];
   return customerIds.flatMap((customerId) => {
+    const ofType = (type: PointEntryType) =>
+      entries.filter(
+        (entry) => entry.customerId === customerId && entry.type === type,
+      );
     const sum = (type: PointEntryType, sign: 1 | -1) =>
-      entries
-        .filter(
-          (entry) =>
-            entry.customerId === customerId &&
-            entry.type === type &&
-            entry.points * sign > 0,
-        )
+      ofType(type)
+        .filter((entry) => entry.points * sign > 0)
         .reduce((total, entry) => total + Math.abs(entry.points), 0);
     const earned = sum(PointEntryType.EARN, 1);
-    const spent = sum(PointEntryType.REDEEM, -1);
+    // A draft that became smaller already gave some of its points back.
+    const spent = -ofType(PointEntryType.REDEEM).reduce(
+      (total, entry) => total + entry.points,
+      0,
+    );
     // Partial refunds round in the store's favour; the last one settles the rest.
     const takeBack =
       earned -

@@ -32,6 +32,16 @@ describe('Points returned by refunds', () => {
     expect(planPointReversals(entries, new Decimal(0))).toEqual([]);
   });
 
+  it('returns only the rest when a smaller draft gave points back', () => {
+    const entries = [entry(REDEEM, -10), entry(REDEEM, 6)];
+    expect(planPointReversals(entries, new Decimal('0.5'))).toEqual([
+      { customerId: 'c-1', points: 2 },
+    ]);
+    expect(planPointReversals(entries, new Decimal(0))).toEqual([
+      { customerId: 'c-1', points: 4 },
+    ]);
+  });
+
   it('keeps customers apart when the draft changed hands', () => {
     const entries = [entry(REDEEM, -10, 'c-1'), entry(EARN, 3, 'c-2')];
     expect(planPointReversals(entries, new Decimal(0))).toEqual([

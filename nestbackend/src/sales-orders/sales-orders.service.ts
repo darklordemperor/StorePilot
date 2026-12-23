@@ -35,7 +35,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { lockPromoCode } from '../promo-codes/lock-promo-code';
 import { computePromoDiscount } from '../promo-codes/promo-codes.service';
 import { releasePromoCode } from '../promo-codes/release-promo-code';
-import { calculateSaleTotals, repriceDraft } from './sale-totals';
+import { calculateSaleTotals, maxPointsFor, repriceDraft } from './sale-totals';
 import { StatisticsService } from '../statistics/statistics.service';
 import { EventsService } from '../events/events.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
@@ -226,8 +226,27 @@ export class SalesOrdersService {
           });
         }
 
+        const manualDiscount =
+          Math.round((dto.discountAmount ?? 0) * 100) / 100;
+        if (manualDiscount > subtotal) {
+          throw new BadRequestException(
+            'Discount cannot exceed order subtotal',
+          );
+        }
+
         const pointsToRedeem = dto.pointsToRedeem ?? 0;
         if (pointsToRedeem > 0) {
+          const maxPoints = maxPointsFor(
+            subtotal,
+            manualDiscount,
+            promoDiscount,
+          );
+          if (pointsToRedeem > maxPoints) {
+            throw new BadRequestException({
+              code: 'POINTS_EXCEED_ORDER',
+              message: `This order can use at most ${maxPoints} points`,
+            });
+          }
           if (!dto.customerId) {
             throw new BadRequestException(
               'Select a customer to redeem loyalty points',
@@ -246,13 +265,6 @@ export class SalesOrdersService {
           }
         }
 
-        const manualDiscount =
-          Math.round((dto.discountAmount ?? 0) * 100) / 100;
-        if (manualDiscount > subtotal) {
-          throw new BadRequestException(
-            'Discount cannot exceed order subtotal',
-          );
-        }
         const taxRate = dto.taxRate ?? 0;
         const totals = calculateSaleTotals({
           subtotal,

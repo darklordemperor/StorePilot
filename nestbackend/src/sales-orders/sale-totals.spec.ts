@@ -1,6 +1,6 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import type { Prisma } from '../generated/prisma/client';
-import { repriceDraft, type PricedDraft } from './sale-totals';
+import { maxPointsFor, repriceDraft, type PricedDraft } from './sale-totals';
 
 jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
@@ -9,6 +9,7 @@ jest.mock('../prisma/prisma.service', () => ({
 describe('repriceDraft', () => {
   const draft = (extra: Partial<PricedDraft> = {}): PricedDraft => ({
     id: 'o-1',
+    orderNumber: 'SO-1',
     paymentMethod: 'CASH',
     promoCodeId: null,
     pointsRedeemed: 0,
@@ -17,11 +18,16 @@ describe('repriceDraft', () => {
     taxRate: new Decimal(0),
     ...extra,
   });
+  const pointEntries = {
+    findFirstOrThrow: jest.fn().mockResolvedValue({ customerId: 'payer' }),
+    create: jest.fn(),
+  };
   const reprice = (order: PricedDraft, subtotal: number, promo?: object) =>
     repriceDraft(
       {
         promoCode: { findUnique: () => Promise.resolve(promo ?? null) },
         salesOrderPayment: { findMany: () => Promise.resolve([]) },
+        customerPointEntry: pointEntries,
       } as unknown as Prisma.TransactionClient,
       order,
       new Decimal(subtotal),
@@ -39,13 +45,34 @@ describe('repriceDraft', () => {
       discountAmount: 15,
       taxAmount: 12.95,
       totalAmount: 197.95,
+      pointsRedeemed: 5,
     });
+    expect(pointEntries.create).not.toHaveBeenCalled();
     // A discount never makes the total negative.
     await expect(reprice(order, 8)).resolves.toMatchObject({
       discountAmount: 8,
       taxAmount: 0,
       totalAmount: 0,
     });
+  });
+
+  it('gives back points that a smaller draft no longer needs', async () => {
+    const order = draft({ pointsRedeemed: 5, discountAmount: new Decimal(5) });
+    await expect(reprice(order, 3.5)).resolves.toMatchObject({
+      pointsRedeemed: 3,
+      discountAmount: 3,
+      totalAmount: 0.5,
+    });
+    expect(pointEntries.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({
+        customerId: 'payer',
+        salesOrderId: 'o-1',
+        type: 'REDEEM',
+        points: 2,
+      }) as unknown,
+    });
+    expect(maxPointsFor(10.3, 0.1, 0.2)).toBe(10);
+    expect(maxPointsFor(5, 3, 4)).toBe(0);
   });
 
   it('recalculates a percentage promo and checks its minimum amount', async () => {

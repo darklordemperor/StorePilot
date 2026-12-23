@@ -1369,9 +1369,17 @@ test('the new order total counts the promo code and points, and a split payment 
     await pick(field(form, 'Customer'), customer);
     await form.getByLabel('Quick-scan SKU / barcode').fill(coffee.sku);
     await form.getByLabel('Quick-scan SKU / barcode').press('Enter');
-    await form.getByLabel('Redeem points').fill('2');
-    assert.equal(await amount('Discount'), 2);
     // Neither more than the customer has, nor more than the order can use.
+    const mostPoints = Math.floor(Number(coffee.price));
+    await form.getByText('Points balance: ', { exact: false }).waitFor();
+    await form.getByLabel('Redeem points').fill(String(mostPoints + 1));
+    await form.getByText(`This order can use at most ${mostPoints} points`, { exact: false }).waitFor();
+    assert.equal(await submit.isDisabled(), true);
+    await form.getByLabel('Redeem points').fill('9999');
+    await form.getByText('Not enough points', { exact: false }).waitFor();
+    await screenshot(form, 'new-order-points-limit');
+    await form.getByRole('button', { name: `Use ${mostPoints} points` }).click();
+    assert.equal(await amount('Discount'), mostPoints);
     await field(form, 'Customer').click();
     await form.getByRole('option', { name: 'No customer selected' }).click();
     assert.equal(await amount(/^Total/), Number(coffee.price));

@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { CustomersService } from '../src/customers/customers.service';
 import { PaymentMethod, Role } from '../src/generated/prisma/enums';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { ProductsService } from '../src/products/products.service';
 import { SalesOrderItemsService } from '../src/sales-order-items/sales-order-items.service';
 import { SalesOrdersService } from '../src/sales-orders/sales-orders.service';
 
@@ -341,6 +342,70 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
     expect(Number(restored.discountAmount)).toBe(35);
     expect(Number(restored.taxAmount)).toBe(4.55);
     expect(Number(restored.totalAmount)).toBe(69.55);
+  });
+
+  it('never takes more points than the order is worth', async () => {
+    const customerId = await customerWithPoints(200);
+    // 100 - 20 manual leaves room for 80 points.
+    const redeem = { customerId, discountAmount: 20 };
+    await expect(sell({ ...redeem, pointsToRedeem: 81 })).rejects.toMatchObject(
+      { response: { code: 'POINTS_EXCEED_ORDER' } },
+    );
+    expect(await pointBalance(customerId)).toBe(200);
+
+    const draft = await sell({
+      ...redeem,
+      pointsToRedeem: 80,
+      status: 'DRAFT',
+    });
+    expect(Number(draft.totalAmount)).toBe(0);
+    expect(await pointBalance(customerId)).toBe(120);
+
+    // One unit less makes the order worth 30 points.
+    const items = app.get(SalesOrderItemsService);
+    await items.update(draft.items[0].id, { quantity: 1 }, userId);
+    const smaller = await prisma.salesOrder.findUniqueOrThrow({
+      where: { id: draft.id },
+    });
+    expect(smaller.pointsRedeemed).toBe(30);
+    expect(Number(smaller.totalAmount)).toBe(0);
+    expect(await pointBalance(customerId)).toBe(170);
+
+    await setStatus(draft.id, 'CANCELLED');
+    expect(await pointBalance(customerId)).toBe(200);
+  });
+
+  it('finds products for an order by code or name, with stock at the branch', async () => {
+    const products = app.get(ProductsService);
+    const tag = randomUUID().slice(0, 8);
+    const create = (name: string, extra: object = {}) =>
+      prisma.product.create({
+        data: { name, sku: `${tag}-${name}`, price: 1, storeId, ...extra },
+      });
+    const coded = await create('Zebra', { barcode: `885${tag}` });
+    await create(`Apple 885${tag}`);
+    await create('Archived', { archivedAt: new Date() });
+    await create('Inactive', { isActive: false });
+    const find = (query: object) =>
+      products.findSellable({ storeId, branchId, ...query });
+
+    const scanned = await find({ search: `885${tag.toUpperCase()}`, limit: 1 });
+    expect(scanned.items.map(({ id }) => id)).toEqual([coded.id]);
+    expect(scanned.hasMore).toBe(true);
+    const all = await find({ search: tag });
+    expect(all.items.map(({ name }) => name)).toEqual([
+      `Apple 885${tag}`,
+      'Zebra',
+    ]);
+    expect(all.hasMore).toBe(false);
+
+    const byId = await find({ ids: [productId, coded.id] });
+    expect(byId.items.map(({ name, quantity }) => [name, quantity])).toEqual([
+      ['Beans', expect.any(Number)],
+      ['Zebra', 0],
+    ]);
+    const { items } = await products.findSellable({ storeId, ids: [coded.id] });
+    expect(items[0].quantity).toBeNull();
   });
 
   it('keeps split payments equal to the total when a draft is edited', async () => {

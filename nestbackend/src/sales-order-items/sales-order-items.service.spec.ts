@@ -119,6 +119,7 @@ describe('SalesOrderItemsService', () => {
         discountAmount: 5,
         taxAmount: 2.5,
         totalAmount: 27.5,
+        pointsRedeemed: 0,
       },
     });
     await expect(service.remove('item-1', 'u-1')).resolves.toBe(item);
