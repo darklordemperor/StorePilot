@@ -171,7 +171,7 @@ describe('System Design Scale Infrastructure', () => {
     process.env.S3_LOCAL_FALLBACK = 'false';
     try {
       const adapter = resolveMediaStorage();
-      const url = adapter.save({
+      const url = await adapter.save({
         subdir: 'avatars',
         filename: 'u1.png',
         buffer: Buffer.from('x'),
@@ -179,6 +179,26 @@ describe('System Design Scale Infrastructure', () => {
         publicPrefix: '/api/auth/avatars',
       });
       expect(url).toBe('https://cdn.example.com/avatars/u1.png');
+
+      // A failed upload must not hand back a link to a missing object.
+      const s3 = { S3_ENDPOINT: 'https://s3.test', S3_BUCKET: 'b' };
+      Object.assign(process.env, s3, { S3_ACCESS_KEY_ID: 'k' });
+      const upload = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response('', { status: 503 }));
+      await expect(
+        resolveMediaStorage().save({
+          subdir: 'avatars',
+          filename: 'u1.png',
+          buffer: Buffer.from('x'),
+          contentType: 'image/png',
+          publicPrefix: '/api/auth/avatars',
+        }),
+      ).rejects.toThrow('could not be stored');
+      upload.mockRestore();
+      for (const key of [...Object.keys(s3), 'S3_ACCESS_KEY_ID']) {
+        delete process.env[key];
+      }
     } finally {
       if (prevDriver === undefined) delete process.env.MEDIA_STORAGE_DRIVER;
       else process.env.MEDIA_STORAGE_DRIVER = prevDriver;
@@ -278,7 +298,7 @@ describe('System Design Scale Infrastructure', () => {
     expect(typeof resolveMediaStorage().save).toBe('function');
 
     // Image validation & serving error branches
-    expect(
+    await expect(
       validateAndStoreImage({
         id: 'u1',
         dataUrl: 'https://cdn.example.com/a.png',
@@ -286,8 +306,8 @@ describe('System Design Scale Infrastructure', () => {
         publicPrefix: '/api/auth/avatars',
         label: 'Avatar',
       }),
-    ).toBe('https://cdn.example.com/a.png');
-    expect(() =>
+    ).resolves.toBe('https://cdn.example.com/a.png');
+    await expect(
       validateAndStoreImage({
         id: 'u1',
         dataUrl: 'http://insecure.example/a.png',
@@ -295,7 +315,7 @@ describe('System Design Scale Infrastructure', () => {
         publicPrefix: '/api/auth/avatars',
         label: 'Avatar',
       }),
-    ).toThrow('Avatar must be');
+    ).rejects.toThrow('Avatar must be');
     expect(() =>
       serveUploadedImage({
         filename: '../etc/passwd',

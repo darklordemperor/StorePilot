@@ -9,6 +9,7 @@ import {
   BadRequestException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
@@ -30,16 +31,17 @@ export interface MediaStorageAdapter {
     buffer: Buffer;
     contentType: string;
     publicPrefix: string;
-  }): string;
+  }): Promise<string>;
 }
 
 class LocalDiskMediaStorage implements MediaStorageAdapter {
-  save(options: {
+  // eslint-disable-next-line @typescript-eslint/require-await -- matches the remote adapter
+  async save(options: {
     subdir: string;
     filename: string;
     buffer: Buffer;
     publicPrefix: string;
-  }): string {
+  }): Promise<string> {
     const uploadDir = resolveUploadSubdir(options.subdir);
     mkdirSync(uploadDir, { recursive: true });
     writeFileSync(join(uploadDir, options.filename), options.buffer);
@@ -52,25 +54,32 @@ class S3MediaStorage implements MediaStorageAdapter {
 
   constructor(private readonly config: S3SigV4Config) {}
 
-  save(options: {
+  async save(options: {
     subdir: string;
     filename: string;
     buffer: Buffer;
     contentType: string;
     publicPrefix: string;
-  }): string {
+  }): Promise<string> {
     const key = `${options.subdir}/${options.filename}`;
     if (this.config.endpoint && this.config.bucket && this.config.accessKeyId) {
-      void uploadObjectToS3(
-        this.config,
-        key,
-        options.buffer,
-        options.contentType,
-      ).catch((err) => {
+      try {
+        await uploadObjectToS3(
+          this.config,
+          key,
+          options.buffer,
+          options.contentType,
+        );
+      } catch (err) {
         this.logger.error(
           `S3/R2 upload error for ${key}: ${err instanceof Error ? err.message : String(err)}`,
         );
-      });
+        // The returned URL points at the bucket, so saving it would break the image.
+        throw new ServiceUnavailableException({
+          code: 'IMAGE_UPLOAD_FAILED',
+          message: 'The image could not be stored. Try again.',
+        });
+      }
     }
     if (process.env.S3_LOCAL_FALLBACK !== 'false') {
       const uploadDir = resolveUploadSubdir(options.subdir);
@@ -106,13 +115,13 @@ export function resolveUploadSubdir(subdir: string): string {
   );
 }
 
-export function validateAndStoreImage(options: {
+export async function validateAndStoreImage(options: {
   id: string;
   dataUrl: string;
   subdir: string;
   publicPrefix: string;
   label: string;
-}): string {
+}): Promise<string> {
   const { id, dataUrl, subdir, publicPrefix, label } = options;
   const trimmed = dataUrl.trim();
   const isHttps = /^https:\/\/[^\s]+$/i.test(trimmed) && trimmed.length <= 2048;

@@ -320,7 +320,7 @@ export class AuthService {
   }
 
   async uploadAvatar(userId: string, dataUrl: string) {
-    const storedUrl = validateAndStoreImage({
+    const storedUrl = await validateAndStoreImage({
       id: userId,
       dataUrl,
       subdir: 'avatars',
