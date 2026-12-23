@@ -47,7 +47,7 @@ jobs:
         run: npm ci --include=dev
 
       - name: Prepare Compose configuration
-        run: cp .env.example .env
+        run: npm run setup:env
 
       - name: Apply database migrations
         run: npm run db:deploy
@@ -114,8 +114,7 @@ jobs:
           persist-credentials: false
 
       - name: Prepare Compose configuration
-        run: |
-          sed "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env.example > .env
+        run: node scripts/setup-env.mjs
 
       - name: Build the application images
         run: docker compose build backend frontend

@@ -38,7 +38,7 @@ npm.cmd run openapi:check
 Run PostgreSQL HTTP E2E tests against a disposable database (`storepilot_concurrency_test`):
 
 ```powershell
-$env:STOREPILOT_TEST_DATABASE_URL = 'postgresql://storepilot:storepilot@localhost:5433/storepilot_concurrency_test?schema=public'
+$env:STOREPILOT_TEST_DATABASE_URL = 'postgresql://storepilot:<POSTGRES_PASSWORD>@localhost:5433/storepilot_concurrency_test?schema=public'
 $env:DATABASE_URL = $env:STOREPILOT_TEST_DATABASE_URL
 $env:JWT_SECRET = 'storepilot-local-e2e'
 npm.cmd run db:deploy

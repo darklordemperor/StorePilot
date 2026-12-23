@@ -70,7 +70,7 @@ StorePilot/
   nextjsfrontend/       Next.js 16 dashboard UI + unit/Playwright tests
   nestbackend/          NestJS 11 API, Prisma 7.7.0 schema, migrations, seed, unit/E2E tests
   nginx/                Optional reverse proxy config
-  scripts/              Operational scripts (PostgreSQL backup/restore)
+  scripts/              Setup and operational scripts (.env, PostgreSQL backup/restore)
   sonar-project.properties  SonarQube / SonarCloud configuration (backend + frontend LCOV)
   docker-compose.yml    PostgreSQL, backend, frontend, optional Nginx
 ```
@@ -98,6 +98,12 @@ Install dependencies:
 
 ```powershell
 npm install
+```
+
+Create `.env` and `nestbackend/.env` with random passwords (existing files are kept):
+
+```powershell
+npm.cmd run setup:env
 ```
 
 Start PostgreSQL. The local host port is `5433` to avoid conflicts with a Windows PostgreSQL install on `5432`.
@@ -128,11 +134,12 @@ Open:
 
 ## Environment
 
-Copy the root example file:
+`npm.cmd run setup:env` creates both files from their `.env.example` and fills in a random
+database password, JWT secret, and Grafana password. There are no default passwords: a new
+PostgreSQL database and Grafana do not start while theirs is empty.
 
-```powershell
-Copy-Item .env.example .env
-```
+A database that already exists keeps its password when `.env` changes. To change it too, run
+`docker exec -it storepilot-postgres psql -U storepilot -c "\password"`, then update both files.
 
 Important local values:
 
@@ -148,11 +155,7 @@ AUTH_THROTTLE_LIMIT=15
 API_ERROR_LOG_MAX_BYTES=5242880
 ```
 
-For running the Nest backend outside Docker, copy `nestbackend/.env.example` to `nestbackend/.env` with:
-
-```env
-DATABASE_URL=postgresql://storepilot:storepilot@localhost:5433/storepilot?schema=public
-```
+The Nest backend outside Docker reads `nestbackend/.env`, where `DATABASE_URL` uses `localhost:5433`.
 
 ## Prisma Note
 
@@ -206,7 +209,7 @@ Create `storepilot_concurrency_test` in your local PostgreSQL instance, then run
 in a separate PowerShell session. The tests create their own fixtures and do not need demo data.
 
 ```powershell
-$env:STOREPILOT_TEST_DATABASE_URL = 'postgresql://storepilot:storepilot@localhost:5433/storepilot_concurrency_test?schema=public'
+$env:STOREPILOT_TEST_DATABASE_URL = 'postgresql://storepilot:<POSTGRES_PASSWORD>@localhost:5433/storepilot_concurrency_test?schema=public'
 $env:DATABASE_URL = $env:STOREPILOT_TEST_DATABASE_URL
 $env:JWT_SECRET = 'storepilot-local-e2e'
 npm.cmd run db:generate
@@ -246,12 +249,15 @@ docker compose up -d postgres
 ```
 
 The backend image runs in production mode and does not start while `JWT_SECRET` is empty or
-still the example value, because anyone could sign in with tokens made from it. Generate one
-and put it in `.env`:
+still the example value, because anyone could sign in with tokens made from it. To replace it in
+an existing `.env`, generate one:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
+
+PostgreSQL, PgBouncer, Redis, Loki, Prometheus, Alertmanager, and Grafana only accept connections
+from this computer. The frontend, backend, and Nginx ports are open to the network.
 
 Run the full stack:
 
@@ -276,8 +282,8 @@ runs again, so webhook receivers should tolerate an occasional duplicate.
 
 - Prometheus: `http://localhost:9090` (scrapes `/api/metrics`)
 - Loki: `http://localhost:3100` (keeps logs for 7 days)
-- Alertmanager: `http://localhost:9093` (this computer only)
-- Grafana: `http://localhost:3005` (`admin` / `storepilot`, Loki & Prometheus pre-provisioned)
+- Alertmanager: `http://localhost:9093`
+- Grafana: `http://localhost:3005` (user `admin`, password `GRAFANA_ADMIN_PASSWORD`, Loki & Prometheus pre-provisioned)
 
 To read logs, open the StorePilot dashboard in Grafana. Filter by service or level, or paste an
 `X-Request-Id` or `X-Error-Id` into Search to follow one request. Alloy collects logs only from

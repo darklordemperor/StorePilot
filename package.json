@@ -18,6 +18,7 @@
     "test:frontend": "node --experimental-strip-types --test nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs",
     "test:frontend:cov": "node -e \"require('fs').mkdirSync('nextjsfrontend/coverage',{recursive:true})\" && node --experimental-strip-types --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=nextjsfrontend/coverage/lcov.info --test nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs",
     "test:browser": "node --test nextjsfrontend/test/storepilot.browser.test.mjs",
+    "setup:env": "node scripts/setup-env.mjs",
     "db:generate": "npm --workspace nestbackend run prisma:generate",
     "db:migrate": "npm --workspace nestbackend run prisma:migrate",
     "db:deploy": "npm --workspace nestbackend run prisma:deploy",
