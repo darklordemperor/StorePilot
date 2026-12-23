@@ -1,0 +1,75 @@
+import { Decimal } from '@prisma/client/runtime/client';
+import type { Prisma } from '../generated/prisma/client';
+import { repriceDraft, type PricedDraft } from './sale-totals';
+
+jest.mock('../prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
+describe('repriceDraft', () => {
+  const draft = (extra: Partial<PricedDraft> = {}): PricedDraft => ({
+    id: 'o-1',
+    promoCodeId: null,
+    pointsRedeemed: 0,
+    manualDiscount: new Decimal(0),
+    discountAmount: new Decimal(0),
+    taxRate: new Decimal(0),
+    ...extra,
+  });
+  const reprice = (order: PricedDraft, subtotal: number, promo?: object) =>
+    repriceDraft(
+      {
+        promoCode: { findUnique: () => Promise.resolve(promo ?? null) },
+      } as unknown as Prisma.TransactionClient,
+      order,
+      new Decimal(subtotal),
+    );
+
+  it('keeps the manual discount, points and tax rate', async () => {
+    const order = draft({
+      manualDiscount: new Decimal(10),
+      pointsRedeemed: 5,
+      discountAmount: new Decimal(15),
+      taxRate: new Decimal(7),
+    });
+    await expect(reprice(order, 200)).resolves.toEqual({
+      subtotal: 200,
+      discountAmount: 15,
+      taxAmount: 12.95,
+      totalAmount: 197.95,
+    });
+    // A discount never makes the total negative.
+    await expect(reprice(order, 8)).resolves.toMatchObject({
+      discountAmount: 8,
+      taxAmount: 0,
+      totalAmount: 0,
+    });
+  });
+
+  it('recalculates a percentage promo and checks its minimum amount', async () => {
+    const order = draft({
+      promoCodeId: 'promo-1',
+      discountAmount: new Decimal(10),
+    });
+    const promo = { type: 'PERCENTAGE', value: 10, minOrderAmount: 100 };
+    await expect(reprice(order, 300, promo)).resolves.toMatchObject({
+      discountAmount: 30,
+      totalAmount: 270,
+    });
+    await expect(reprice(order, 99, promo)).resolves.toMatchObject({
+      discountAmount: 0,
+      totalAmount: 99,
+    });
+  });
+
+  it('keeps the last promo discount after the promo is deleted', async () => {
+    const order = draft({
+      manualDiscount: new Decimal(5),
+      discountAmount: new Decimal(25),
+    });
+    await expect(reprice(order, 300)).resolves.toMatchObject({
+      discountAmount: 25,
+      totalAmount: 275,
+    });
+  });
+});

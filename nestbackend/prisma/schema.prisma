@@ -609,6 +609,8 @@ model SalesOrder {
   subtotal       Decimal          @default(0) @db.Decimal(18, 2)
   discountAmount Decimal          @default(0) @db.Decimal(18, 2)
   taxAmount      Decimal          @default(0) @db.Decimal(18, 2)
+  manualDiscount Decimal          @default(0) @db.Decimal(18, 2)
+  taxRate        Decimal          @default(0) @db.Decimal(5, 2)
   totalAmount    Decimal          @default(0)
   refundedAmount Decimal          @default(0)
   paymentMethod  PaymentMethod        @default(CASH)

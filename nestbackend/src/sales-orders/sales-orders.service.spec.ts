@@ -738,7 +738,15 @@ describe('SalesOrdersService', () => {
     ).resolves.toMatchObject({ status: SalesOrderStatus.COMPLETED });
 
     // 5. updateDraftItems: stale updatedAt conflict
-    const draft = { ...order, status: SalesOrderStatus.DRAFT };
+    const draft = {
+      ...order,
+      status: SalesOrderStatus.DRAFT,
+      promoCodeId: null,
+      pointsRedeemed: 0,
+      discountAmount: new Decimal(0),
+      manualDiscount: new Decimal(0),
+      taxRate: new Decimal(0),
+    };
     tx.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(draft);
     await expect(
       service.updateDraftItems(

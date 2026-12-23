@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { CustomersService } from '../src/customers/customers.service';
 import { PaymentMethod, Role } from '../src/generated/prisma/enums';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { SalesOrderItemsService } from '../src/sales-order-items/sales-order-items.service';
 import { SalesOrdersService } from '../src/sales-orders/sales-orders.service';
 
 const databaseUrl = process.env.STOREPILOT_TEST_DATABASE_URL;
@@ -284,6 +285,62 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
     await expect(
       sell({ ...request, idempotencyKey: randomUUID() }),
     ).rejects.toThrow();
+  });
+
+  async function createPromo(maxUses?: number) {
+    return prisma.promoCode.create({
+      data: {
+        storeId,
+        code: `TEN-${randomUUID().slice(0, 8).toUpperCase()}`,
+        type: 'PERCENTAGE',
+        value: 10,
+        maxUses,
+      },
+    });
+  }
+
+  it('keeps discounts and tax when a draft is edited', async () => {
+    const promo = await createPromo();
+    const customerId = await customerWithPoints(5);
+    // 100 - 20 manual - 10 promo - 5 points = 65, plus 7% tax.
+    const draft = await sell({
+      status: 'DRAFT',
+      customerId,
+      discountAmount: 20,
+      promoCode: promo.code,
+      pointsToRedeem: 5,
+      taxRate: 7,
+    });
+    expect(Number(draft.totalAmount)).toBe(69.55);
+
+    // 200 - 20 - 20 - 5 = 155, plus 7% tax.
+    const edited = await orders.updateDraftItems(
+      draft.id,
+      {
+        updatedAt: draft.updatedAt.toISOString(),
+        items: [{ id: draft.items[0].id, productId, quantity: 4 }],
+      },
+      userId,
+      Role.OWNER,
+    );
+    expect(Number(edited.totalAmount)).toBe(165.85);
+
+    // The single-item endpoints price the draft the same way.
+    const items = app.get(SalesOrderItemsService);
+    const extra = await items.create(
+      { salesOrderId: draft.id, productId, quantity: 2 },
+      userId,
+    );
+    const saved = () =>
+      prisma.salesOrder.findUniqueOrThrow({ where: { id: draft.id } });
+    expect(Number((await saved()).totalAmount)).toBe(262.15);
+    await items.remove(extra.id, userId);
+    await items.update(draft.items[0].id, { quantity: 2 }, userId);
+    const restored = await saved();
+    expect(Number(restored.subtotal)).toBe(100);
+    expect(Number(restored.discountAmount)).toBe(35);
+    expect(Number(restored.taxAmount)).toBe(4.55);
+    expect(Number(restored.totalAmount)).toBe(69.55);
   });
 
   it('retries transactions that PostgreSQL stops because of a deadlock', async () => {

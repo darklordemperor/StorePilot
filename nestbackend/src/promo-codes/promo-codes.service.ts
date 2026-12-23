@@ -55,13 +55,20 @@ export function computePromoDiscount(
     );
   }
 
-  const val = new Decimal(promo.value);
-  const rawDiscount =
+  return promoDiscountFor(promo, subtotal);
+}
+
+/** The discount alone, for an order that already claimed the promo. */
+export function promoDiscountFor(
+  promo: { type: PromoDiscountType; value: Decimal | string | number },
+  subtotal: Decimal,
+): Decimal {
+  const value = new Decimal(promo.value);
+  const discount =
     promo.type === PromoDiscountType.PERCENTAGE
-      ? subtotal.mul(val).div(100)
-      : val;
-  const capped = rawDiscount.greaterThan(subtotal) ? subtotal : rawDiscount;
-  return capped.toDecimalPlaces(2);
+      ? subtotal.mul(value).div(100)
+      : value;
+  return Decimal.min(discount, subtotal).toDecimalPlaces(2);
 }
 
 @Injectable()

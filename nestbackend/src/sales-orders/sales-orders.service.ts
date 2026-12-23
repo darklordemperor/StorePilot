@@ -34,6 +34,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { lockPromoCode } from '../promo-codes/lock-promo-code';
 import { computePromoDiscount } from '../promo-codes/promo-codes.service';
+import { calculateSaleTotals, repriceDraft } from './sale-totals';
 import { StatisticsService } from '../statistics/statistics.service';
 import { EventsService } from '../events/events.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
@@ -247,18 +248,15 @@ export class SalesOrdersService {
             'Discount cannot exceed order subtotal',
           );
         }
-        const discountAmount = Math.min(
+        const taxRate = dto.taxRate ?? 0;
+        const totals = calculateSaleTotals({
           subtotal,
-          Math.round((manualDiscount + promoDiscount + pointsToRedeem) * 100) /
-            100,
-        );
-        const taxable = Math.max(
-          0,
-          Math.round((subtotal - discountAmount) * 100) / 100,
-        );
-        const taxAmount =
-          Math.round(taxable * ((dto.taxRate ?? 0) / 100) * 100) / 100;
-        const totalAmount = Math.round((taxable + taxAmount) * 100) / 100;
+          manualDiscount,
+          promoDiscount,
+          pointsRedeemed: pointsToRedeem,
+          taxRate,
+        });
+        const { totalAmount } = totals;
         const splitPayments = dto.payments?.length
           ? dto.payments.map((payment) => ({
               method: payment.method,
@@ -295,10 +293,9 @@ export class SalesOrdersService {
             orderNumber: dto.orderNumber,
             receiptToken: randomBytes(18).toString('base64url'),
             status,
-            subtotal,
-            discountAmount,
-            taxAmount,
-            totalAmount,
+            ...totals,
+            manualDiscount,
+            taxRate,
             paymentMethod,
             promoCodeId,
             pointsRedeemed: pointsToRedeem,
@@ -1052,7 +1049,7 @@ export class SalesOrdersService {
         [];
       const create: Prisma.SalesOrderItemUncheckedCreateWithoutSalesOrderInput[] =
         [];
-      let totalAmount = new Decimal(0);
+      let subtotal = new Decimal(0);
       for (const item of dto.items) {
         const unitPrice = item.id
           ? existingItems.get(item.id)!.unitPrice
@@ -1060,7 +1057,7 @@ export class SalesOrdersService {
         const lineTotal = unitPrice
           .times(item.quantity)
           .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-        totalAmount = totalAmount.plus(lineTotal);
+        subtotal = subtotal.plus(lineTotal);
         if (item.id) {
           update.push({
             where: { id: item.id },
@@ -1080,7 +1077,7 @@ export class SalesOrdersService {
       const updated = await tx.salesOrder.update({
         where: { id },
         data: {
-          totalAmount,
+          ...(await repriceDraft(tx, order, subtotal)),
           updatedAt: new Date(
             Math.max(Date.now(), order.updatedAt.getTime() + 1),
           ),

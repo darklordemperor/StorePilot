@@ -6,6 +6,7 @@ import {
   lockSalesOrder,
   lockSalesOrderForItem,
 } from '../sales-orders/lock-sales-order';
+import { saveDraftTotals } from '../sales-orders/sale-totals';
 import { CreateSalesOrderItemRecordDto } from './dto/create-sales-order-item-record.dto';
 import { UpdateSalesOrderItemDto } from './dto/update-sales-order-item.dto';
 
@@ -52,10 +53,7 @@ export class SalesOrderItemsService {
         include: { product: true, salesOrder: true },
       });
 
-      const updated = await tx.salesOrder.update({
-        where: { id: dto.salesOrderId },
-        data: { totalAmount: { increment: lineTotal } },
-      });
+      const updated = await saveDraftTotals(tx, order);
       await recordSaleActivity(
         tx,
         'SALE_EDITED',
@@ -103,8 +101,6 @@ export class SalesOrderItemsService {
       const quantity = dto.quantity ?? existing.quantity;
       const unitPrice = dto.unitPrice ?? Number(existing.unitPrice);
       const lineTotal = Math.round(quantity * unitPrice * 100) / 100;
-      const diff =
-        Math.round((lineTotal - Number(existing.lineTotal)) * 100) / 100;
 
       if (lineTotal < 0) {
         throw new BadRequestException('Line total cannot be negative');
@@ -116,10 +112,7 @@ export class SalesOrderItemsService {
         include: { product: true, salesOrder: true },
       });
 
-      const updated = await tx.salesOrder.update({
-        where: { id: existing.salesOrderId },
-        data: { totalAmount: { increment: diff } },
-      });
+      const updated = await saveDraftTotals(tx, existing.salesOrder);
       if (
         quantity !== existing.quantity ||
         unitPrice !== Number(existing.unitPrice)
@@ -156,10 +149,7 @@ export class SalesOrderItemsService {
         include: { product: true, salesOrder: true },
       });
 
-      const updated = await tx.salesOrder.update({
-        where: { id: existing.salesOrderId },
-        data: { totalAmount: { decrement: existing.lineTotal } },
-      });
+      const updated = await saveDraftTotals(tx, existing.salesOrder);
       await recordSaleActivity(
         tx,
         'SALE_EDITED',

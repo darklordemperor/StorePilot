@@ -1,3 +1,4 @@
+import { Decimal } from '@prisma/client/runtime/client';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import type { PrismaService } from '../prisma/prisma.service';
 import { SalesOrderItemsService } from './sales-order-items.service';
@@ -50,6 +51,11 @@ describe('SalesOrderItemsService', () => {
       branchId: 'b-1',
       status: SalesOrderStatus.DRAFT,
       totalAmount: 20,
+      promoCodeId: null,
+      pointsRedeemed: 0,
+      discountAmount: new Decimal(5),
+      manualDiscount: new Decimal(5),
+      taxRate: new Decimal(10),
       updatedAt: new Date(),
     };
     const item = {
@@ -80,6 +86,9 @@ describe('SalesOrderItemsService', () => {
           .fn()
           .mockResolvedValue({ ...item, quantity: 3, lineTotal: 30 }),
         delete: jest.fn().mockResolvedValue(item),
+        aggregate: jest
+          .fn()
+          .mockResolvedValue({ _sum: { lineTotal: new Decimal(30) } }),
       },
       activityEvent: { create: jest.fn() },
     };
@@ -102,6 +111,15 @@ describe('SalesOrderItemsService', () => {
     await expect(
       service.update('item-1', { quantity: 3 }, 'u-1'),
     ).resolves.toMatchObject({ quantity: 3, lineTotal: 30 });
+    expect(tx.salesOrder.update).toHaveBeenLastCalledWith({
+      where: { id: 'o-1' },
+      data: {
+        subtotal: 30,
+        discountAmount: 5,
+        taxAmount: 2.5,
+        totalAmount: 27.5,
+      },
+    });
     await expect(service.remove('item-1', 'u-1')).resolves.toBe(item);
 
     expect(() => service.update('item-1', { quantity: 0 }, 'u-1')).toThrow(
