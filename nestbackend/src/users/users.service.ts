@@ -157,7 +157,7 @@ export class UsersService {
         await tx.passwordResetToken.deleteMany({ where: { userId: id } });
       }
 
-      if (dto.isBanned) {
+      if (dto.isBanned || dto.password) {
         await tx.refreshToken.updateMany({
           where: { userId: id, revokedAt: null },
           data: { revokedAt: new Date() },

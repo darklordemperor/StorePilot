@@ -116,7 +116,21 @@ describe('UsersService', () => {
     });
   });
 
-  it('does not revoke refresh tokens when updating non-ban fields', async () => {
+  it('signs the user out everywhere when an owner sets a new password', async () => {
+    prisma.user.update.mockResolvedValue({ id: 'user-1', isBanned: false });
+    tx.$queryRaw.mockResolvedValue([
+      { role: Role.STAFF, isBanned: false, storeId: null, branchId: null },
+    ]);
+
+    await service.update('user-1', { password: 'new-pass-1' }, 'owner-1');
+
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'user-1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) as unknown },
+    });
+  });
+
+  it('keeps the user signed in when neither the password nor the ban changes', async () => {
     const updatedUser = {
       id: 'user-1',
       email: 'user@storepilot.local',

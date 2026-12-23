@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PasswordResetService } from '../src/auth/password-reset.service';
 import { sendEmail } from '../src/notifications/smtp-client';
+import { Role } from '../src/generated/prisma/enums';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 jest.mock('../src/notifications/smtp-client', () => ({
@@ -18,6 +19,8 @@ const describeWithDatabase = databaseUrl ? describe : describe.skip;
 
 describeWithDatabase('Password reset (e2e)', () => {
   const email = `reset-${randomUUID()}@storepilot.test`;
+  const ownerEmail = `owner-${email}`;
+  const staffEmail = `staff-${email}`;
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -48,7 +51,9 @@ describeWithDatabase('Password reset (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma?.user.deleteMany({ where: { email } });
+    await prisma?.user.deleteMany({
+      where: { email: { in: [email, ownerEmail, staffEmail] } },
+    });
     await app?.close();
   });
 
@@ -90,5 +95,46 @@ describeWithDatabase('Password reset (e2e)', () => {
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
     expect((await reset(token, 'new-pass-3')).status).toBe(400);
+  });
+
+  it('signs a user out when an owner sets a new password for them', async () => {
+    const [owner, staff] = await Promise.all(
+      [ownerEmail, staffEmail].map(async (address) => {
+        const registered = await post('register', {
+          email: address,
+          password: 'old-pass-1',
+        });
+        return registered.body as {
+          refreshToken: string;
+          user: { id: string };
+        };
+      }),
+    );
+    await prisma.user.update({
+      where: { id: owner.user.id },
+      data: { role: Role.OWNER },
+    });
+    const ownerLogin = await post('login', {
+      email: ownerEmail,
+      password: 'old-pass-1',
+    });
+    const { accessToken } = ownerLogin.body as { accessToken: string };
+    const update = (data: object) =>
+      request(app.getHttpServer() as Server)
+        .patch(`/users/${staff.user.id}`)
+        .auth(accessToken, { type: 'bearer' })
+        .send(data);
+    const refresh = (refreshToken: string) => post('refresh', { refreshToken });
+
+    // Other changes keep the session.
+    expect((await update({ name: 'New name' })).status).toBe(200);
+    const renewed = await refresh(staff.refreshToken);
+    expect(renewed.status).toBe(201);
+
+    expect((await update({ password: 'new-pass-1' })).status).toBe(200);
+    const { refreshToken } = renewed.body as { refreshToken: string };
+    expect((await refresh(refreshToken)).status).toBe(401);
+    const signIn = { email: staffEmail, password: 'new-pass-1' };
+    expect((await post('login', signIn)).status).toBe(201);
   });
 });
