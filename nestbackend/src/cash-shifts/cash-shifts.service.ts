@@ -14,6 +14,7 @@ import {
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
 import {
+  assertBranchAccess,
   assertStoreAccess,
   resolveTenantStoreId,
 } from '../common/tenant-scope';
@@ -29,18 +30,21 @@ import {
   CashShiftQueryDto,
   CloseCashShiftDto,
   OpenCashShiftDto,
+  ReviewCashShiftDto,
 } from './dto/cash-shift.dto';
 import { joinCashShift, lockCashShift } from './shift-lock';
 import {
   calculateShiftTotals,
   shiftOrderSelect,
   shiftOrdersWhere,
+  unreviewedVariance,
 } from './shift-totals';
 
 const shiftInclude = {
   branch: { select: { id: true, name: true, storeId: true } },
   openedBy: { select: PUBLIC_USER_SELECT },
   closedBy: { select: PUBLIC_USER_SELECT },
+  reviewedBy: { select: PUBLIC_USER_SELECT },
   movements: {
     orderBy: { createdAt: 'asc' as const },
     include: { user: { select: PUBLIC_USER_SELECT } },
@@ -66,6 +70,7 @@ export class CashShiftsService {
         status: query.status,
         branchId: query.branchId,
         branch: storeId ? { storeId } : undefined,
+        AND: query.needsReview ? unreviewedVariance : undefined,
       },
       include: shiftInclude,
       orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
@@ -215,6 +220,60 @@ export class CashShiftsService {
         });
         return updated;
       });
+  }
+
+  /** Ends the alert for cash that did not match. The first review counts. */
+  async review(id: string, dto: ReviewCashShiftDto, user: CurrentUser) {
+    const { shift, reviewed } = await this.prisma.$transaction(async (tx) => {
+      const target = await tx.cashShift.findUnique({
+        where: { id },
+        include: { branch: { select: { name: true, storeId: true } } },
+      });
+      if (!target) {
+        throw new NotFoundException(`Cash shift ${id} not found`);
+      }
+      assertStoreAccess(user, target.branch.storeId);
+      assertBranchAccess(user, target.branchId);
+      if (target.status !== CashShiftStatus.CLOSED) {
+        throw new BadRequestException('Close the cash shift before the review');
+      }
+      if (!target.variance || new Decimal(target.variance).isZero()) {
+        throw new BadRequestException('The cash of this shift matched');
+      }
+
+      const reviewNote = dto.note?.trim() || null;
+      const { count } = await tx.cashShift.updateMany({
+        where: { id, reviewedAt: null },
+        data: {
+          reviewedAt: new Date(),
+          reviewedById: user.userId,
+          reviewNote,
+        },
+      });
+      if (count) {
+        await recordCashShiftActivity(tx, 'CASH_SHIFT_REVIEWED', user.userId, {
+          id,
+          branchId: target.branchId,
+          branchName: target.branch.name,
+          amount: target.variance,
+          note: reviewNote,
+        });
+      }
+      return {
+        shift: await tx.cashShift.findUniqueOrThrow({
+          where: { id },
+          include: shiftInclude,
+        }),
+        reviewed: count > 0,
+      };
+    });
+    if (reviewed) {
+      this.eventsService?.emit(shift.branch.storeId, 'CASH_SHIFT_REVIEWED', {
+        shiftId: id,
+        branchId: shift.branchId,
+      });
+    }
+    return shift;
   }
 
   async addMovement(

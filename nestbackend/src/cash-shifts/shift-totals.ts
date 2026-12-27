@@ -1,6 +1,6 @@
 import { Decimal } from '@prisma/client/runtime/client';
 import type { Prisma } from '../generated/prisma/client';
-import { PaymentMethod } from '../generated/prisma/enums';
+import { CashShiftStatus, PaymentMethod } from '../generated/prisma/enums';
 
 type Money = Prisma.Decimal | string | number;
 
@@ -15,6 +15,13 @@ export interface ShiftOrder {
   payments: { method: PaymentMethod; amount: Money }[];
   refunds: { amount: Money; toGiftCard: boolean; createdAt: Date }[];
 }
+
+/** Closed shifts whose cash did not match and that no one has looked into. */
+export const unreviewedVariance = {
+  status: CashShiftStatus.CLOSED,
+  variance: { not: 0 },
+  reviewedAt: null,
+} satisfies Prisma.CashShiftWhereInput;
 
 export const shiftOrderSelect = {
   paymentMethod: true,

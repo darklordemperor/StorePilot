@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -51,6 +52,24 @@ export class CashShiftQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(CashShiftStatus)
   status?: CashShiftStatus;
+
+  @ApiPropertyOptional({
+    description: 'Only shifts whose cash did not match and is not reviewed yet',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  needsReview?: boolean;
+}
+
+export class ReviewCashShiftDto {
+  @ApiPropertyOptional({ maxLength: 300 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
 }
 
 export class AddCashShiftMovementDto {

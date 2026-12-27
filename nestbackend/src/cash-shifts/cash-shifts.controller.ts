@@ -27,6 +27,7 @@ import {
   CashShiftQueryDto,
   CloseCashShiftDto,
   OpenCashShiftDto,
+  ReviewCashShiftDto,
 } from './dto/cash-shift.dto';
 
 @ApiTags('Cash Shifts')
@@ -66,6 +67,19 @@ export class CashShiftsController {
     @CurrentUser() user: CurrentUserType,
   ) {
     return this.cashShiftsService.close(id, dto, user);
+  }
+
+  @Patch(':id/review')
+  @Roles(Role.OWNER, Role.MANAGER)
+  @ApiOperation({
+    summary: 'Mark a closed shift whose cash did not match as reviewed',
+  })
+  review(
+    @Param('id') id: string,
+    @Body() dto: ReviewCashShiftDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.cashShiftsService.review(id, dto, user);
   }
 
   @Post(':id/movements')

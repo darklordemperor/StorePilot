@@ -46,6 +46,7 @@ describe('CashShiftsService', () => {
         findUniqueOrThrow: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn(),
       },
       cashShiftMovement: { create: jest.fn() },
       salesOrder: { findMany: jest.fn() },
@@ -66,6 +67,52 @@ describe('CashShiftsService', () => {
       tx,
     };
   }
+
+  describe('review', () => {
+    const closed = {
+      id: 'cs-1',
+      branchId: 'b-1',
+      status: CashShiftStatus.CLOSED,
+      variance: '-20.00',
+      branch: { name: 'Main', storeId: 's-1' },
+    };
+
+    it('records who looked into cash that did not match, once', async () => {
+      const { service, tx } = makeService();
+      tx.cashShift.findUnique.mockResolvedValue(closed);
+      tx.cashShift.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+
+      await service.review('cs-1', { note: ' Wrong change ' }, actor);
+      await service.review('cs-1', {}, actor);
+
+      expect(tx.cashShift.updateMany).toHaveBeenNthCalledWith(1, {
+        where: { id: 'cs-1', reviewedAt: null },
+        data: {
+          reviewedAt: expect.any(Date) as Date,
+          reviewedById: 'u-1',
+          reviewNote: 'Wrong change',
+        },
+      });
+      expect(tx.activityEvent.create).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['an open shift', { status: CashShiftStatus.OPEN }, 'Close the cash'],
+      ['cash that matched', { variance: '0.00' }, 'matched'],
+      [
+        'a shift of another store',
+        { branch: { name: 'Main', storeId: 's-2' } },
+        'do not have access',
+      ],
+    ])('refuses %s', async (_name, extra, message) => {
+      const { service, tx } = makeService();
+      tx.cashShift.findUnique.mockResolvedValue({ ...closed, ...extra });
+      await expect(service.review('cs-1', {}, actor)).rejects.toThrow(message);
+      expect(tx.cashShift.updateMany).not.toHaveBeenCalled();
+    });
+  });
 
   it('lists shifts scoped to the user tenant store', async () => {
     const { service, prisma } = makeService();
