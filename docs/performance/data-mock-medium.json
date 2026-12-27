@@ -1,0 +1,758 @@
+{
+  "byStore": [
+    {
+      "name": "City Pantry",
+      "orders": 50000,
+      "netTHB": "16629588.85",
+      "units": 946140,
+      "valid": true
+    },
+    {
+      "name": "Corner Shop",
+      "orders": 50000,
+      "netTHB": "16735009.69",
+      "units": 945965,
+      "valid": true
+    },
+    {
+      "name": "Orchard",
+      "orders": 50000,
+      "netTHB": "16651449.85",
+      "units": 945843,
+      "valid": true
+    },
+    {
+      "name": "Region 10",
+      "orders": 50000,
+      "netTHB": "16658263.26",
+      "units": 946688,
+      "valid": true
+    },
+    {
+      "name": "Region 11",
+      "orders": 50000,
+      "netTHB": "16631870.65",
+      "units": 946354,
+      "valid": true
+    },
+    {
+      "name": "Region 12",
+      "orders": 50000,
+      "netTHB": "16714243.94",
+      "units": 945800,
+      "valid": true
+    },
+    {
+      "name": "Region 13",
+      "orders": 50000,
+      "netTHB": "16613690.75",
+      "units": 945906,
+      "valid": true
+    },
+    {
+      "name": "Region 14",
+      "orders": 50000,
+      "netTHB": "16737677.51",
+      "units": 945567,
+      "valid": true
+    },
+    {
+      "name": "Region 15",
+      "orders": 50000,
+      "netTHB": "16613787.65",
+      "units": 945573,
+      "valid": true
+    },
+    {
+      "name": "Region 16",
+      "orders": 50000,
+      "netTHB": "16664081.51",
+      "units": 945776,
+      "valid": true
+    },
+    {
+      "name": "Region 17",
+      "orders": 50000,
+      "netTHB": "16740684.44",
+      "units": 945911,
+      "valid": true
+    },
+    {
+      "name": "Region 18",
+      "orders": 50000,
+      "netTHB": "16653458.70",
+      "units": 945865,
+      "valid": true
+    },
+    {
+      "name": "Region 19",
+      "orders": 50000,
+      "netTHB": "16721091.66",
+      "units": 945095,
+      "valid": true
+    },
+    {
+      "name": "Region 20",
+      "orders": 50000,
+      "netTHB": "16699406.88",
+      "units": 945889,
+      "valid": true
+    },
+    {
+      "name": "Region 6",
+      "orders": 50000,
+      "netTHB": "16643065.00",
+      "units": 946088,
+      "valid": true
+    },
+    {
+      "name": "Region 7",
+      "orders": 50000,
+      "netTHB": "16604702.66",
+      "units": 946420,
+      "valid": true
+    },
+    {
+      "name": "Region 8",
+      "orders": 50000,
+      "netTHB": "16648285.06",
+      "units": 946070,
+      "valid": true
+    },
+    {
+      "name": "Region 9",
+      "orders": 50000,
+      "netTHB": "16591421.09",
+      "units": 946628,
+      "valid": true
+    },
+    {
+      "name": "River Cafe",
+      "orders": 50000,
+      "netTHB": "16660067.69",
+      "units": 946204,
+      "valid": true
+    },
+    {
+      "name": "Sunrise",
+      "orders": 50000,
+      "netTHB": "16595073.08",
+      "units": 946420,
+      "valid": true
+    }
+  ],
+  "profile": "medium",
+  "batch": 500,
+  "workers": 2,
+  "seed": 42,
+  "endDay": "2026-12-26",
+  "summaries": [
+    {
+      "store": 0,
+      "groups": {
+        "weekend": 16718,
+        "weekday": 23111,
+        "holiday": 1923,
+        "campaign": 8248
+      },
+      "firstVisits": 3891,
+      "repeats": 36205,
+      "categories": [
+        49898,
+        20124,
+        20073,
+        20019,
+        19957,
+        20080
+      ],
+      "metrics": {
+        "repeat": 0.90295790103751,
+        "inactive": 0.2218,
+        "regional": 0.33231879907559725,
+        "slow": 0.00978348462547702,
+        "repeatInterval": 0.8349399254246651,
+        "weekend": 1.7056503055050114,
+        "campaign": 2.220626060702215,
+        "holiday": 1.8638397299987022
+      }
+    },
+    {
+      "store": 1,
+      "groups": {
+        "weekend": 16628,
+        "weekday": 23285,
+        "holiday": 1862,
+        "campaign": 8225
+      },
+      "firstVisits": 3890,
+      "repeats": 36176,
+      "categories": [
+        20153,
+        50330,
+        19842,
+        19989,
+        19832,
+        20117
+      ],
+      "metrics": {
+        "repeat": 0.9029101981730145,
+        "inactive": 0.22199999999999998,
+        "regional": 0.33494606123929377,
+        "slow": 0.01018880229996739,
+        "repeatInterval": 0.8363832375055286,
+        "weekend": 1.6837910107026208,
+        "campaign": 2.1978860973922174,
+        "holiday": 1.7912304058406698
+      }
+    },
+    {
+      "store": 2,
+      "groups": {
+        "weekend": 16637,
+        "weekday": 23194,
+        "holiday": 1894,
+        "campaign": 8275
+      },
+      "firstVisits": 3891,
+      "repeats": 36092,
+      "categories": [
+        20067,
+        20087,
+        50162,
+        20058,
+        20008,
+        20018
+      ],
+      "metrics": {
+        "repeat": 0.9026836405472326,
+        "inactive": 0.2218,
+        "regional": 0.33352393617021275,
+        "slow": 0.010132978723404256,
+        "repeatInterval": 0.8349772802837194,
+        "weekend": 1.691312181462538,
+        "campaign": 2.219922776963391,
+        "holiday": 1.8291627144951281
+      }
+    },
+    {
+      "store": 3,
+      "groups": {
+        "weekend": 16797,
+        "weekday": 23283,
+        "holiday": 1757,
+        "campaign": 8163
+      },
+      "firstVisits": 3891,
+      "repeats": 36127,
+      "categories": [
+        19959,
+        20074,
+        20180,
+        50320,
+        19967,
+        19998
+      ],
+      "metrics": {
+        "repeat": 0.9027687540606727,
+        "inactive": 0.2218,
+        "regional": 0.33435660274555146,
+        "slow": 0.009780860875227579,
+        "repeatInterval": 0.8379882082652863,
+        "weekend": 1.701050461484209,
+        "campaign": 2.1815058196967745,
+        "holiday": 1.6903663617231455
+      }
+    },
+    {
+      "store": 4,
+      "groups": {
+        "weekend": 16627,
+        "weekday": 23417,
+        "holiday": 1822,
+        "campaign": 8134
+      },
+      "firstVisits": 3893,
+      "repeats": 36196,
+      "categories": [
+        20275,
+        20199,
+        20018,
+        19947,
+        50181,
+        19876
+      ],
+      "metrics": {
+        "repeat": 0.9028910673750904,
+        "inactive": 0.22140000000000004,
+        "regional": 0.3334374335530512,
+        "slow": 0.010246119498192643,
+        "repeatInterval": 0.8328820864183888,
+        "weekend": 1.674198906327612,
+        "campaign": 2.161316802133303,
+        "holiday": 1.7428705641200837
+      }
+    },
+    {
+      "store": 5,
+      "groups": {
+        "weekend": 16728,
+        "weekday": 23130,
+        "holiday": 1922,
+        "campaign": 8220
+      },
+      "firstVisits": 3870,
+      "repeats": 36119,
+      "categories": [
+        19787,
+        19941,
+        20188,
+        20060,
+        20009,
+        50406
+      ],
+      "metrics": {
+        "repeat": 0.9032233864312686,
+        "inactive": 0.22599999999999998,
+        "regional": 0.3351663330917409,
+        "slow": 0.01009368911703493,
+        "repeatInterval": 0.8311968769899499,
+        "weekend": 1.705268619018363,
+        "campaign": 2.211269635394149,
+        "holiday": 1.861340250756593
+      }
+    },
+    {
+      "store": 6,
+      "groups": {
+        "weekend": 16783,
+        "weekday": 23236,
+        "holiday": 1838,
+        "campaign": 8143
+      },
+      "firstVisits": 3887,
+      "repeats": 36186,
+      "categories": [
+        49727,
+        19990,
+        19983,
+        20020,
+        19912,
+        20003
+      ],
+      "metrics": {
+        "repeat": 0.9030020213111072,
+        "inactive": 0.22260000000000002,
+        "regional": 0.3323219834931667,
+        "slow": 0.010131319544224278,
+        "repeatInterval": 0.8318134085005251,
+        "weekend": 1.7030705529532215,
+        "campaign": 2.180562728333429,
+        "holiday": 1.7718712342916165
+      }
+    },
+    {
+      "store": 7,
+      "groups": {
+        "weekend": 16834,
+        "weekday": 23108,
+        "holiday": 1848,
+        "campaign": 8210
+      },
+      "firstVisits": 3882,
+      "repeats": 36157,
+      "categories": [
+        20032,
+        50209,
+        20047,
+        20103,
+        20060,
+        19964
+      ],
+      "metrics": {
+        "repeat": 0.9030445315817078,
+        "inactive": 0.22360000000000002,
+        "regional": 0.33380314463318156,
+        "slow": 0.009766313200146263,
+        "repeatInterval": 0.8363525734989076,
+        "weekend": 1.7177081530205986,
+        "campaign": 2.2106822072202026,
+        "holiday": 1.7913796087934915
+      }
+    },
+    {
+      "store": 8,
+      "groups": {
+        "weekend": 16676,
+        "weekday": 23352,
+        "holiday": 1836,
+        "campaign": 8136
+      },
+      "firstVisits": 3884,
+      "repeats": 36208,
+      "categories": [
+        20113,
+        20060,
+        49920,
+        19874,
+        19819,
+        19925
+      ],
+      "metrics": {
+        "repeat": 0.9031228175197047,
+        "inactive": 0.22319999999999995,
+        "regional": 0.3334424324197955,
+        "slow": 0.009264516301407379,
+        "repeatInterval": 0.8379087494476359,
+        "weekend": 1.6838066388994068,
+        "campaign": 2.1678657074340526,
+        "holiday": 1.7611510791366907
+      }
+    },
+    {
+      "store": 9,
+      "groups": {
+        "weekend": 16787,
+        "weekday": 23296,
+        "holiday": 1847,
+        "campaign": 8070
+      },
+      "firstVisits": 3888,
+      "repeats": 36031,
+      "categories": [
+        19832,
+        20346,
+        19923,
+        50300,
+        20237,
+        20103
+      ],
+      "metrics": {
+        "repeat": 0.9026027706104862,
+        "inactive": 0.22240000000000004,
+        "regional": 0.3336849297802191,
+        "slow": 0.009811531036678806,
+        "repeatInterval": 0.8347811606672032,
+        "weekend": 1.6990890688259108,
+        "campaign": 2.155448717948718,
+        "holiday": 1.7759615384615384
+      }
+    },
+    {
+      "store": 10,
+      "groups": {
+        "weekend": 16678,
+        "weekday": 23317,
+        "holiday": 1778,
+        "campaign": 8227
+      },
+      "firstVisits": 3896,
+      "repeats": 36145,
+      "categories": [
+        20049,
+        20248,
+        20069,
+        19850,
+        50178,
+        20049
+      ],
+      "metrics": {
+        "repeat": 0.9026997327739067,
+        "inactive": 0.2208,
+        "regional": 0.3335349600845503,
+        "slow": 0.009797730701993445,
+        "repeatInterval": 0.8341679347074284,
+        "weekend": 1.6865363649291347,
+        "campaign": 2.1954034490810233,
+        "holiday": 1.70807565295707
+      }
+    },
+    {
+      "store": 11,
+      "groups": {
+        "weekend": 16720,
+        "weekday": 23221,
+        "holiday": 1859,
+        "campaign": 8200
+      },
+      "firstVisits": 3904,
+      "repeats": 36089,
+      "categories": [
+        20129,
+        19964,
+        20128,
+        19684,
+        19988,
+        50220
+      ],
+      "metrics": {
+        "repeat": 0.9023829170104768,
+        "inactive": 0.21919999999999995,
+        "regional": 0.33454797385969237,
+        "slow": 0.009492848720630458,
+        "repeatInterval": 0.8342708304469506,
+        "weekend": 1.6977735670298437,
+        "campaign": 2.197244831067664,
+        "holiday": 1.7932733301752726
+      }
+    },
+    {
+      "store": 12,
+      "groups": {
+        "weekend": 16624,
+        "weekday": 23273,
+        "holiday": 1886,
+        "campaign": 8217
+      },
+      "firstVisits": 3863,
+      "repeats": 36059,
+      "categories": [
+        49983,
+        20237,
+        20026,
+        20155,
+        19835,
+        19933
+      ],
+      "metrics": {
+        "repeat": 0.9032363108060718,
+        "inactive": 0.22740000000000005,
+        "regional": 0.33284499463937295,
+        "slow": 0.009515945368218474,
+        "repeatInterval": 0.8333564436063119,
+        "weekend": 1.6842539468595867,
+        "campaign": 2.1968805053065785,
+        "holiday": 1.8152537274953808
+      }
+    },
+    {
+      "store": 13,
+      "groups": {
+        "weekend": 16651,
+        "weekday": 23274,
+        "holiday": 1895,
+        "campaign": 8180
+      },
+      "firstVisits": 3899,
+      "repeats": 36155,
+      "categories": [
+        20024,
+        50522,
+        19859,
+        19749,
+        19816,
+        20198
+      ],
+      "metrics": {
+        "repeat": 0.9026564138413142,
+        "inactive": 0.22019999999999995,
+        "regional": 0.3364365244259762,
+        "slow": 0.010015449363379681,
+        "repeatInterval": 0.8363988383349468,
+        "weekend": 1.686916957255216,
+        "campaign": 2.1868942931072346,
+        "holiday": 1.8238377588725618
+      }
+    },
+    {
+      "store": 14,
+      "groups": {
+        "weekend": 16889,
+        "weekday": 22922,
+        "holiday": 1901,
+        "campaign": 8288
+      },
+      "firstVisits": 3889,
+      "repeats": 36182,
+      "categories": [
+        19708,
+        20056,
+        50131,
+        20031,
+        19871,
+        19636
+      ],
+      "metrics": {
+        "repeat": 0.9029472685982382,
+        "inactive": 0.22219999999999995,
+        "regional": 0.3354747612642455,
+        "slow": 0.010319005842083074,
+        "repeatInterval": 0.83433751589188,
+        "weekend": 1.7373040838725382,
+        "campaign": 2.2497939873387045,
+        "holiday": 1.8577087514178519
+      }
+    },
+    {
+      "store": 15,
+      "groups": {
+        "weekend": 16711,
+        "weekday": 23239,
+        "holiday": 1886,
+        "campaign": 8164
+      },
+      "firstVisits": 3890,
+      "repeats": 35943,
+      "categories": [
+        19851,
+        19838,
+        19828,
+        49986,
+        20170,
+        20053
+      ],
+      "metrics": {
+        "repeat": 0.9023422790148872,
+        "inactive": 0.22199999999999998,
+        "regional": 0.3338498323604451,
+        "slow": 0.010004942361380121,
+        "repeatInterval": 0.8338480371699636,
+        "weekend": 1.6955453740422746,
+        "campaign": 2.1859039641216156,
+        "holiday": 1.8179095486036405
+      }
+    },
+    {
+      "store": 16,
+      "groups": {
+        "weekend": 16721,
+        "weekday": 22964,
+        "holiday": 1867,
+        "campaign": 8448
+      },
+      "firstVisits": 3884,
+      "repeats": 36042,
+      "categories": [
+        20200,
+        19870,
+        20337,
+        20081,
+        49825,
+        19892
+      ],
+      "metrics": {
+        "repeat": 0.9027200320593097,
+        "inactive": 0.22319999999999995,
+        "regional": 0.3317133251223328,
+        "slow": 0.0098065976498785,
+        "repeatInterval": 0.8354142389434549,
+        "weekend": 1.7168767590461957,
+        "campaign": 2.2890321082273704,
+        "holiday": 1.821146141787145
+      }
+    },
+    {
+      "store": 17,
+      "groups": {
+        "weekend": 16668,
+        "weekday": 23320,
+        "holiday": 1850,
+        "campaign": 8162
+      },
+      "firstVisits": 3888,
+      "repeats": 36210,
+      "categories": [
+        19655,
+        20277,
+        20309,
+        19895,
+        19969,
+        49894
+      ],
+      "metrics": {
+        "repeat": 0.9030375579829418,
+        "inactive": 0.22240000000000004,
+        "regional": 0.33262888419256126,
+        "slow": 0.00988006586710578,
+        "repeatInterval": 0.8378900856117095,
+        "weekend": 1.6853082964701633,
+        "campaign": 2.1777777777777776,
+        "holiday": 1.7770154373927958
+      }
+    },
+    {
+      "store": 18,
+      "groups": {
+        "weekend": 16648,
+        "weekday": 23432,
+        "holiday": 1827,
+        "campaign": 8093
+      },
+      "firstVisits": 3887,
+      "repeats": 36105,
+      "categories": [
+        49936,
+        19904,
+        20122,
+        19895,
+        19893,
+        19968
+      ],
+      "metrics": {
+        "repeat": 0.9028055611122224,
+        "inactive": 0.22260000000000002,
+        "regional": 0.33353371004154475,
+        "slow": 0.010078948423035307,
+        "repeatInterval": 0.8320177260767206,
+        "weekend": 1.6752403371008606,
+        "campaign": 2.1490459390766663,
+        "holiday": 1.7465346534653463
+      }
+    },
+    {
+      "store": 19,
+      "groups": {
+        "weekend": 16953,
+        "weekday": 22966,
+        "holiday": 1864,
+        "campaign": 8217
+      },
+      "firstVisits": 3898,
+      "repeats": 36081,
+      "categories": [
+        19925,
+        50113,
+        20061,
+        20076,
+        20028,
+        20117
+      ],
+      "metrics": {
+        "repeat": 0.902498811876235,
+        "inactive": 0.22040000000000004,
+        "regional": 0.33337546567323045,
+        "slow": 0.009632783395423098,
+        "repeatInterval": 0.834732961946731,
+        "weekend": 1.7405464370671522,
+        "campaign": 2.2262474962988765,
+        "holiday": 1.8180614821910652
+      }
+    }
+  ],
+  "recovery": true,
+  "importMs": 1402381,
+  "walBytes": "23907270448",
+  "planSha256": "0338fbbc27711d40a6d67a996c1573f21ec2d94a0ac17ad594052e6018629eab",
+  "products": 50000,
+  "customers": 100000,
+  "users": 1000,
+  "balances": 500000,
+  "orders": 1000000,
+  "stores": 20,
+  "branches": 200,
+  "completed": 910073,
+  "refunded": 40024,
+  "cancelled": 29960,
+  "drafts": 19943,
+  "guests": 199727,
+  "buyers": 77765,
+  "tenders": 4,
+  "days": 365,
+  "netTHB": "333206919.92",
+  "lines": 3002995,
+  "movements": 5003438,
+  "dailyRows": 7300,
+  "databaseBytes": 5810863127,
+  "violations": 0,
+  "elapsedMs": 1473450,
+  "ordersPerSecond": 678.68
+}
