@@ -1,7 +1,9 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
 import {
   calculateShiftTotals,
   shiftOrderSelect,
+  unreviewedVariance,
 } from '../cash-shifts/shift-totals';
 import { CacheService } from '../common/scale/cache.service';
 import { resolveStoreTimezone, zonedCalendarDay } from '../common/timezone';
@@ -9,8 +11,10 @@ import { findStockLevels, summarizeStock } from '../inventory/stock-levels';
 import { PrismaService } from '../prisma/prisma.service';
 import { SalesOrderStatus } from '../generated/prisma/enums';
 import { resolveFxRate } from '../fx-rates/fx-rates.service';
-import { getBranchPerformance } from './branch-performance';
+import { getBranchPerformance, writtenOffReasons } from './branch-performance';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
+import { getTaxReport } from './tax-report';
+import { withoutTax } from './tax-share';
 
 export type StatisticsPeriod = 'week' | 'month' | 'year';
 
@@ -53,6 +57,10 @@ export class StatisticsService {
     );
   }
 
+  taxReport(query: { year: number; storeId?: string }) {
+    return getTaxReport(this.prisma, query);
+  }
+
   async operationalAlerts(storeId?: string) {
     const branchScope = storeId
       ? { storeId, archivedAt: null }
@@ -62,6 +70,7 @@ export class StatisticsService {
       { lowCount },
       pendingTransfers,
       pendingCounts,
+      varianceCount,
       varianceShifts,
     ] = await Promise.all([
       findStockLevels(this.prisma, { storeId, view: 'low', limit: 5 }),
@@ -78,12 +87,11 @@ export class StatisticsService {
           branch: branchScope,
         },
       }),
+      this.prisma.cashShift.count({
+        where: { ...unreviewedVariance, branch: branchScope },
+      }),
       this.prisma.cashShift.findMany({
-        where: {
-          status: 'CLOSED',
-          variance: { not: 0 },
-          branch: branchScope,
-        },
+        where: { ...unreviewedVariance, branch: branchScope },
         select: {
           id: true,
           variance: true,
@@ -149,27 +157,27 @@ export class StatisticsService {
         detail: `Variance: ${Number(shift.variance ?? 0).toFixed(2)}`,
         branch: shift.branch.name,
         variance: Number(shift.variance ?? 0),
-        href: '/dashboard/cash-shifts',
+        href: '/dashboard/cash-shifts?review=1',
       });
     }
 
     return {
-      total:
-        lowCount + pendingTransfers + pendingCounts + varianceShifts.length,
+      total: lowCount + pendingTransfers + pendingCounts + varianceCount,
       lowStockCount: lowCount,
       pendingTransfers,
       pendingStockCounts: pendingCounts,
-      cashVarianceShifts: varianceShifts.length,
+      cashVarianceShifts: varianceCount,
       items,
     };
   }
 
+  /** Sales and profit without the sales tax, which belongs to the state. */
   async executiveSummary(storeId?: string) {
     const orderWhere = {
       ...(storeId ? { storeId } : {}),
       status: { in: ['COMPLETED' as const, 'REFUNDED' as const] },
     };
-    const [orders, expensesAgg] = await Promise.all([
+    const [orders, expensesAgg, [losses]] = await Promise.all([
       this.prisma.salesOrder.findMany({
         where: orderWhere,
         select: {
@@ -184,20 +192,28 @@ export class StatisticsService {
         where: storeId ? { storeId } : undefined,
         _sum: { amount: true },
       }),
+      this.prisma.$queryRaw<{ value: string }[]>`
+        SELECT COALESCE(SUM(m."quantity" * COALESCE(m."unitCost", 0)), 0)::text AS value
+        FROM "StockMovement" m JOIN "Branch" b ON b."id" = m."branchId"
+        WHERE m."reason"::text = ANY(${writtenOffReasons}::text[])
+          AND (${storeId ?? null}::text IS NULL OR b."storeId" = ${storeId ?? null}::text)
+      `,
     ]);
 
-    let netSales = 0;
-    let totalCogs = 0;
+    let received = new Decimal(0);
+    let sales = new Decimal(0);
+    let cogs = new Decimal(0);
     for (const order of orders) {
-      const net = Number(order.totalAmount) - Number(order.refundedAmount);
-      netSales += net;
+      const kept = new Decimal(order.totalAmount).sub(order.refundedAmount);
+      received = received.add(kept);
+      sales = sales.add(withoutTax(kept, order));
       for (const item of order.items) {
         const activeQty = Math.max(0, item.quantity - item.refundedQuantity);
-        totalCogs += activeQty * Number(item.unitCost ?? 0);
+        cogs = cogs.add(new Decimal(item.unitCost ?? 0).mul(activeQty));
       }
     }
     // Refunds leave the method that a cash shift takes them from, so the
-    // methods add up to the net sales.
+    // methods add up to the net sales and their tax.
     const { byMethod } = calculateShiftTotals(
       orders.map((order) => ({
         ...order,
@@ -207,21 +223,26 @@ export class StatisticsService {
       new Date(8.64e15),
     );
 
-    const operatingExpenses = Number(expensesAgg._sum.amount ?? 0);
-    const grossProfit = netSales - totalCogs;
-    const netProfit = grossProfit - operatingExpenses;
-    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const money = (value: Decimal) => value.toDecimalPlaces(2).toNumber();
+    // Rounded first, so the shown figures add up.
+    const netSales = sales.toDecimalPlaces(2);
+    const totalCogs = cogs.toDecimalPlaces(2);
+    const stockLosses = new Decimal(losses.value).toDecimalPlaces(2);
+    const operatingExpenses = new Decimal(expensesAgg._sum.amount ?? 0);
+    const grossProfit = netSales.sub(totalCogs);
 
     return {
-      netSales: round2(netSales),
-      totalCogs: round2(totalCogs),
-      grossProfit: round2(grossProfit),
-      operatingExpenses: round2(operatingExpenses),
-      netProfit: round2(netProfit),
+      netSales: money(netSales),
+      taxCollected: money(received.sub(netSales)),
+      totalCogs: money(totalCogs),
+      grossProfit: money(grossProfit),
+      stockLosses: money(stockLosses),
+      operatingExpenses: money(operatingExpenses),
+      netProfit: money(grossProfit.sub(stockLosses).sub(operatingExpenses)),
       paymentMix: Object.fromEntries(
         Object.entries(byMethod).map(([method, amount]) => [
           method,
-          round2(amount.toNumber()),
+          money(amount),
         ]),
       ),
     };
@@ -420,6 +441,7 @@ export class StatisticsService {
           netSales: conv(summary.netSales),
           totalCogs: conv(summary.totalCogs),
           grossProfit: conv(summary.grossProfit),
+          stockLosses: conv(summary.stockLosses),
           operatingExpenses: conv(summary.operatingExpenses),
           netProfit: conv(summary.netProfit),
         };
@@ -431,6 +453,7 @@ export class StatisticsService {
       netSales: round2(rows.reduce((s, r) => s + r.netSales, 0)),
       totalCogs: round2(rows.reduce((s, r) => s + r.totalCogs, 0)),
       grossProfit: round2(rows.reduce((s, r) => s + r.grossProfit, 0)),
+      stockLosses: round2(rows.reduce((s, r) => s + r.stockLosses, 0)),
       operatingExpenses: round2(
         rows.reduce((s, r) => s + r.operatingExpenses, 0),
       ),
@@ -572,6 +595,7 @@ export class StatisticsService {
       },
       select: {
         userId: true,
+        taxAmount: true,
         totalAmount: true,
         refundedAmount: true,
         user: { select: { id: true, name: true, email: true, role: true } },
@@ -586,8 +610,8 @@ export class StatisticsService {
         email: string;
         role: string;
         orderCount: number;
-        grossSales: number;
-        refunds: number;
+        grossSales: Decimal;
+        refunds: Decimal;
       }
     >();
     for (const order of orders) {
@@ -598,28 +622,35 @@ export class StatisticsService {
         email: order.user.email,
         role: order.user.role,
         orderCount: 0,
-        grossSales: 0,
-        refunds: 0,
+        grossSales: new Decimal(0),
+        refunds: new Decimal(0),
       };
       entry.orderCount += 1;
-      entry.grossSales += Number(order.totalAmount);
-      entry.refunds += Number(order.refundedAmount);
+      // Commission is paid on sales, not on the tax.
+      entry.grossSales = entry.grossSales.add(
+        withoutTax(order.totalAmount, order),
+      );
+      entry.refunds = entry.refunds.add(
+        withoutTax(order.refundedAmount, order),
+      );
       grouped.set(order.userId, entry);
     }
 
     const round2 = (n: number) => Math.round(n * 100) / 100;
     const leaderboard = Array.from(grouped.values())
       .map((row) => {
-        const netSales = round2(Math.max(0, row.grossSales - row.refunds));
+        const grossSales = row.grossSales.toDecimalPlaces(2).toNumber();
+        const refunds = row.refunds.toDecimalPlaces(2).toNumber();
+        const netSales = round2(Math.max(0, grossSales - refunds));
         const averageBasket =
           row.orderCount > 0 ? round2(netSales / row.orderCount) : 0;
         const refundRatePct =
-          row.grossSales > 0 ? round2((row.refunds / row.grossSales) * 100) : 0;
+          grossSales > 0 ? round2((refunds / grossSales) * 100) : 0;
         const estimatedCommission = round2(netSales * (commissionRate / 100));
         return {
           ...row,
-          grossSales: round2(row.grossSales),
-          refunds: round2(row.refunds),
+          grossSales,
+          refunds,
           netSales,
           averageBasket,
           refundRatePct,

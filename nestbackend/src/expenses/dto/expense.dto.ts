@@ -62,6 +62,15 @@ export class CreateExpenseDto {
 }
 
 export class UpdateExpenseDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Null makes it an expense of the whole store',
+  })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string | null;
+
   @ApiPropertyOptional({ enum: ExpenseCategory })
   @IsOptional()
   @IsEnum(ExpenseCategory)

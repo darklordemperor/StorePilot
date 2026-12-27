@@ -586,11 +586,11 @@ export class SalesOrdersService {
   findAll(query?: SalesOrderQueryDto) {
     const where = this.orderFilters(query);
     const cursor = resolveCursorOption(query);
-    const skip = resolvePaginationSkip(query);
+    const skip = resolvePaginationSkip({ ...query, limit: query?.limit ?? 50 });
 
     return this.prisma.salesOrder.findMany({
       where,
-      take: query?.limit,
+      take: query?.limit ?? 50,
       skip,
       ...(cursor ? { cursor } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -625,6 +625,9 @@ export class SalesOrdersService {
         orderNumber: true,
         createdAt: true,
         status: true,
+        subtotal: true,
+        discountAmount: true,
+        taxAmount: true,
         totalAmount: true,
         refundedAmount: true,
         branch: { select: { name: true } },
@@ -636,6 +639,9 @@ export class SalesOrdersService {
         orderNumber,
         createdAt,
         status,
+        subtotal,
+        discountAmount,
+        taxAmount,
         totalAmount,
         refundedAmount,
         branch,
@@ -646,6 +652,9 @@ export class SalesOrdersService {
         status,
         branchName: branch.name,
         customerName: customer?.name ?? '',
+        subtotal: subtotal.toFixed(2),
+        discountAmount: discountAmount.toFixed(2),
+        taxAmount: taxAmount.toFixed(2),
         totalAmount: totalAmount.toFixed(2),
         refundAmount: (status === SalesOrderStatus.REFUNDED
           ? totalAmount
@@ -1399,7 +1408,7 @@ export class SalesOrdersService {
           : {}),
       };
 
-      yield '\uFEFF"Order Number","Status","Branch","Customer","Total Amount","Refunded Amount","Payment Method","Created At"\n';
+      yield '\uFEFF"Order Number","Status","Branch","Customer","Subtotal","Discount","Tax","Total Amount","Refunded Amount","Payment Method","Created At"\n';
 
       const batchSize = 500;
       let cursorId: string | undefined;
@@ -1411,6 +1420,9 @@ export class SalesOrdersService {
             id: true,
             orderNumber: true,
             status: true,
+            subtotal: true,
+            discountAmount: true,
+            taxAmount: true,
             totalAmount: true,
             refundedAmount: true,
             paymentMethod: true,
@@ -1435,6 +1447,9 @@ export class SalesOrdersService {
               escapeCell(row.status),
               escapeCell(row.branch?.name ?? ''),
               escapeCell(row.customer?.name ?? ''),
+              escapeCell(row.subtotal.toString()),
+              escapeCell(row.discountAmount.toString()),
+              escapeCell(row.taxAmount.toString()),
               escapeCell(row.totalAmount.toString()),
               escapeCell(row.refundedAmount.toString()),
               escapeCell(row.paymentMethod),

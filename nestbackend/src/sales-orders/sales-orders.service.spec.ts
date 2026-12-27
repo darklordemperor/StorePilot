@@ -553,7 +553,7 @@ describe('SalesOrdersService', () => {
       );
     });
 
-    it('queries without take and skip when pagination is omitted', async () => {
+    it('bounds the first page when pagination is omitted', async () => {
       prisma.salesOrder.findMany.mockResolvedValue([]);
 
       await service.findAll();
@@ -561,6 +561,7 @@ describe('SalesOrdersService', () => {
       expect(prisma.salesOrder.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {},
+          take: 50,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
       );
@@ -593,6 +594,9 @@ describe('SalesOrdersService', () => {
         orderNumber: 'SO-9',
         createdAt: new Date('2026-07-01T12:00:00Z'),
         status: SalesOrderStatus.REFUNDED,
+        subtotal: new Decimal('12.50'),
+        discountAmount: new Decimal('0.82'),
+        taxAmount: new Decimal('0.82'),
         totalAmount: new Decimal('12.50'),
         branch: { name: 'Riverside' },
         customer: null,
@@ -621,6 +625,9 @@ describe('SalesOrdersService', () => {
       expect.objectContaining({
         branchName: 'Riverside',
         customerName: '',
+        subtotal: '12.50',
+        discountAmount: '0.82',
+        taxAmount: '0.82',
         totalAmount: '12.50',
         refundAmount: '12.50',
       }),

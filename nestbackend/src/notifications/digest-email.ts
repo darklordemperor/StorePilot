@@ -33,7 +33,7 @@ export function buildDigestEmail(
     text: [
       `${digest.storeName} (${date})`,
       '',
-      `ยอดขายสุทธิ / Net sales: ${money(summary.netSales)}`,
+      `ยอดขายสุทธิ (ไม่รวมภาษี) / Net sales (excl. tax): ${money(summary.netSales)}`,
       `กำไรสุทธิ / Net profit: ${money(summary.netProfit)}`,
       '',
       `รายการที่ต้องตรวจสอบ / Alerts: ${alerts.total}`,

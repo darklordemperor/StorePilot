@@ -111,6 +111,6 @@ describe('SMTP client', () => {
       },
     });
     expect(email.subject).toContain('Nimble 2026-12-23');
-    expect(email.text).toContain('Net sales: 1500.50 THB');
+    expect(email.text).toContain('Net sales (excl. tax): 1500.50 THB');
   });
 });

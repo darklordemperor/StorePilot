@@ -12,6 +12,7 @@ import { resolveTenantStoreId } from '../common/tenant-scope';
 import { Role } from '../generated/prisma/enums';
 import { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 import { StatisticsQueryDto } from './dto/statistics-query.dto';
+import { TaxReportQueryDto } from './dto/tax-report-query.dto';
 import { StatisticsService } from './statistics.service';
 
 @ApiTags('statistics')
@@ -83,6 +84,19 @@ export class StatisticsController {
       startDate,
       endDate,
     );
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Get('tax-report')
+  taxReport(
+    @Query() query: TaxReportQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.taxReport({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
   }
 
   @RequireApiKeyScopes('reports:read')

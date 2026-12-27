@@ -16,7 +16,7 @@ describe('StatisticsService', () => {
     inventoryStock: { findMany: jest.Mock };
     stockTransfer: { count: jest.Mock };
     stockCount: { count: jest.Mock };
-    cashShift: { findMany: jest.Mock };
+    cashShift: { count: jest.Mock; findMany: jest.Mock };
     salesOrder: { findMany: jest.Mock };
     expense: { aggregate: jest.Mock };
   };
@@ -30,7 +30,7 @@ describe('StatisticsService', () => {
     inventoryStock: { findMany: jest.fn() },
     stockTransfer: { count: jest.fn() },
     stockCount: { count: jest.fn() },
-    cashShift: { findMany: jest.fn() },
+    cashShift: { count: jest.fn(), findMany: jest.fn() },
     salesOrder: { findMany: jest.fn() },
     expense: { aggregate: jest.fn() },
   };
@@ -302,17 +302,22 @@ describe('StatisticsService', () => {
         .mockResolvedValueOnce([{ value: '0', units: 14, lowCount: 9 }]);
       prisma.stockTransfer.count.mockResolvedValue(2);
       prisma.stockCount.count.mockResolvedValue(1);
+      // The list shows a few of them, and the total counts all.
+      prisma.cashShift.count.mockResolvedValue(5);
       prisma.cashShift.findMany.mockResolvedValue([
         { id: 'sh-1', variance: -15.5, branch: { name: 'Central' } },
       ]);
 
       const result = await service.operationalAlerts('store-1');
 
-      expect(result.total).toBe(13);
+      expect(result.total).toBe(17);
       expect(result.lowStockCount).toBe(9);
       expect(result.pendingTransfers).toBe(2);
       expect(result.pendingStockCounts).toBe(1);
-      expect(result.cashVarianceShifts).toBe(1);
+      expect(result.cashVarianceShifts).toBe(5);
+      expect(prisma.cashShift.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({ reviewedAt: null }) as unknown,
+      });
       expect(result.items).toHaveLength(5);
       expect(result.items[0]).toMatchObject({
         severity: 'danger',
@@ -346,10 +351,10 @@ describe('StatisticsService', () => {
         },
         {
           paymentMethod: 'CARD',
-          totalAmount: '50.00',
+          totalAmount: '53.50',
           refundedAmount: '0.00',
           discountAmount: '0',
-          taxAmount: '0',
+          taxAmount: '3.50',
           payments: [],
           refunds: [],
           completedAt: null,
@@ -361,17 +366,21 @@ describe('StatisticsService', () => {
       prisma.expense.aggregate.mockResolvedValue({
         _sum: { amount: '25.50' },
       });
+      prisma.$queryRaw.mockResolvedValueOnce([{ value: '12' }]);
 
       const result = await service.executiveSummary('store-1');
       expect(result.netSales).toBe(140);
+      expect(result.taxCollected).toBe(3.5);
       expect(result.totalCogs).toBe(46);
       expect(result.grossProfit).toBe(94);
       expect(result.operatingExpenses).toBe(25.5);
-      expect(result.netProfit).toBe(68.5);
-      // The refund was paid in cash, so the methods add up to the net sales.
+      expect(result.stockLosses).toBe(12);
+      expect(result.netProfit).toBe(56.5);
+      // The refund was paid in cash, so the methods add up to the net sales
+      // and their tax.
       expect(result.paymentMix.CASH).toBe(50);
       expect(result.paymentMix.QR).toBe(40);
-      expect(result.paymentMix.CARD).toBe(50);
+      expect(result.paymentMix.CARD).toBe(53.5);
     });
   });
 
@@ -420,6 +429,9 @@ describe('StatisticsService', () => {
       prisma.expense.aggregate
         .mockResolvedValueOnce({ _sum: { amount: '10.00' } })
         .mockResolvedValueOnce({ _sum: { amount: '350.00' } });
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ value: '5' }])
+        .mockResolvedValueOnce([{ value: '175' }]);
 
       const result = await service.consolidatedPnl('USD');
       expect(result.baseCurrency).toBe('USD');
@@ -427,7 +439,8 @@ describe('StatisticsService', () => {
       expect(result.totals.netSales).toBe(200);
       expect(result.totals.totalCogs).toBe(80);
       expect(result.totals.operatingExpenses).toBe(20);
-      expect(result.totals.netProfit).toBe(100);
+      expect(result.totals.stockLosses).toBe(10);
+      expect(result.totals.netProfit).toBe(90);
     });
   });
 
@@ -475,14 +488,16 @@ describe('StatisticsService', () => {
       prisma.salesOrder.findMany.mockResolvedValue([
         {
           userId: 'u-1',
-          totalAmount: '200.00',
-          refundedAmount: '20.00',
+          totalAmount: '214.00',
+          refundedAmount: '21.40',
+          taxAmount: '14.00',
           user: { id: 'u-1', name: 'Alice', email: 'a@local', role: 'STAFF' },
         },
         {
           userId: 'u-2',
           totalAmount: '500.00',
           refundedAmount: '0.00',
+          taxAmount: '0',
           user: { id: 'u-2', name: 'Bob', email: 'b@local', role: 'MANAGER' },
         },
       ]);

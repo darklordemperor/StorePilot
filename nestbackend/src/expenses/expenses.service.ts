@@ -76,15 +76,7 @@ export class ExpensesService {
     if (!description) {
       throw new BadRequestException('Expense description is required');
     }
-    if (dto.branchId) {
-      const branch = await this.prisma.branch.findUnique({
-        where: { id: dto.branchId },
-        select: { storeId: true },
-      });
-      if (!branch || branch.storeId !== dto.storeId) {
-        throw new BadRequestException('Branch does not belong to the store');
-      }
-    }
+    await this.requireBranchOfStore(dto.branchId, dto.storeId);
     const amount = new Decimal(dto.amount).toDecimalPlaces(2);
     const created = await this.prisma.expense.create({
       data: {
@@ -114,12 +106,27 @@ export class ExpensesService {
     return created;
   }
 
+  private async requireBranchOfStore(
+    branchId: string | null | undefined,
+    storeId: string,
+  ) {
+    if (!branchId) return;
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { storeId: true },
+    });
+    if (branch?.storeId !== storeId) {
+      throw new BadRequestException('Branch does not belong to the store');
+    }
+  }
+
   async update(id: string, dto: UpdateExpenseDto, user?: CurrentUser) {
     const existing = await this.prisma.expense.findUnique({ where: { id } });
     if (!existing) {
       throw new NotFoundException(`Expense ${id} not found`);
     }
     assertStoreAccess(user, existing.storeId);
+    await this.requireBranchOfStore(dto.branchId, existing.storeId);
     const nextAmount =
       dto.amount !== undefined
         ? new Decimal(dto.amount).toDecimalPlaces(2)
@@ -127,6 +134,7 @@ export class ExpensesService {
     const updated = await this.prisma.expense.update({
       where: { id },
       data: {
+        branchId: dto.branchId,
         category: dto.category,
         amount: nextAmount,
         description: dto.description?.trim() || undefined,
@@ -142,7 +150,7 @@ export class ExpensesService {
         id: existing.id,
         description: dto.description?.trim() || existing.description,
         storeId: existing.storeId,
-        branchId: existing.branchId,
+        branchId: updated.branchId,
         amount: nextAmount ?? existing.amount,
         note: dto.category ?? existing.category,
       },

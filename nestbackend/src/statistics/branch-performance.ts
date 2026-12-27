@@ -5,8 +5,16 @@ import {
   zonedDayStart,
   zonedNextDayStart,
 } from '../common/timezone';
+import type { StockMovementReason } from '../generated/prisma/enums';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
+
+/** Reasons that lose money. Goods sent back to a supplier are credited. */
+export const writtenOffReasons: StockMovementReason[] = [
+  'DAMAGED',
+  'EXPIRED',
+  'LOST',
+];
 
 type BranchPerformanceRow = {
   id: string;
@@ -17,9 +25,13 @@ type BranchPerformanceRow = {
   refunds: string;
   cancellations: string;
   netSales: string;
+  /** Tax on the net sales. None of the other amounts includes it. */
+  taxCollected: string;
   cogs: string;
   grossProfit: string;
   grossMarginPct: string;
+  /** Cost of the stock that was damaged, expired or lost. */
+  stockLosses: string;
   operatingExpenses: string;
   netProfit: string;
   completedOrders: number;
@@ -57,7 +69,11 @@ export async function getBranchPerformance(
     timeZone,
   );
   const storeId = query.storeId ?? null;
-  const branches = await db.$queryRaw<BranchPerformanceRow[]>`
+  // This report's large estimated cost triggers expensive JIT compilation.
+  // Scope the setting to this one transaction, never the pooled session.
+  const [, branches] = await db.$transaction([
+    db.$executeRaw`SET LOCAL jit = off`,
+    db.$queryRaw<BranchPerformanceRow[]>`
     WITH bounds AS (
       SELECT ${start.toISOString()}::timestamptz AS "start", ${end.toISOString()}::timestamptz AS "end",
         ${start.toISOString()}::timestamptz AT TIME ZONE 'UTC' AS "startUtc",
@@ -68,6 +84,7 @@ export async function getBranchPerformance(
       WHERE ${storeId}::text IS NULL OR b."storeId" = ${storeId}::text
     ), orders AS (
       SELECT o."id", o."branchId", o."status", o."totalAmount", o."refundedAmount", o."updatedAt",
+        CASE WHEN o."totalAmount" > 0 THEN o."taxAmount" / o."totalAmount" ELSE 0 END AS "taxShare",
         COALESCE(events."soldAt", o."createdAt") AS "soldAt", events."reversedAt"
       FROM "SalesOrder" o JOIN branches b ON b."id" = o."branchId" CROSS JOIN bounds
       CROSS JOIN LATERAL (
@@ -78,22 +95,26 @@ export async function getBranchPerformance(
       WHERE o."createdAt" < bounds."endUtc"
         AND (o."status" IN ('COMPLETED', 'REFUNDED') OR (o."status" = 'CANCELLED' AND events."soldAt" IS NOT NULL))
     ), sales AS (
-      SELECT "branchId", COUNT(*)::integer AS "completedOrders", SUM("totalAmount") AS gross
+      SELECT "branchId", COUNT(*)::integer AS "completedOrders", SUM("totalAmount" * (1 - "taxShare")) AS gross,
+        SUM("totalAmount" * "taxShare") AS tax
       FROM orders CROSS JOIN bounds WHERE "soldAt" >= bounds."startUtc" AND "soldAt" < bounds."endUtc" GROUP BY "branchId"
     ), recorded_refunds AS (
-      SELECT r."branchId", r.amount FROM "SalesRefund" r
+      SELECT r."branchId", r.amount, o."taxShare" FROM "SalesRefund" r
       JOIN orders o ON o."id" = r."salesOrderId" CROSS JOIN bounds
       WHERE r."createdAt" >= bounds."start" AND r."createdAt" < bounds."end"
     ), refund_events AS (
       SELECT * FROM recorded_refunds
       UNION ALL
-      SELECT o."branchId", o."totalAmount" AS amount FROM orders o CROSS JOIN bounds
+      SELECT o."branchId", o."totalAmount" AS amount, o."taxShare" FROM orders o CROSS JOIN bounds
       WHERE o."status" = 'REFUNDED' AND NOT EXISTS (SELECT 1 FROM "SalesRefund" r WHERE r."salesOrderId" = o."id")
         AND COALESCE(o."reversedAt", o."updatedAt") >= bounds."startUtc" AND COALESCE(o."reversedAt", o."updatedAt") < bounds."endUtc"
     ), refunds AS (
-      SELECT "branchId", SUM(amount) AS amount FROM refund_events GROUP BY "branchId"
+      SELECT "branchId", SUM(amount * (1 - "taxShare")) AS amount, SUM(amount * "taxShare") AS tax
+      FROM refund_events GROUP BY "branchId"
     ), cancellations AS (
-      SELECT "branchId", SUM("totalAmount" - "refundedAmount") AS amount FROM orders CROSS JOIN bounds
+      SELECT "branchId", SUM(("totalAmount" - "refundedAmount") * (1 - "taxShare")) AS amount,
+        SUM(("totalAmount" - "refundedAmount") * "taxShare") AS tax
+      FROM orders CROSS JOIN bounds
       WHERE "status" = 'CANCELLED' AND COALESCE("reversedAt", "updatedAt") >= bounds."startUtc"
         AND COALESCE("reversedAt", "updatedAt") < bounds."endUtc" GROUP BY "branchId"
     ), activity AS (
@@ -148,24 +169,37 @@ export async function getBranchPerformance(
       CROSS JOIN bounds
       WHERE e."incurredAt" >= bounds."start" AND e."incurredAt" < bounds."end"
       GROUP BY e."branchId"
+    ), losses AS (
+      SELECT m."branchId", SUM(m."quantity" * COALESCE(m."unitCost", 0)) AS amount
+      FROM "StockMovement" m
+      JOIN branches b ON b."id" = m."branchId"
+      CROSS JOIN bounds
+      WHERE m."reason"::text = ANY(${writtenOffReasons}::text[])
+        AND m."createdAt" >= bounds."startUtc" AND m."createdAt" < bounds."endUtc"
+      GROUP BY m."branchId"
+    ), rounded AS (
+      SELECT b.*, ROUND(COALESCE(sales.gross, 0), 2) AS gross, ROUND(COALESCE(refunds.amount, 0), 2) AS refunded,
+        ROUND(COALESCE(cancellations.amount, 0), 2) AS cancelled,
+        ROUND(COALESCE(sales.tax, 0) - COALESCE(refunds.tax, 0) - COALESCE(cancellations.tax, 0), 2) AS tax,
+        ROUND(COALESCE(cogs.amount, 0), 2) AS cost, ROUND(COALESCE(losses.amount, 0), 2) AS lost,
+        ROUND(COALESCE(expenses.amount, 0), 2) AS spent,
+        COALESCE(sales."completedOrders", 0) AS "completedOrders", COALESCE(stock.units, 0) AS "knownStockUnits", COALESCE(stock.unknown, 0) AS "unknownStockProducts"
+      FROM branches b LEFT JOIN sales ON sales."branchId" = b."id" LEFT JOIN refunds ON refunds."branchId" = b."id"
+      LEFT JOIN cancellations ON cancellations."branchId" = b."id" LEFT JOIN stock ON stock."branchId" = b."id"
+      LEFT JOIN cogs ON cogs."branchId" = b."id" LEFT JOIN expenses ON expenses."branchId" = b."id"
+      LEFT JOIN losses ON losses."branchId" = b."id"
+    ), figures AS (
+      SELECT *, gross - refunded - cancelled AS net FROM rounded
     )
-    SELECT b.*, COALESCE(sales.gross, 0)::text AS "grossSales", COALESCE(refunds.amount, 0)::text AS refunds,
-      COALESCE(cancellations.amount, 0)::text AS cancellations,
-      (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0))::text AS "netSales",
-      ROUND(COALESCE(cogs.amount, 0), 2)::text AS cogs,
-      ROUND((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0), 2)::text AS "grossProfit",
-      CASE
-        WHEN (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) > 0
-        THEN ROUND((((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0)) / (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0))) * 100, 1)::text
-        ELSE '0.0'
-      END AS "grossMarginPct",
-      ROUND(COALESCE(expenses.amount, 0), 2)::text AS "operatingExpenses",
-      ROUND((COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) - COALESCE(cogs.amount, 0) - COALESCE(expenses.amount, 0), 2)::text AS "netProfit",
-      COALESCE(sales."completedOrders", 0) AS "completedOrders", COALESCE(stock.units, 0) AS "knownStockUnits", COALESCE(stock.unknown, 0) AS "unknownStockProducts"
-    FROM branches b LEFT JOIN sales ON sales."branchId" = b."id" LEFT JOIN refunds ON refunds."branchId" = b."id"
-    LEFT JOIN cancellations ON cancellations."branchId" = b."id" LEFT JOIN stock ON stock."branchId" = b."id"
-    LEFT JOIN cogs ON cogs."branchId" = b."id" LEFT JOIN expenses ON expenses."branchId" = b."id"
-    ORDER BY (COALESCE(sales.gross, 0) - COALESCE(refunds.amount, 0) - COALESCE(cancellations.amount, 0)) DESC, b."name", b."id"
-  `;
+    SELECT "id", "name", "archivedAt", "storeName", gross::text AS "grossSales", refunded::text AS refunds,
+      cancelled::text AS cancellations, net::text AS "netSales", tax::text AS "taxCollected",
+      cost::text AS cogs, (net - cost)::text AS "grossProfit",
+      CASE WHEN net > 0 THEN ROUND((net - cost) / net * 100, 1)::text ELSE '0.0' END AS "grossMarginPct",
+      lost::text AS "stockLosses", spent::text AS "operatingExpenses",
+      (net - cost - lost - spent)::text AS "netProfit",
+      "completedOrders", "knownStockUnits", "unknownStockProducts"
+    FROM figures ORDER BY net DESC, "name", "id"
+  `,
+  ]);
   return { startDate: query.startDate, endDate: query.endDate, branches };
 }

@@ -202,7 +202,7 @@ describeWithDatabase('Store figures (e2e)', () => {
     });
   });
 
-  it('takes refunds out of the payment methods, so they add up to the net sales', async () => {
+  it('takes refunds out of the payment methods, so they add up to the net sales and tax', async () => {
     const { storeId, sell, refundUnits } = await openStore();
     const split = await sell({
       payments: [
@@ -216,6 +216,142 @@ describeWithDatabase('Store figures (e2e)', () => {
     expect(netSales).toBe(150);
     // Cash goes back first, and the rest comes from the QR payment.
     expect(paymentMix).toMatchObject({ CASH: 0, QR: 50, CARD: 100 });
+  });
+
+  describe('profit', () => {
+    const today = () =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format();
+
+    it('leaves out the tax and takes off what lost stock had cost', async () => {
+      const { storeId, branchId, productId, sell, refundUnits } =
+        await openStore({ taxRate: 7, timezone: 'Asia/Bangkok' });
+      await sell();
+      const partly = await sell();
+      await refundUnits(partly);
+      const cancelled = await sell();
+      await refundUnits(cancelled);
+      await orders.update(cancelled.id, { status: 'CANCELLED' }, userId);
+      const supplier = await prisma.supplier.create({
+        data: { name: 'Roaster', storeId },
+      });
+      for (const extra of [
+        { reason: StockMovementReason.LOST },
+        { reason: StockMovementReason.EXPIRED },
+        {
+          reason: StockMovementReason.SUPPLIER_RETURN,
+          supplierId: supplier.id,
+        },
+        {},
+      ]) {
+        await movements.create(
+          { type: 'OUT', quantity: 1, productId, branchId, ...extra },
+          userId,
+        );
+      }
+      await prisma.expense.create({
+        data: {
+          storeId,
+          branchId,
+          category: 'RENT',
+          amount: 10,
+          description: 'Rent',
+        },
+      });
+
+      // Three units kept: 150 of sales that cost 90, and 10.50 of tax.
+      const summary = await statistics.executiveSummary(storeId);
+      expect(summary).toMatchObject({
+        netSales: 150,
+        taxCollected: 10.5,
+        totalCogs: 90,
+        grossProfit: 60,
+        stockLosses: 60,
+        operatingExpenses: 10,
+        netProfit: -10,
+      });
+      expect(summary.paymentMix.CASH).toBe(160.5);
+
+      const { branches } = await statistics.branchPerformance({
+        storeId,
+        startDate: today(),
+        endDate: today(),
+      });
+      expect(branches).toEqual([
+        expect.objectContaining({
+          grossSales: '300.00',
+          refunds: '100.00',
+          cancellations: '50.00',
+          netSales: '150.00',
+          taxCollected: '10.50',
+          cogs: '90.00',
+          grossProfit: '60.00',
+          grossMarginPct: '40.0',
+          stockLosses: '60.00',
+          operatingExpenses: '10.00',
+          netProfit: '-10.00',
+        }),
+      ]);
+
+      const staff = await statistics.staffPerformance(storeId, 10);
+      expect(staff.leaderboard[0]).toMatchObject({
+        netSales: 150,
+        estimatedCommission: 15,
+      });
+    });
+
+    it('reports the tax of each month where the store is', async () => {
+      const { storeId, sell, refundUnits } = await openStore({
+        taxRate: 7,
+        timezone: 'Asia/Bangkok',
+      });
+      const at = (id: string, completedAt: string) =>
+        prisma.salesOrder.update({
+          where: { id },
+          data: { completedAt: new Date(completedAt) },
+        });
+      const january = await sell();
+      // 00:30 on 1 February in Bangkok.
+      const february = await sell();
+      const untaxed = await sell({ taxRate: 0 });
+      const lastYear = await sell();
+      await refundUnits(january);
+      await prisma.salesRefund.updateMany({
+        where: { salesOrderId: january.id },
+        data: { createdAt: new Date('2025-02-10T05:00:00Z') },
+      });
+      await at(january.id, '2025-01-31T16:30:00Z');
+      await at(february.id, '2025-01-31T17:30:00Z');
+      await at(untaxed.id, '2025-02-15T05:00:00Z');
+      await at(lastYear.id, '2024-12-31T16:59:00Z');
+
+      expect(await statistics.taxReport({ year: 2025, storeId })).toEqual({
+        year: 2025,
+        months: [
+          {
+            month: '2025-01',
+            sales: 1,
+            salesAmount: '100.00',
+            salesTax: '7.00',
+            returnsAmount: '0.00',
+            returnsTax: '0.00',
+            netAmount: '100.00',
+            untaxedAmount: '0.00',
+            netTax: '7.00',
+          },
+          {
+            month: '2025-02',
+            sales: 2,
+            salesAmount: '200.00',
+            salesTax: '7.00',
+            returnsAmount: '50.00',
+            returnsTax: '3.50',
+            netAmount: '150.00',
+            untaxedAmount: '100.00',
+            netTax: '3.50',
+          },
+        ],
+      });
+    });
   });
 
   it('counts low stock by the reorder rule of the branch', async () => {
