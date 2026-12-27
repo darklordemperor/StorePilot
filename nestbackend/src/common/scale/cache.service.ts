@@ -16,6 +16,8 @@ export class CacheService {
   );
   private readonly redis: RedisMiniClient | null;
   private sharedCleanup: Promise<unknown> = Promise.resolve();
+  private readonly pending = new Map<string, Promise<unknown>>();
+  private joined = 0;
   private hits = 0;
   private misses = 0;
 
@@ -33,7 +35,7 @@ export class CacheService {
       this.misses += 1;
       return undefined;
     }
-    if (Date.now() > entry.expiresAt) {
+    if (Date.now() >= entry.expiresAt) {
       this.store.delete(key);
       this.misses += 1;
       return undefined;
@@ -62,16 +64,38 @@ export class CacheService {
     ttlMs: number,
     loader: () => Promise<T>,
   ): Promise<T> {
-    const cached = this.get<T>(key);
-    if (cached !== undefined) {
-      return cached;
+    const existing = this.pending.get(key);
+    if (existing) {
+      this.joined++;
+      return existing as Promise<T>;
     }
+    const cached = this.get<T>(key);
+    if (cached !== undefined) return cached;
+    const current = () => this.pending.get(key) === work;
+    const work: Promise<T> = Promise.resolve().then(() =>
+      this.load(key, ttlMs, loader, current),
+    );
+    this.pending.set(key, work);
+    try {
+      return await work;
+    } finally {
+      if (current()) this.pending.delete(key);
+    }
+  }
+
+  private async load<T>(
+    key: string,
+    ttlMs: number,
+    loader: () => Promise<T>,
+    current: () => boolean,
+  ): Promise<T> {
     if (this.redis) {
       try {
+        await this.sharedCleanup;
         const raw = await this.redis.get(key);
         if (raw !== null) {
           const parsed = JSON.parse(raw) as T;
-          this.set(key, parsed, ttlMs);
+          if (current()) this.set(key, parsed, ttlMs);
           this.hits += 1;
           return parsed;
         }
@@ -82,20 +106,27 @@ export class CacheService {
       }
     }
     const fresh = await loader();
+    if (!current()) return fresh;
     this.set(key, fresh, ttlMs);
     if (this.redis) {
-      void this.redis.setPx(key, JSON.stringify(fresh), ttlMs).catch(() => {
-        // Fallback silently to L1 memory cache
-      });
+      const redis = this.redis;
+      this.sharedCleanup = this.sharedCleanup
+        .then(() => redis.setPx(key, JSON.stringify(fresh), ttlMs))
+        .catch(() => {
+          // Fallback silently to L1 memory cache
+        });
     }
     return fresh;
   }
 
   invalidatePrefix(prefix: string): number {
     if (this.redis) {
-      this.sharedCleanup = this.redis.delByPrefix(prefix).catch(() => {
-        // Ignore transient Redis cleanup errors
-      });
+      const redis = this.redis;
+      this.sharedCleanup = this.sharedCleanup
+        .then(() => redis.delByPrefix(prefix))
+        .catch(() => {
+          // Ignore transient Redis cleanup errors
+        });
     }
     return this.invalidateLocal(prefix);
   }
@@ -107,6 +138,9 @@ export class CacheService {
 
   /** Clears this process only, for when another server already cleared Redis. */
   invalidateLocal(prefix: string): number {
+    for (const key of this.pending.keys()) {
+      if (key.startsWith(prefix)) this.pending.delete(key);
+    }
     let removed = 0;
     for (const key of this.store.keys()) {
       if (key.startsWith(prefix)) {
@@ -118,11 +152,15 @@ export class CacheService {
   }
 
   clear(): void {
+    this.pending.clear();
     this.store.clear();
     if (this.redis) {
-      void this.redis.delByPrefix('').catch(() => {
-        // Ignore transient Redis cleanup errors
-      });
+      const redis = this.redis;
+      this.sharedCleanup = this.sharedCleanup
+        .then(() => redis.delByPrefix(''))
+        .catch(() => {
+          // Ignore transient Redis cleanup errors
+        });
     }
   }
 
@@ -131,6 +169,7 @@ export class CacheService {
       size: this.store.size,
       maxEntries: this.maxEntries,
       hits: this.hits,
+      joined: this.joined,
       misses: this.misses,
       backend: this.redis ? 'redis+memory' : 'memory',
     };

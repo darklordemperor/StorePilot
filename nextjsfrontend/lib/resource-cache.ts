@@ -5,7 +5,21 @@ type Entry = {
 };
 
 const entries = new Map<string, Entry>();
-const freshnessMs = 30_000;
+function freshnessMs(path: string) {
+  const resource = path.split("?")[0];
+  if (resource === "/categories" || resource === "/stores") return 300_000;
+  if (resource === "/statistics" || resource.startsWith("/statistics/")) return 15_000;
+  return 30_000;
+}
+
+// Broadcast only invalidation, never session tokens, search terms or response data.
+const updates = typeof window !== "undefined" && typeof window.BroadcastChannel === "function"
+  ? new window.BroadcastChannel("storepilot-resource-invalidations") : null;
+if (updates) updates.onmessage = () => entries.clear();
+
+export function notifyResourceMutation() {
+  updates?.postMessage("invalidate");
+}
 const maxEntries = 150;
 
 export function readResource<T>(scope: string, path: string, load: () => Promise<T>): Promise<T> {
@@ -25,7 +39,7 @@ export function readResource<T>(scope: string, path: string, load: () => Promise
   const pending = Promise.resolve().then(load).then(
     (data) => {
       entry.pending = undefined;
-      entry.value = { data, expiresAt: Date.now() + freshnessMs };
+      entry.value = { data, expiresAt: Date.now() + freshnessMs(path) };
       return data;
     },
     (error: unknown) => {

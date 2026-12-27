@@ -266,3 +266,8 @@ test("clearing stock also clears the product lists, which include it", async () 
   clearResourceCache("/inventory-stock");
   assert.equal(await read(), 2);
 });
+
+test("held carts and shift reviews refresh only what they change", () => {
+  assert.deepEqual(invalidationPathsForLiveEvent("HELD_CARTS_CHANGED"), ["/held-carts"]);
+  assert.deepEqual(invalidationPathsForLiveEvent("CASH_SHIFT_REVIEWED"), ["/cash-shifts", "/statistics"]);
+});

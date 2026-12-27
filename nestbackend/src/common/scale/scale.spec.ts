@@ -1,6 +1,6 @@
 import * as net from 'node:net';
-import { gunzipSync } from 'node:zlib';
-import type { Request, Response } from 'express';
+import request from 'supertest';
+import express, { type Response } from 'express';
 import {
   resolveCursorOption,
   resolvePaginationSkip,
@@ -21,6 +21,38 @@ import {
 } from './redis-client';
 
 describe('System Design Scale Infrastructure', () => {
+  it('coalesces cold report reads and never restores invalidated results', async () => {
+    const cache = new CacheService();
+    let finish!: (v: number) => void;
+    const loader = jest.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = Array.from({ length: 20 }, () =>
+      cache.getOrSet('stats:s1', 60000, loader),
+    );
+    await Promise.resolve();
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(cache.stats().joined).toBe(19);
+    cache.invalidatePrefix('stats:');
+    expect(
+      await cache.getOrSet('stats:s1', 60000, () => Promise.resolve(2)),
+    ).toBe(2);
+    finish(1);
+    await Promise.all(first);
+    expect(cache.get('stats:s1')).toBe(2);
+    await expect(
+      cache.getOrSet('stats:s2', 60000, () =>
+        Promise.reject(new Error('offline')),
+      ),
+    ).rejects.toThrow('offline');
+    expect(
+      await cache.getOrSet('stats:s2', 60000, () => Promise.resolve(3)),
+    ).toBe(3);
+  });
+
   it('caches values with TTL, LRU eviction, and prefix invalidation', async () => {
     const cache = new CacheService();
     let calls = 0;
@@ -210,83 +242,34 @@ describe('System Design Scale Infrastructure', () => {
     }
   });
 
-  it('compresses large JSON payloads with gzip while skipping SSE streams', () => {
-    const headers = new Map<string, string>();
-    let sentPayload: unknown;
-    const res = {
-      headersSent: false,
-      getHeader: (name: string) => headers.get(name.toLowerCase()),
-      setHeader: (name: string, value: string) => {
-        headers.set(name.toLowerCase(), value);
-      },
-      send(this: Response, body: unknown): Response {
-        sentPayload = body;
-        return this;
-      },
-    } as unknown as Response;
-
-    headers.set('content-type', 'application/json');
-    const next = jest.fn();
-    responseCompressionMiddleware(
-      {
-        path: '/api/sales-orders',
-        headers: { 'accept-encoding': 'gzip' },
-      } as unknown as Request,
-      res,
-      next,
+  it('negotiates streaming compression and excludes small responses and SSE', async () => {
+    const app = express();
+    const data = { rows: 'x'.repeat(4096) };
+    app.use(responseCompressionMiddleware);
+    app.get('/products', (_req, res) => res.json(data));
+    app.get('/small', (_req, res) => res.json({ ok: true }));
+    app.get('/events/stream', (_req, res) =>
+      res.type('text/event-stream').send('data: ' + data.rows + '\n\n'),
     );
-    expect(next).toHaveBeenCalled();
-
-    const largeJson = JSON.stringify({ rows: 'x'.repeat(2048) });
-    res.send(largeJson);
-    expect(headers.get('content-encoding')).toBe('gzip');
-    expect(Buffer.isBuffer(sentPayload)).toBe(true);
-    expect(gunzipSync(sentPayload as Buffer).toString('utf8')).toBe(largeJson);
-
-    // SSE stream must bypass compression
-    const sseNext = jest.fn();
-    const sseRes = { send: jest.fn() } as unknown as Response;
-    const originalSend = sseRes.send;
-    responseCompressionMiddleware(
-      {
-        path: '/api/events/stream',
-        headers: { 'accept-encoding': 'br, gzip' },
-      } as unknown as Request,
-      sseRes,
-      sseNext,
-    );
-    expect(sseNext).toHaveBeenCalled();
-    expect(sseRes.send).toBe(originalSend);
-
-    // Brotli compression + small payload / already-encoded skips
-    const brHeaders = new Map<string, string>([
-      ['content-type', 'application/json'],
-    ]);
-    let brBody: unknown;
-    const brRes = {
-      headersSent: false,
-      getHeader: (name: string) => brHeaders.get(name.toLowerCase()),
-      setHeader: (name: string, value: string) => {
-        brHeaders.set(name.toLowerCase(), value);
-      },
-      send(this: Response, body: unknown): Response {
-        brBody = body;
-        return this;
-      },
-    } as unknown as Response;
-    responseCompressionMiddleware(
-      {
-        path: '/api/products',
-        headers: { 'accept-encoding': 'br, gzip' },
-      } as unknown as Request,
-      brRes,
-      jest.fn(),
-    );
-    brRes.send('tiny');
-    expect(brHeaders.get('content-encoding')).toBeUndefined();
-    brRes.send(JSON.stringify({ big: 'y'.repeat(2048) }));
-    expect(brHeaders.get('content-encoding')).toBe('br');
-    expect(Buffer.isBuffer(brBody)).toBe(true);
+    for (const [accept, encoding] of [
+      ['gzip', 'gzip'],
+      ['br', 'br'],
+      ['br;q=0, gzip', 'gzip'],
+    ]) {
+      await request(app)
+        .get('/products')
+        .set('Accept-Encoding', accept)
+        .expect('Content-Encoding', encoding)
+        .expect('Vary', /Accept-Encoding/)
+        .expect(200, data);
+    }
+    for (const path of ['/small', '/events/stream']) {
+      const result = await request(app)
+        .get(path)
+        .set('Accept-Encoding', 'gzip')
+        .expect(200);
+      expect(result.headers['content-encoding']).toBeUndefined();
+    }
   });
 
   it('resolves cursor keyset pagination options and media storage adapter', async () => {

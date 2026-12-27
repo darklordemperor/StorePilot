@@ -17,6 +17,8 @@ type LiveEventsContextValue = {
 const EMPTY_REVISIONS: Record<LiveEventType, number> = {
   SALE_COMPLETED: 0,
   CASH_SHIFT_CLOSED: 0,
+  CASH_SHIFT_REVIEWED: 0,
+  HELD_CARTS_CHANGED: 0,
   LOW_STOCK: 0,
   TRANSFER_APPROVED: 0,
   HEARTBEAT: 0,
@@ -32,6 +34,8 @@ const LiveEventsContext = createContext<LiveEventsContextValue>({
 const KNOWN_EVENTS: LiveEventType[] = [
   "SALE_COMPLETED",
   "CASH_SHIFT_CLOSED",
+  "CASH_SHIFT_REVIEWED",
+  "HELD_CARTS_CHANGED",
   "LOW_STOCK",
   "TRANSFER_APPROVED",
 ];
