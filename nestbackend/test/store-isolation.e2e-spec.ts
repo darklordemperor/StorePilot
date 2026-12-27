@@ -50,24 +50,35 @@ describeWithDatabase('Store isolation (e2e)', () => {
       },
       include: { items: true },
     });
-    const [stock, movement, count, transfer, purchase] = await Promise.all([
-      prisma.inventoryStock.create({ data: { branchId, productId } }),
-      prisma.stockMovement.create({
-        data: {
-          branchId,
-          productId,
-          quantity: 1,
-          type: StockMovementType.ADJUSTMENT,
-        },
-      }),
-      prisma.stockCount.create({ data: { branchId } }),
-      prisma.stockTransfer.create({
-        data: { sourceBranchId: branchId, destinationBranchId: other.id },
-      }),
-      prisma.purchaseOrder.create({
-        data: { branchId, supplierId: supplier.id, orderNumber: randomUUID() },
-      }),
-    ]);
+    const [stock, movement, count, transfer, purchase, heldCart, shift] =
+      await Promise.all([
+        prisma.inventoryStock.create({ data: { branchId, productId } }),
+        prisma.stockMovement.create({
+          data: {
+            branchId,
+            productId,
+            quantity: 1,
+            type: StockMovementType.ADJUSTMENT,
+          },
+        }),
+        prisma.stockCount.create({ data: { branchId } }),
+        prisma.stockTransfer.create({
+          data: { sourceBranchId: branchId, destinationBranchId: other.id },
+        }),
+        prisma.purchaseOrder.create({
+          data: {
+            branchId,
+            supplierId: supplier.id,
+            orderNumber: randomUUID(),
+          },
+        }),
+        prisma.heldCart.create({
+          data: { storeId, branchId, label: 'Held', form: {} },
+        }),
+        prisma.cashShift.create({
+          data: { branchId, status: 'CLOSED', openingFloat: 0, variance: 5 },
+        }),
+      ]);
     return {
       id: storeId,
       branch: branchId,
@@ -84,6 +95,8 @@ describeWithDatabase('Store isolation (e2e)', () => {
       count: count.id,
       transfer: transfer.id,
       purchase: purchase.id,
+      heldCart: heldCart.id,
+      shift: shift.id,
     };
   }
 
@@ -159,6 +172,7 @@ describeWithDatabase('Store isolation (e2e)', () => {
       where: { sourceBranch: inStores },
     });
     await prisma?.salesOrder.deleteMany({ where: inStores });
+    await prisma?.cashShift.deleteMany({ where: { branch } });
     await prisma?.inventoryStock.deleteMany({ where: { branch } });
     await prisma?.store.deleteMany({ where: { id: { in: storeIds } } });
     await app?.close();
@@ -284,6 +298,17 @@ describeWithDatabase('Store isolation (e2e)', () => {
       ],
       ['POST', `/purchase-orders/${theirs.purchase}/receipts`, {}],
       ['PATCH', `/purchase-orders/${theirs.purchase}/cancel`, {}],
+      ['PATCH', `/products/${theirs.product}/restore`],
+      ['PATCH', `/branches/${theirs.branch}/restore`],
+      ['PATCH', `/suppliers/${theirs.supplier}/restore`],
+      ['PATCH', `/cash-shifts/${theirs.shift}/review`, {}],
+      ['DELETE', `/held-carts/${theirs.heldCart}`],
+      ['POST', '/held-carts', { branchId: theirs.branch }],
+      [
+        'POST',
+        '/held-carts',
+        { branchId: mine.branch, form: { customerId: theirs.customer } },
+      ],
     ];
     const replies: unknown[] = [];
     for (const [method, path, body] of requests) {

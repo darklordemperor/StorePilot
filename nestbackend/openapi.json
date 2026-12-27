@@ -1489,6 +1489,35 @@
         ]
       }
     },
+    "/api/branches/{id}/restore": {
+      "patch": {
+        "operationId": "BranchesController_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bring back an archived branch",
+        "tags": [
+          "branches"
+        ]
+      }
+    },
     "/api/cash-shifts": {
       "get": {
         "operationId": "CashShiftsController_findAll",
@@ -1566,6 +1595,15 @@
                 "OPEN",
                 "CLOSED"
               ]
+            }
+          },
+          {
+            "name": "needsReview",
+            "required": false,
+            "in": "query",
+            "description": "Only shifts whose cash did not match and is not reviewed yet",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -1649,6 +1687,45 @@
           }
         ],
         "summary": "Close an open cash drawer shift and reconcile",
+        "tags": [
+          "Cash Shifts"
+        ]
+      }
+    },
+    "/api/cash-shifts/{id}/review": {
+      "patch": {
+        "operationId": "CashShiftsController_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCashShiftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a closed shift whose cash did not match as reviewed",
         "tags": [
           "Cash Shifts"
         ]
@@ -2756,6 +2833,43 @@
         ]
       }
     },
+    "/api/statistics/tax-report": {
+      "get": {
+        "operationId": "StatisticsController_taxReport",
+        "parameters": [
+          {
+            "name": "year",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": 2026,
+              "type": "number"
+            }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
     "/api/statistics/branch-performance": {
       "get": {
         "operationId": "StatisticsController_branchPerformance",
@@ -3477,6 +3591,35 @@
           }
         ],
         "summary": "Upload or set a validated product image (PNG/JPEG/WebP, max 2 MB)",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/products/{id}/restore": {
+      "patch": {
+        "operationId": "ProductsController_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bring back an archived product and offer it for sale",
         "tags": [
           "products"
         ]
@@ -5116,6 +5259,35 @@
         ]
       }
     },
+    "/api/suppliers/{id}/restore": {
+      "patch": {
+        "operationId": "SuppliersController_restore",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bring back an archived supplier",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/api/purchase-orders": {
       "get": {
         "operationId": "PurchaseOrdersController_findAll",
@@ -6697,6 +6869,147 @@
           "sales-order-items"
         ]
       }
+    },
+    "/api/held-carts": {
+      "get": {
+        "operationId": "HeldCartsController_findAll",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "UUID cursor of the last record for O(1) keyset pagination",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the carts that a branch put aside",
+        "tags": [
+          "held-carts"
+        ]
+      },
+      "post": {
+        "operationId": "HeldCartsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHeldCartDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Put a cart aside for any register of the branch",
+        "tags": [
+          "held-carts"
+        ]
+      }
+    },
+    "/api/held-carts/{id}": {
+      "delete": {
+        "operationId": "HeldCartsController_take",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a held cart and return it, to resume or discard it",
+        "tags": [
+          "held-carts"
+        ]
+      }
     }
   },
   "info": {
@@ -7134,10 +7447,12 @@
             "type": "string"
           },
           "code": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "address": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "storeId": {
             "type": "string"
@@ -7181,6 +7496,15 @@
         "required": [
           "countedCash"
         ]
+      },
+      "ReviewCashShiftDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
       },
       "AddCashShiftMovementDto": {
         "type": "object",
@@ -7303,6 +7627,11 @@
       "UpdateExpenseDto": {
         "type": "object",
         "properties": {
+          "branchId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null makes it an expense of the whole store"
+          },
           "category": {
             "type": "string",
             "enum": [
@@ -8456,13 +8785,16 @@
             "type": "string"
           },
           "email": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "phone": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "address": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -8757,6 +9089,129 @@
             "example": 4.75
           }
         }
+      },
+      "HeldCartLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2"
+          }
+        },
+        "required": [
+          "productId",
+          "quantity"
+        ]
+      },
+      "HeldCartFormDto": {
+        "type": "object",
+        "properties": {
+          "orderNumber": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "COMPLETED"
+            ]
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "CARD",
+              "QR",
+              "TRANSFER",
+              "GIFT_CARD"
+            ]
+          },
+          "splitPayment": {
+            "type": "boolean"
+          },
+          "secondaryPaymentMethod": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "CARD",
+              "QR",
+              "TRANSFER",
+              "GIFT_CARD"
+            ]
+          },
+          "secondaryPaymentAmount": {
+            "type": "string",
+            "example": "0"
+          },
+          "discountAmount": {
+            "type": "string",
+            "example": "0"
+          },
+          "taxRate": {
+            "type": "string",
+            "description": "Left out when the rate of the store applies"
+          },
+          "promoCode": {
+            "type": "string"
+          },
+          "pointsToRedeem": {
+            "type": "string",
+            "example": "0"
+          },
+          "giftCardCode": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldCartLineDto"
+            }
+          }
+        },
+        "required": [
+          "orderNumber",
+          "status",
+          "paymentMethod",
+          "splitPayment",
+          "secondaryPaymentMethod",
+          "secondaryPaymentAmount",
+          "discountAmount",
+          "promoCode",
+          "pointsToRedeem",
+          "giftCardCode",
+          "lines"
+        ]
+      },
+      "CreateHeldCartDto": {
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "form": {
+            "$ref": "#/components/schemas/HeldCartFormDto"
+          }
+        },
+        "required": [
+          "branchId",
+          "label",
+          "form"
+        ]
       }
     }
   }
