@@ -17,7 +17,9 @@ const EVENTS_CHANNEL = 'storepilot:events';
 export type StoreLiveEventType =
   | 'SALE_COMPLETED'
   | 'CASH_SHIFT_CLOSED'
+  | 'CASH_SHIFT_REVIEWED'
   | 'LOW_STOCK'
+  | 'HELD_CARTS_CHANGED'
   | 'TRANSFER_APPROVED'
   | 'HEARTBEAT';
 

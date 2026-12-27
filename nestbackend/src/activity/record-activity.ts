@@ -22,7 +22,12 @@ type StockCountActivity = Extract<
 
 type CatalogArchiveActivity = Extract<
   ActivityAction,
-  'PRODUCT_ARCHIVED' | 'BRANCH_ARCHIVED' | 'SUPPLIER_ARCHIVED'
+  | 'PRODUCT_ARCHIVED'
+  | 'BRANCH_ARCHIVED'
+  | 'SUPPLIER_ARCHIVED'
+  | 'PRODUCT_RESTORED'
+  | 'BRANCH_RESTORED'
+  | 'SUPPLIER_RESTORED'
 >;
 
 type UserAdminActivity = Extract<
@@ -32,7 +37,10 @@ type UserAdminActivity = Extract<
 
 type CashShiftActivity = Extract<
   ActivityAction,
-  'CASH_SHIFT_OPENED' | 'CASH_SHIFT_CLOSED' | 'CASH_SHIFT_MOVEMENT_RECORDED'
+  | 'CASH_SHIFT_OPENED'
+  | 'CASH_SHIFT_CLOSED'
+  | 'CASH_SHIFT_MOVEMENT_RECORDED'
+  | 'CASH_SHIFT_REVIEWED'
 >;
 
 type PromoCodeActivity = Extract<
