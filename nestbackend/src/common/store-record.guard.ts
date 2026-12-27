@@ -61,6 +61,8 @@ const findScope = {
         select: { salesOrder: { select: orderScope } },
       })
     )?.salesOrder,
+  heldCart: (db, id) =>
+    db.heldCart.findUnique({ where: { id }, select: orderScope }),
   user: async (db, id) => {
     const user = await db.user.findUnique({
       where: { id },

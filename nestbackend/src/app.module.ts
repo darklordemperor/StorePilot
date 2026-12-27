@@ -21,6 +21,7 @@ import { EventsModule } from './events/events.module';
 import { FxRatesModule } from './fx-rates/fx-rates.module';
 import { GiftCardsModule } from './gift-cards/gift-cards.module';
 import { HealthModule } from './health/health.module';
+import { HeldCartsModule } from './held-carts/held-carts.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { MetricsMiddleware } from './metrics/metrics.middleware';
 import { MetricsModule } from './metrics/metrics.module';
@@ -119,6 +120,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     CustomersModule,
     SalesOrdersModule,
     SalesOrderItemsModule,
+    HeldCartsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: UserThrottlerGuard }],
