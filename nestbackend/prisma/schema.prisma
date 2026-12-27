@@ -38,9 +38,13 @@ enum ActivityAction {
   PRODUCT_ARCHIVED
   BRANCH_ARCHIVED
   SUPPLIER_ARCHIVED
+  PRODUCT_RESTORED
+  BRANCH_RESTORED
+  SUPPLIER_RESTORED
   CASH_SHIFT_OPENED
   CASH_SHIFT_CLOSED
   CASH_SHIFT_MOVEMENT_RECORDED
+  CASH_SHIFT_REVIEWED
   PROMO_CODE_CREATED
   PROMO_CODE_UPDATED
   PROMO_CODE_DELETED
@@ -208,6 +212,8 @@ model User {
   reviewedStockCounts     StockCount[]      @relation("StockCountReviewer")
   openedCashShifts        CashShift[]         @relation("CashShiftOpener")
   closedCashShifts        CashShift[]         @relation("CashShiftCloser")
+  reviewedCashShifts      CashShift[]         @relation("CashShiftReviewer")
+  heldCarts               HeldCart[]
   cashShiftMovements      CashShiftMovement[]
   expenses                Expense[]
   priceHistoryEntries     ProductPriceHistory[]
@@ -281,6 +287,7 @@ model Store {
   webhookEndpoints  WebhookEndpoint[]
   dailyDigestConfig DailyDigestConfig?
   dailyDigestLogs   DailyDigestLog[]
+  heldCarts         HeldCart[]
   apiKeys           ApiKey[]
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -306,6 +313,7 @@ model Branch {
   salesRefunds      SalesRefund[]
   stockCounts       StockCount[]
   cashShifts        CashShift[]
+  heldCarts         HeldCart[]
   expenses          Expense[]
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
@@ -761,6 +769,25 @@ model SalesRefundLine {
   @@index([productId])
 }
 
+/// A sale put aside before it was saved, for any register of the branch.
+model HeldCart {
+  id          String   @id @default(uuid())
+  storeId     String
+  branchId    String
+  createdById String?
+  label       String
+  /// The order form as it was. Prices and stock are read again on resume.
+  form        Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  branch      Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([storeId, createdAt])
+  @@index([branchId, createdAt])
+  @@index([createdById])
+}
+
 model BusinessStatistic {
   id                 String   @id @default(uuid())
   /// Empty on totals saved before statistics were kept for each store.
@@ -792,9 +819,14 @@ model CashShift {
   closedById   String?
   openedAt     DateTime        @default(now()) @db.Timestamptz(3)
   closedAt     DateTime?       @db.Timestamptz(3)
+  /// When a manager looked into cash that did not match. Ends its alert.
+  reviewedAt   DateTime?       @db.Timestamptz(3)
+  reviewedById String?
+  reviewNote   String?
   branch       Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
   openedBy     User?               @relation("CashShiftOpener", fields: [openedById], references: [id], onDelete: SetNull)
   closedBy     User?               @relation("CashShiftCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  reviewedBy   User?               @relation("CashShiftReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   movements    CashShiftMovement[]
 
   @@index([branchId, status, openedAt])
