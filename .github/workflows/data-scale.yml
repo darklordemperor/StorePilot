@@ -1,0 +1,47 @@
+name: Retail data capacity
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        description: Select a profile after checking free space
+        required: true
+        options: [small, medium, large, enterprise]
+
+permissions:
+  contents: read
+concurrency:
+  group: storepilot-data-capacity
+  cancel-in-progress: false
+
+jobs:
+  capacity:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, linux, storepilot-data]
+    timeout-minutes: 1440
+    env:
+      PROFILE: ${{ inputs.profile }}
+      MOCK_SEASONAL: '1'
+      DATABASE_URL: postgresql://postgres:unused@127.0.0.1:5432/perf_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run db:generate
+      - run: npm --workspace nestbackend run build
+      - name: Generate, audit, profile and restore in disposable PostgreSQL
+        shell: pwsh
+        run: ./scripts/perf-run.ps1 mock -Profile $env:PROFILE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scale-${{ inputs.profile }}
+          retention-days: 21
+          path: |
+            output/performance/mock-${{ inputs.profile }}.json
+            output/performance/plans-${{ inputs.profile }}.json
+          if-no-files-found: error
