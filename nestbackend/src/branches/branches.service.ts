@@ -91,4 +91,23 @@ export class BranchesService {
       return branch;
     });
   }
+
+  restore(id: string, actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const restored = await tx.branch.updateMany({
+        where: { id, archivedAt: { not: null } },
+        data: { archivedAt: null },
+      });
+      const branch = await tx.branch.findUniqueOrThrow({ where: { id } });
+      if (restored.count) {
+        await recordCatalogArchiveActivity(tx, 'BRANCH_RESTORED', actorId, {
+          id: branch.id,
+          label: branch.name,
+          storeId: branch.storeId,
+          branchId: branch.id,
+        });
+      }
+      return branch;
+    });
+  }
 }

@@ -179,4 +179,17 @@ export class ProductsController {
   ) {
     return this.productsService.remove(id, user.userId);
   }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER)
+  @Patch(':id/restore')
+  @ApiOperation({
+    summary: 'Bring back an archived product and offer it for sale',
+  })
+  restore(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.productsService.restore(id, user.userId);
+  }
 }

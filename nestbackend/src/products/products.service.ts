@@ -81,19 +81,29 @@ export class ProductsService {
             ]
           : undefined,
       },
-      take: query.limit,
-      skip: resolvePaginationSkip(query),
+      take: query.limit ?? 50,
+      skip: resolvePaginationSkip({ ...query, limit: query.limit ?? 50 }),
       ...(cursor ? { cursor } : {}),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
-        store: true,
-        category: true,
-        inventoryStock: { select: { quantity: true } },
+        store: { select: { id: true, name: true, code: true } },
+        category: { select: { id: true, name: true } },
       },
     });
-    return products.map(({ inventoryStock, ...product }) => ({
+    if (!products.length) return [];
+    // Aggregate only this page. The unique (productId, branchId) index
+    // already covers lookups by productId.
+    const totals = await this.prisma.inventoryStock.groupBy({
+      by: ['productId'],
+      where: { productId: { in: products.map(({ id }) => id) } },
+      _sum: { quantity: true },
+    });
+    const stock = new Map(
+      totals.map((row) => [row.productId, row._sum.quantity ?? 0]),
+    );
+    return products.map((product) => ({
       ...product,
-      stock: inventoryStock.reduce((sum, { quantity }) => sum + quantity, 0),
+      stock: stock.get(product.id) ?? 0,
     }));
   }
 
@@ -370,6 +380,24 @@ export class ProductsService {
             storeId: product.storeId,
           },
         );
+      }
+      return product;
+    });
+  }
+
+  restore(id: string, actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const restored = await tx.product.updateMany({
+        where: { id, archivedAt: { not: null } },
+        data: { archivedAt: null, isActive: true },
+      });
+      const product = await tx.product.findUniqueOrThrow({ where: { id } });
+      if (restored.count) {
+        await recordCatalogArchiveActivity(tx, 'PRODUCT_RESTORED', actorId, {
+          id: product.id,
+          label: product.name,
+          storeId: product.storeId,
+        });
       }
       return product;
     });

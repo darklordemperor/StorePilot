@@ -1,6 +1,9 @@
+import { gzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { CustomersService } from '../src/customers/customers.service';
+import { SalesOrdersService } from '../src/sales-orders/sales-orders.service';
 import { AppModule } from '../src/app.module';
 import { InventoryService } from '../src/inventory/inventory.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -73,7 +76,66 @@ describe('Stock and product lists', () => {
     await rule('Donut', 5, 25);
   });
 
+  it('keeps the serialized catalog bounded and stock stable across cursor pages', async () => {
+    const products = app.get(ProductsService);
+    const first = await products.findAll({ storeId, limit: 4 });
+    const last = await products.findAll({
+      storeId,
+      limit: 4,
+      cursor: first[3].id,
+    });
+    expect(last).toHaveLength(2);
+    const rows = [...first, ...last];
+    expect(new Set(rows.map((row) => row.id)).size).toBe(6);
+    expect(rows.find((row) => row.name === 'Apple')?.stock).toBe(70);
+    expect(rows.find((row) => row.name === 'Donut')?.stock).toBe(0);
+    expect(await products.findAll({ storeId, cursor: last[1].id })).toEqual([]);
+    expect(Object.keys(first[0].store).sort()).toEqual(['code', 'id', 'name']);
+    const body = JSON.stringify(rows);
+    expect(Buffer.byteLength(body)).toBeLessThan(3600);
+    expect(gzipSync(body).length).toBeLessThan(1100);
+  });
+
+  it('caps customer and order pages, including when limit is omitted', async () => {
+    await prisma.customer.createMany({
+      data: Array.from({ length: 51 }, (_, i) => ({
+        name: 'Buyer ' + i,
+        storeId,
+      })),
+    });
+    await prisma.salesOrder.createMany({
+      data: Array.from({ length: 51 }, (_, i) => ({
+        orderNumber: 'DRAFT-' + i,
+        status: 'DRAFT' as const,
+        storeId,
+        branchId,
+      })),
+    });
+    const customers = await app.get(CustomersService).findAll({ storeId });
+    const orders = await app.get(SalesOrdersService).findAll({ storeId });
+    expect(Object.keys(customers[0].store).sort()).toEqual([
+      'code',
+      'id',
+      'name',
+    ]);
+    for (const rows of [customers, orders]) {
+      expect(rows).toHaveLength(50);
+      const body = JSON.stringify(rows);
+      expect(Buffer.byteLength(body)).toBeLessThan(
+        rows === customers ? 17000 : 50000,
+      );
+      expect(gzipSync(body).length).toBeLessThan(3500);
+    }
+    const tail = await app
+      .get(CustomersService)
+      .findAll({ storeId, cursor: customers[49].id });
+    expect(tail).toHaveLength(1);
+    expect(customers.map((c) => c.id)).not.toContain(tail[0].id);
+  });
+
   afterAll(async () => {
+    await prisma.salesOrder.deleteMany({ where: { storeId } });
+    await prisma.customer.deleteMany({ where: { storeId } });
     await prisma.inventoryStock.deleteMany({
       where: { product: { storeId } },
     });

@@ -46,10 +46,11 @@ export class CustomersService {
 
     return this.prisma.customer.findMany({
       where,
-      take: query?.limit,
-      skip: resolvePaginationSkip(query),
-      orderBy: { createdAt: 'desc' },
-      include: { store: true },
+      take: query?.limit ?? 50,
+      skip: resolvePaginationSkip({ ...query, limit: query?.limit ?? 50 }),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...(query?.cursor ? { cursor: { id: query.cursor } } : {}),
+      include: { store: { select: { id: true, name: true, code: true } } },
     });
   }
 

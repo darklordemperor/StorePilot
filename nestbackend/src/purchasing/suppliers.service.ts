@@ -84,4 +84,22 @@ export class SuppliersService {
       return supplier;
     });
   }
+
+  restore(id: string, actorId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const restored = await tx.supplier.updateMany({
+        where: { id, archivedAt: { not: null } },
+        data: { archivedAt: null },
+      });
+      const supplier = await tx.supplier.findUniqueOrThrow({ where: { id } });
+      if (restored.count) {
+        await recordCatalogArchiveActivity(tx, 'SUPPLIER_RESTORED', actorId, {
+          id: supplier.id,
+          label: supplier.name,
+          storeId: supplier.storeId,
+        });
+      }
+      return supplier;
+    });
+  }
 }

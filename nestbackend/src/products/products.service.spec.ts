@@ -46,13 +46,14 @@ describe('ProductsService', () => {
   it('creates, lists, finds, and updates products', async () => {
     const product = { id: 'p-1', name: 'Latte', sku: 'LAT-1', storeId: 's-1' };
     const prisma = {
+      inventoryStock: {
+        groupBy: jest
+          .fn()
+          .mockResolvedValue([{ productId: 'p-1', _sum: { quantity: 7 } }]),
+      },
       product: {
         create: jest.fn().mockResolvedValue(product),
-        findMany: jest
-          .fn()
-          .mockResolvedValue([
-            { ...product, inventoryStock: [{ quantity: 4 }, { quantity: 3 }] },
-          ]),
+        findMany: jest.fn().mockResolvedValue([product, { id: 'p-2' }]),
         findUniqueOrThrow: jest.fn().mockResolvedValue(product),
         update: jest.fn().mockResolvedValue(product),
       },
@@ -64,7 +65,26 @@ describe('ProductsService', () => {
     ).resolves.toBe(product);
     await expect(
       service.findAll({ storeId: 's-1', search: 'Latte', page: 1, limit: 10 }),
-    ).resolves.toEqual([{ ...product, stock: 7 }]);
+    ).resolves.toEqual([
+      { ...product, stock: 7 },
+      { id: 'p-2', stock: 0 },
+    ]);
+    expect(prisma.inventoryStock.groupBy).toHaveBeenCalledWith({
+      by: ['productId'],
+      where: { productId: { in: ['p-1', 'p-2'] } },
+      _sum: { quantity: true },
+    });
+    expect(prisma.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          store: { select: { id: true, name: true, code: true } },
+          category: { select: { id: true, name: true } },
+        },
+      }),
+    );
+    prisma.product.findMany.mockResolvedValueOnce([]);
+    await expect(service.findAll()).resolves.toEqual([]);
+    expect(prisma.inventoryStock.groupBy).toHaveBeenCalledTimes(1);
     await expect(service.findOne('p-1')).resolves.toBe(product);
     await expect(service.update('p-1', { price: 6 })).resolves.toBe(product);
   });
@@ -202,10 +222,10 @@ describe('ProductsService variants and bundles', () => {
 
       const uploaded = await service.uploadImage(
         'p-1',
-        'data:image/png;base64,iVBORw0KGgo=',
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWOgcA9TEL9UV+YsgAAAAASUVORK5CYII=',
       );
       expect(uploaded.imageUrl).toMatch(
-        /^\/api\/products\/images\/p-1-\d+\.png$/,
+        /^\/api\/products\/images\/p-1-[a-f0-9-]+-detail\.webp$/,
       );
       const filename = uploaded.imageUrl!.split('/').pop()!;
       const onDisk = (name: string) =>
@@ -231,12 +251,12 @@ describe('ProductsService variants and bundles', () => {
         count.mockResolvedValueOnce(1);
         const stored = await service.uploadImage(
           'p-1',
-          'data:image/png;base64,iVBORw0KGgo=',
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWOgcA9TEL9UV+YsgAAAAASUVORK5CYII=',
         );
         expect(stored.imageUrl).toMatch(
-          /^https:\/\/cdn\.example\.com\/products\/p-1-\d+\.png$/,
+          /^https:\/\/cdn\.example\.com\/products\/p-1-[a-f0-9-]+-detail\.webp$/,
         );
-        expect(upload).toHaveBeenCalledTimes(1);
+        expect(upload).toHaveBeenCalledTimes(3);
         expect(onDisk(filename)).toBe(true);
 
         // A failed delete does not fail the change.

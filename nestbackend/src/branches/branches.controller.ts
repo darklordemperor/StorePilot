@@ -77,4 +77,15 @@ export class BranchesController {
   ) {
     return this.branchesService.remove(id, user.userId);
   }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER)
+  @Patch(':id/restore')
+  @ApiOperation({ summary: 'Bring back an archived branch' })
+  restore(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.branchesService.restore(id, user.userId);
+  }
 }

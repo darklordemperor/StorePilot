@@ -89,6 +89,17 @@ export class SuppliersController {
   ) {
     return this.suppliers.remove(id, user.userId);
   }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER)
+  @Patch(':id/restore')
+  @ApiOperation({ summary: 'Bring back an archived supplier' })
+  restore(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.suppliers.restore(id, user.userId);
+  }
 }
 
 @ApiTags('purchase-orders')

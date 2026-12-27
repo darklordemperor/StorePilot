@@ -13,6 +13,7 @@ type DirectoryCustomer = {
   name: string;
   email: string | null;
   phone: string | null;
+  address: string | null;
   storeId: string;
   storeName: string;
   purchases: number;
@@ -47,7 +48,7 @@ export async function findCustomerDirectory(
 
   const [directory] = await db.$queryRaw<DirectoryResult[]>`
     WITH metrics AS (
-      SELECT c."id", c."name", c."email", c."phone", c."storeId", s."name" AS "storeName", c."createdAt", p.purchases, p."netSpend"
+      SELECT c."id", c."name", c."email", c."phone", c."address", c."storeId", s."name" AS "storeName", c."createdAt", p.purchases, p."netSpend"
       FROM "Customer" c
       JOIN "Store" s ON s."id" = c."storeId"
       CROSS JOIN LATERAL (
@@ -59,7 +60,7 @@ export async function findCustomerDirectory(
     ), matched AS (
       SELECT * FROM metrics WHERE purchases >= ${minimumPurchases} AND "netSpend" >= ${minimumNetSpend}
     ), page AS (
-      SELECT "id", "name", "email", "phone", "storeId", "storeName", purchases, "netSpend"::text AS "netSpend", "createdAt"
+      SELECT "id", "name", "email", "phone", "address", "storeId", "storeName", purchases, "netSpend"::text AS "netSpend", "createdAt"
       FROM matched ORDER BY "createdAt" DESC, "id" DESC LIMIT ${limit} OFFSET ${offset}
     )
     SELECT COUNT(*)::integer AS total,
