@@ -32,7 +32,12 @@ async function pick(input, item) {
 }
 
 async function catalog(token) {
-  const [{ body: branches }, { body: products }] = await Promise.all(['/branches', '/products'].map((path) => call(path, { token })));
+  const [{ body: branches }, coffee, pastry] = await Promise.all([
+    call('/branches', { token }),
+    call('/products?search=CB-001&limit=10', { token }),
+    call('/products?search=CR-012&limit=10', { token }),
+  ]);
+  const products = [...coffee.body, ...pastry.body];
   return {
     branch: branches.find(({ name }) => name === 'Riverside'),
     coffee: products.find(({ sku }) => sku === 'CB-001'),
@@ -379,7 +384,7 @@ test('downloads a Bangkok-date sales report across queue pages and applies the r
     const amount = Number(coffee.price).toFixed(2);
     assert.equal(refunds.split('\r\n').length, 2);
     assert(refunds.includes(`"${prefix}-refund"`));
-    assert(refunds.endsWith(`"Refunded","${amount}","${amount}"`));
+    assert(refunds.endsWith(`"Refunded","${amount}","0.00","0.00","${amount}","${amount}"`));
     await report.getByText('Sales report downloaded', { exact: true }).waitFor();
     await screenshot(report, 'sales-report-desktop');
     await report.getByLabel('Start date').fill('2020-01-01');
@@ -1598,8 +1603,10 @@ test('an owner sets how points are earned and spent, and the order form uses it'
     try {
       await page.getByLabel('Spend per point earned (0 = none)').fill('20');
       await page.getByLabel('Discount per point used').fill('0.5');
+      const pendingSave = writeResponse(page, `/stores/${store.id}`, 'PATCH');
       await page.getByRole('button', { name: 'Save changes' }).first().click();
-      await page.getByText('Saved', { exact: false }).first().waitFor();
+      assert.equal((await pendingSave).status(), 200);
+      await page.getByText('Saved successfully', { exact: true }).first().waitFor();
       const saved = (await call(`/stores/${store.id}`, { token })).body;
       assert.deepEqual([Number(saved.pointsEarnAmount), Number(saved.pointValue)], [20, 0.5]);
     } finally {
@@ -1839,8 +1846,10 @@ test('a store sets its tax once, writes off damaged stock, and searches its gift
       await page.getByLabel('Default tax rate for orders (%)').fill('7');
       await page.getByRole('checkbox', { name: 'Product prices include tax' }).check();
       await screenshot(page, 'store-tax');
+      const pendingSave = writeResponse(page, `/stores/${branch.storeId}`, 'PATCH');
       await page.getByRole('button', { name: 'Save changes' }).first().click();
-      await page.getByText('Saved', { exact: false }).first().waitFor();
+      assert.equal((await pendingSave).status(), 200);
+      await page.getByText('Saved successfully', { exact: true }).first().waitFor();
       const { body: saved } = await call(`/stores/${branch.storeId}`, { token });
       assert.deepEqual([Number(saved.taxRate), saved.taxInclusive], [7, true]);
 
@@ -1910,5 +1919,159 @@ test('staff turn on two-factor sign-in themselves', { timeout: 60_000 }, async (
     const started = writeResponse(page, '/auth/2fa/setup', 'POST');
     await section.getByRole('button').first().click();
     assert.ok((await started).ok());
+  });
+});
+
+test('a cart that one register holds is resumed at another one, once', { timeout: 90_000 }, async () => {
+  await withPage(desktop, async (page) => withPage(desktop, async (other) => {
+    const { accessToken: token } = await signIn(page, 'manager');
+    await signIn(other, 'staff');
+    const { branch, coffee } = await catalog(token);
+    const orderNumber = `HELD-${randomUUID().slice(0, 8)}`;
+    // A cart that an older version left in this browser moves to the server.
+    await page.evaluate(([branchId, productId, number]) => localStorage.setItem('storepilot:parked-carts', JSON.stringify([{
+      id: 'old', label: 'Old cart', savedAt: '', form: {
+        orderNumber: number, status: 'COMPLETED', branchId, customerId: '', customerName: '', paymentMethod: 'CARD', splitPayment: false,
+        secondaryPaymentMethod: 'QR', secondaryPaymentAmount: '0', discountAmount: '0', taxRate: null, promoCode: '', pointsToRedeem: '0', giftCardCode: '',
+        lines: [{ key: 'new-0', productId, quantity: '3' }],
+      },
+    }])), [branch.id, coffee.id, orderNumber]);
+    await openDashboardPage(page, ordersRoute);
+    await openDashboardPage(other, ordersRoute);
+    const [mine, theirs] = [page, other].map((target) => target.getByRole('form', { name: 'Create order' }));
+    await mine.getByText('Old cart').waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem('storepilot:parked-carts')), null);
+    await theirs.getByText('Old cart').waitFor();
+    const cart = theirs.getByText('Old cart').locator('xpath=..');
+    await cart.scrollIntoViewIfNeeded();
+    await screenshot(other, 'held-carts');
+    await cart.getByRole('button', { name: 'Resume' }).click();
+    await theirs.getByText(/^Available stock/).waitFor();
+    assert.equal(await theirs.getByLabel('Order', { exact: true }).inputValue(), orderNumber);
+    assert.equal(await field(theirs, 'Product').inputValue(), coffee.name);
+    assert.equal(await field(theirs, 'Payment method').inputValue(), 'CARD');
+    // The live update takes it off the first register.
+    await mine.getByText('Old cart').waitFor({ state: 'detached' });
+  }));
+});
+
+test('owner reviews a cash variance, corrects records, and restores archived ones', { timeout: 120_000 }, async () => {
+  const tag = randomUUID().slice(0, 8);
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'owner');
+    const { branch, coffee } = await catalog(token);
+    const create = async (path, data) => {
+      const { status, body } = await call(path, { method: 'POST', token, data });
+      assert.equal(status, 201);
+      return body;
+    };
+    const { storeId } = branch;
+    const [desk, category, customer, supplier, product] = await Promise.all([
+      create('/branches', { name: `Desk ${tag}`, storeId }),
+      create('/categories', { name: `Teas ${tag}`, storeId }),
+      create('/customers', { name: `Malee ${tag}`, phone: '0812345678', address: 'Old road', storeId }),
+      create('/suppliers', { name: `Roaster ${tag}`, storeId }),
+      create('/products', { name: `Filter ${tag}`, sku: `F-${tag}`, price: 9, storeId }),
+    ]);
+    await create('/expenses', { storeId, branchId: desk.id, category: 'RENT', amount: 40, description: `Lease ${tag}` });
+    const shift = await create('/cash-shifts/open', { branchId: desk.id, openingFloat: 100 });
+    assert.equal((await call(`/cash-shifts/${shift.id}/close`, { method: 'PATCH', token, data: { countedCash: 93 } })).status, 200);
+    const row = (text) => page.getByRole('row').filter({ hasText: text });
+    const saved = (path, method = 'PATCH') => page.waitForResponse((response) => response.url().startsWith(api + path) && response.request().method() === method);
+    const press = async (button, path) => {
+      const reply = saved(path);
+      await button.click();
+      assert.equal((await reply).status(), 200);
+    };
+
+    // The alert opens the shifts that still need a review.
+    await page.reload();
+    await page.getByRole('button', { name: /Operational alerts/ }).click();
+    await page.getByRole('dialog', { name: 'Operational alerts' }).locator('a[href="/dashboard/cash-shifts?review=1"]').first().click();
+    assert.equal(await page.getByRole('checkbox', { name: 'Only shifts with a variance to review' }).isChecked(), true);
+    await row(desk.name).getByRole('button', { name: 'Mark as reviewed' }).click();
+    const review = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Mark as reviewed' }) });
+    await review.getByLabel('Note').fill('Wrong change');
+    await screenshot(page, 'cash-shift-review');
+    await press(review.getByRole('button', { name: 'Save changes' }), `/cash-shifts/${shift.id}/review`);
+    await row(desk.name).waitFor({ state: 'detached' });
+    await page.getByRole('checkbox', { name: 'Only shifts with a variance to review' }).click();
+    await row(desk.name).getByText(/Reviewed .*Wrong change/).waitFor();
+
+    await openDashboardPage(page, '/dashboard/customers');
+    await page.getByLabel('Search by name, email, or phone').fill(tag);
+    await page.getByLabel('Search by name, email, or phone').press('Enter');
+    await page.getByRole('button', { name: `Edit ${customer.name}` }).click();
+    const profile = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Edit customer' }) });
+    assert.equal(await profile.getByLabel('Address').inputValue(), 'Old road');
+    await profile.getByLabel('Phone').fill('');
+    await profile.getByLabel('Address').fill('New road');
+    await press(profile.getByRole('button', { name: 'Save changes' }), `/customers/${customer.id}`);
+    const { body: changed } = await call(`/customers/${customer.id}`, { token });
+    assert.deepEqual([changed.name, changed.phone, changed.address], [customer.name, null, 'New road']);
+
+    await openDashboardPage(page, '/dashboard/expenses');
+    await row(`Lease ${tag}`).getByRole('button', { name: 'Edit' }).click();
+    const expense = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Edit expense' }) });
+    await expense.locator('input[type=number]').fill('45.5');
+    await expense.getByLabel('Date paid').fill('2026-01-15');
+    await expense.getByLabel('Branch').selectOption('');
+    await screenshot(page, 'expense-edit');
+    await press(expense.getByRole('button', { name: 'Save changes' }), '/expenses/');
+    const { body: january } = await call(`/expenses?storeId=${storeId}&startDate=2026-01-15&endDate=2026-01-15`, { token });
+    const moved = january.find(({ description }) => description === `Lease ${tag}`);
+    assert.deepEqual([Number(moved.amount), moved.branchId], [45.5, null]);
+
+    await openDashboardPage(page, '/dashboard/stores');
+    await row(desk.name).getByRole('button', { name: 'Edit' }).click();
+    const location = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Edit branch' }) });
+    await location.getByLabel('Code').fill(tag);
+    await press(location.getByRole('button', { name: 'Save changes' }), `/branches/${desk.id}`);
+    await row(desk.name).filter({ hasText: 'Active' }).getByText(tag, { exact: true }).waitFor();
+    await row(desk.name).getByRole('button', { name: 'Archive' }).click();
+    await press(row(desk.name).getByRole('button', { name: 'Restore' }), `/branches/${desk.id}/restore`);
+    await row(desk.name).filter({ hasText: 'Active' }).waitFor();
+    await screenshot(page, 'branch-restored');
+
+    assert.equal((await call(`/suppliers/${supplier.id}`, { method: 'DELETE', token })).status, 200);
+    assert.equal((await call(`/products/${product.id}`, { method: 'DELETE', token })).status, 200);
+    await openDashboardPage(page, '/dashboard/products');
+    await page.getByRole('button', { name: `Rename category ${category.name}` }).click();
+    await page.getByLabel('Category name').fill(`Herbs ${tag}`);
+    await press(page.getByRole('button', { name: 'Save changes' }).first(), `/categories/${category.id}`);
+    await page.getByRole('button', { name: `Rename category Herbs ${tag}` }).waitFor();
+    await page.getByLabel('Search products').first().fill(product.sku);
+    await press(row(product.sku).getByRole('button', { name: 'Restore' }), `/products/${product.id}/restore`);
+    await row(product.sku).getByRole('button', { name: 'Archive' }).waitFor();
+
+    await openDashboardPage(page, '/dashboard/purchases');
+    await page.getByRole('button', { name: 'Manage suppliers' }).click();
+    await press(row(supplier.name).getByRole('button', { name: 'Restore' }), `/suppliers/${supplier.id}/restore`);
+    await page.getByText('Supplier restored.').waitFor();
+
+    // Stock types and roles are words, and the chosen font stays.
+    await openDashboardPage(page, '/dashboard/stock-movements');
+    await field(page, 'Type').waitFor();
+    assert.deepEqual(await field(page, 'Type').locator('option').allTextContents(), ['Stock in', 'Stock out', 'Adjustment', 'Return']);
+    await openDashboardPage(page, '/dashboard/settings');
+    await field(page, 'Font').selectOption('device');
+    await page.reload();
+    await page.locator('html[data-font="device"]').waitFor({ state: 'attached' });
+    assert.equal(await field(page, 'Font').inputValue(), 'device');
+    assert.match(await page.evaluate(() => getComputedStyle(document.body).fontFamily), /^system-ui/);
+    await screenshot(page, 'font-setting', { fullPage: true });
+
+    // The month of a taxed sale is in the tax report and its CSV.
+    await create('/sales-orders', { orderNumber: `VAT-${tag}`, storeId, branchId: branch.id, taxRate: 7, items: [{ productId: coffee.id, quantity: 1 }] });
+    await openDashboardPage(page, '/dashboard/branch-performance');
+    const tax = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Monthly sales tax' }) });
+    await tax.getByRole('table').waitFor();
+    await page.getByRole('cell', { name: 'Manager', exact: true }).waitFor();
+    const download = page.waitForEvent('download');
+    await tax.getByRole('button', { name: 'Export CSV' }).click();
+    const csv = await readFile(await (await download).path(), 'utf8');
+    assert.match(csv, /"Tax on sales"/);
+    assert.match(csv, /"\d{4}-\d{2}",\d+/);
+    await screenshot(page, 'sales-tax-report', { fullPage: true });
   });
 });

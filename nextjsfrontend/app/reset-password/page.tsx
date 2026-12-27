@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { authHeroCards, authInputClass, AuthPageShell } from "@/components/auth-page-shell";
+import { authInputClass, AuthPageShell } from "@/components/auth-page-shell";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
 
@@ -46,7 +46,6 @@ export default function ResetPasswordPage() {
     <AuthPageShell
       heroTitle={t("loginHeroTitle")}
       heroDescription={t("loginHeroDescription")}
-      heroCards={authHeroCards}
       formTitle={t("resetPassword")}
       submitLabel={t(isSubmitting ? "loading" : saved ? "signIn" : "saveNewPassword")}
       isSubmitting={isSubmitting}

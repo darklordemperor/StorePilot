@@ -15,7 +15,7 @@ import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError, stockLossReasons } from "@/lib/api";
 import type { Product, StockLossReason, StockMovement } from "@/lib/api";
 import { formatDateTime, movementQuantity } from "@/lib/dashboard-data";
-import { stockLossReasonLabels } from "@/lib/i18n";
+import { stockLossReasonLabels, stockMovementTypeLabels } from "@/lib/i18n";
 import { canManage } from "@/lib/roles";
 import { focusFormField } from "@/lib/focus-form-field";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
@@ -120,7 +120,7 @@ export default function StockMovementsPage() {
                 const qty = movementQuantity(movement);
                 return [
                   <div key="type">
-                    <Badge tone={movement.type === "IN" || movement.type === "RETURN" ? "emerald" : movement.type === "ADJUSTMENT" ? "amber" : "rose"}>{movement.type}</Badge>
+                    <Badge tone={movement.type === "IN" || movement.type === "RETURN" ? "emerald" : movement.type === "ADJUSTMENT" ? "amber" : "rose"}>{t(stockMovementTypeLabels[movement.type])}</Badge>
                     {movement.reason ? <p className="mt-1 text-xs text-foreground-secondary">{t(stockLossReasonLabels[movement.reason])}{movement.supplier ? `: ${movement.supplier.name}` : ""}</p> : null}
                     {movement.stockTransferId ? <p title={movement.stockTransferId} className="mt-1 text-xs text-foreground-secondary">{t("transferReference")} {movement.stockTransferId.slice(0, 8)}</p> : null}
                     {movement.purchaseReceiptId ? <p title={movement.purchaseReceiptId} className="mt-1 text-xs text-foreground-secondary">{t("purchaseReceiptReference")} {movement.purchaseReceiptId.slice(0, 8)}</p> : null}
@@ -166,10 +166,9 @@ export default function StockMovementsPage() {
               <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("type")}
                 <select value={form.type} onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as ManualMovementType }))} className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field px-3 text-sm text-foreground">
-                  <option value="IN">IN</option>
-                  <option value="OUT">OUT</option>
-                  <option value="ADJUSTMENT">ADJUSTMENT</option>
-                  <option value="RETURN">RETURN</option>
+                  {(["IN", "OUT", "ADJUSTMENT", "RETURN"] as const).map((type) => (
+                    <option key={type} value={type}>{t(stockMovementTypeLabels[type])}</option>
+                  ))}
                 </select>
               </label>
               {form.type === "OUT" ? (

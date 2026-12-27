@@ -37,7 +37,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { canAdminUsers } from "@/lib/roles";
 import type { Role } from "@/lib/auth";
-import type { TranslationKey } from "@/lib/i18n";
+import { roleLabels, type TranslationKey } from "@/lib/i18n";
 
 type NavItem = {
   href: string;
@@ -243,7 +243,7 @@ export function DashboardShell({
                 </button>
               </div>
               <div className="mt-3 inline-flex rounded-md bg-success-surface px-2 py-1 text-xs font-semibold text-success">
-                {auth?.user.role}
+                {auth ? t(roleLabels[auth.user.role]) : null}
               </div>
               {!canAdminUsers(auth?.user.role) ? (
                 <div className="mt-2 text-xs text-foreground-secondary">

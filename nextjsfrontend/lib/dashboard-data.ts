@@ -16,6 +16,33 @@ export function setActiveStoreFormatting(config: {
   activeTimeZone = config.timezone?.trim() || undefined;
 }
 
+// Share immutable Intl formatters across table cells, never formatted user data.
+const moneyFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+function moneyFormat(currency: string) {
+  let format = moneyFormats.get(currency);
+  if (!format) {
+    format = new Intl.NumberFormat("en-US", { style: "currency", currency });
+    if (moneyFormats.size >= 32) moneyFormats.clear();
+    moneyFormats.set(currency, format);
+  }
+  return format;
+}
+
+function dateFormat(timeZone?: string) {
+  const key = timeZone ?? "";
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium", timeStyle: "short", ...(timeZone ? { timeZone } : {}),
+    });
+    if (dateFormats.size >= 32) dateFormats.clear();
+    dateFormats.set(key, format);
+  }
+  return format;
+}
+
 export function formatCurrency(
   value: string | number | null | undefined,
   currency?: string,
@@ -25,15 +52,9 @@ export function formatCurrency(
   const resolvedCurrency = currency || activeCurrency || "USD";
 
   try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: resolvedCurrency,
-    }).format(safeValue);
+    return moneyFormat(resolvedCurrency).format(safeValue);
   } catch {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(safeValue);
+    return moneyFormat("USD").format(safeValue);
   }
 }
 
@@ -85,16 +106,9 @@ export function formatIsoDateTimeInTimeZone(
 export function formatDateTime(value: string, timeZone?: string) {
   const resolvedTimeZone = timeZone ?? activeTimeZone;
   try {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
-      ...(resolvedTimeZone ? { timeZone: resolvedTimeZone } : {}),
-    }).format(new Date(value));
+    return dateFormat(resolvedTimeZone).format(new Date(value));
   } catch {
-    return new Intl.DateTimeFormat("en-GB", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(value));
+    return dateFormat().format(new Date(value));
   }
 }
 

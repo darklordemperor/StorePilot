@@ -368,6 +368,7 @@ export function Field({
   disabled,
   required,
   minLength,
+  maxLength,
   min,
   max,
   step,
@@ -380,6 +381,7 @@ export function Field({
   disabled?: boolean;
   required?: boolean;
   minLength?: number;
+  maxLength?: number;
   min?: string;
   max?: string;
   step?: string;
@@ -395,6 +397,7 @@ export function Field({
         disabled={disabled}
         required={required}
         minLength={minLength}
+        maxLength={maxLength}
         min={min}
         max={max}
         step={step}

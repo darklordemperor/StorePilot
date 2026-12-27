@@ -151,3 +151,45 @@ test("i18n maintains full th/en translation key parity and order status labels",
   }
   assert.equal(salesOrderStatusLabels.COMPLETED, "completed");
 });
+
+test("resource lifetimes and tenant boundaries under repeated reads", async (context) => {
+  clearResourceCache();
+  let now = 0;
+  context.mock.method(Date, "now", () => now);
+  let reads = 0;
+  const read = (path, token = "owner") => readResource(token, path, async () => ++reads);
+  for (let i = 0; i < 10; i++) {
+    now = i * 31000;
+    await read("/stores");
+    await read("/categories?storeId=one");
+  }
+  assert.equal(reads, 2);
+  assert.equal(await read("/categories?storeId=two"), 3);
+  assert.equal(await read("/categories?storeId=one", "staff"), 4);
+  assert.equal(await read("/statistics?branchId=b1"), 5);
+  assert.equal(await read("/statistics?branchId=b2"), 6);
+  assert.equal(await read("/products?search=tea"), 7);
+  assert.equal(await read("/products?search=coffee"), 8);
+  now += 15000;
+  assert.equal(await read("/statistics?branchId=b1"), 9);
+  assert.equal(await read("/products?search=tea"), 7);
+  now += 15000;
+  assert.equal(await read("/products?search=tea"), 10);
+  assert.equal(await read("/stores"), 11);
+});
+
+test("cached formatters follow the active store after switching back", () => {
+  const format = (currency, timezone) => {
+    setActiveStoreFormatting({ currency, timezone });
+    return [formatCurrency(42), formatDateTime("2026-12-07T22:00:00Z")];
+  };
+  try {
+    const thai = format("THB", "Asia/Bangkok");
+    const us = format("USD", "UTC");
+    assert.notEqual(thai[0], us[0]);
+    assert.notEqual(thai[1], us[1]);
+    assert.deepEqual(format("THB", "Asia/Bangkok"), thai);
+  } finally {
+    setActiveStoreFormatting({});
+  }
+});

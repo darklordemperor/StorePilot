@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { authHeroCards, AuthPageShell } from "@/components/auth-page-shell";
+import { AuthPageShell } from "@/components/auth-page-shell";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
 
@@ -40,7 +40,6 @@ export default function ConfirmEmailPage() {
     <AuthPageShell
       heroTitle={t("loginHeroTitle")}
       heroDescription={t("loginHeroDescription")}
-      heroCards={authHeroCards}
       formTitle={t("confirmEmail")}
       submitLabel={t(isSubmitting ? "loading" : confirmed ? "signIn" : "confirmEmail")}
       isSubmitting={isSubmitting}

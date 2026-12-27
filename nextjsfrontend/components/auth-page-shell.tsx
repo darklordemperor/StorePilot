@@ -4,17 +4,12 @@ import { BarChart3 } from "lucide-react";
 import Link from "next/link";
 import type { FormEvent, ReactNode } from "react";
 import { AppChromeControls } from "@/components/app-chrome-controls";
+import { usePreferences } from "@/components/app-preferences-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import type { ApiError } from "@/lib/api";
 
 export const authInputClass =
   "mt-2 h-11 w-full rounded-lg border border-control-border bg-surface placeholder:text-foreground-muted px-3 text-foreground shadow-ui-field outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/20";
-
-export const authHeroCards = [
-  { heading: "98%", subheading: "Inventory", tabular: true },
-  { heading: "24h", subheading: "Orders", tabular: true },
-  { heading: "12", subheading: "Branches", tabular: true },
-];
 
 export function AuthPageShell({
   heroTitle,
@@ -31,7 +26,8 @@ export function AuthPageShell({
 }: {
   heroTitle: string;
   heroDescription: string;
-  heroCards: Array<{ heading: string; subheading: string; tabular?: boolean }>;
+  /** What the app does, unless the page has something to say itself. */
+  heroCards?: Array<{ heading: string; subheading: string }>;
   formTitle: string;
   submitLabel: string;
   isSubmitting: boolean;
@@ -41,6 +37,13 @@ export function AuthPageShell({
   wide?: boolean;
   children: ReactNode;
 }) {
+  const { t } = usePreferences();
+  const cards = heroCards ?? [
+    { heading: t("products"), subheading: t("homeProducts") },
+    { heading: t("inventory"), subheading: t("homeInventory") },
+    { heading: t("salesOrders"), subheading: t("homeSales") },
+  ];
+
   return (
     <main
       className={`grid min-h-screen bg-background text-foreground ${
@@ -56,11 +59,9 @@ export function AuthPageShell({
           <h1 className="text-5xl font-bold leading-tight">{heroTitle}</h1>
           <p className="mt-5 text-lg leading-8 text-auth-hero-muted">{heroDescription}</p>
           <div className="mt-10 grid grid-cols-3 gap-3">
-            {heroCards.map((card) => (
+            {cards.map((card) => (
               <div key={card.heading} className="rounded-lg border border-white/10 bg-white/5 p-4">
-                <div className={card.tabular ? "text-2xl font-bold tabular-nums" : "text-sm font-semibold"}>
-                  {card.heading}
-                </div>
+                <div className="text-sm font-semibold">{card.heading}</div>
                 <div className="mt-1 text-xs font-medium text-auth-hero-muted">{card.subheading}</div>
               </div>
             ))}

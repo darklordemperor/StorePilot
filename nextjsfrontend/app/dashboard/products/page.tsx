@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Download, Pencil, Plus, Printer } from "lucide-react";
+import { Archive, ArchiveRestore, Download, ImageIcon, Pencil, Plus, Printer } from "lucide-react";
 import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, EmptyState, Field, PageAction, Section } from "@/components/dashboard-ui";
@@ -20,7 +20,7 @@ import { formatCurrency } from "@/lib/dashboard-data";
 import { focusFormField } from "@/lib/focus-form-field";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
-import { useDebounced } from "@/lib/use-debounced";
+import { ProductSearchField } from "@/components/product-search-field";
 import { usePagedList } from "@/lib/use-paged-list";
 
 type ProductLookups = {
@@ -70,9 +70,8 @@ export default function ProductsPage() {
     [activeStoreId],
   );
   const lookups = useApiResource(loadLookups);
-  const [search, setSearch] = useState("");
+  const [query, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const query = useDebounced(search.trim());
   const filter = useMemo(
     () => ({ storeId: activeStoreId || undefined, search: query, categoryId: categoryFilter || undefined }),
     [activeStoreId, categoryFilter, query],
@@ -98,6 +97,7 @@ export default function ProductsPage() {
   const loadParents = useCallback((token: string, page: { search: string; limit: number }) => loadPicks(token, "parent", page), [loadPicks]);
   const loadComponents = useCallback((token: string, page: { search: string; limit: number }) => loadPicks(token, "component", page), [loadPicks]);
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [renamedCategoryId, setRenamedCategoryId] = useState<string | null>(null);
   const categories = (lookups.data?.categories ?? []).filter((cat) => !activeStoreId || !cat.storeId || cat.storeId === activeStoreId);
   const stores = lookups.data?.stores ?? [];
   const branches = lookups.data?.branches ?? [];
@@ -117,6 +117,7 @@ export default function ProductsPage() {
   const [priceChangeReason, setPriceChangeReason] = useState("");
   const imageInput = useRef<HTMLInputElement>(null);
   const productName = useRef<HTMLInputElement>(null);
+  const categoryName = useRef<HTMLInputElement>(null);
   const form = editing?.form ?? createForm;
   const storeId = activeStoreId || stores[0]?.id;
   const isBusy = isSaving || isArchiving;
@@ -219,7 +220,16 @@ export default function ProductsPage() {
     setActionError("");
     setIsExporting(true);
     try {
-      onLoaded(await api.products(auth.accessToken, { ...filter, view: "current" }));
+      const matches: Product[] = [];
+      const limit = 100;
+      let cursor: string | undefined;
+      for (;;) {
+        const page: Product[] = await api.products(auth.accessToken, { ...filter, view: "current", limit, cursor });
+        matches.push(...page);
+        if (page.length < limit) break;
+        cursor = page[page.length - 1].id;
+      }
+      onLoaded(matches);
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
@@ -300,13 +310,13 @@ export default function ProductsPage() {
     }
   }
 
-  async function archiveProduct(id: string) {
+  async function setArchived(id: string, isArchived: boolean) {
     if (!auth?.accessToken || isBusy || editing) return;
     setSuccess(null);
     setActionError("");
     setIsArchiving(true);
     try {
-      await api.archiveProduct(auth.accessToken, id);
+      await (isArchived ? api.archiveProduct : api.restoreProduct)(auth.accessToken, id);
       clearResourceCache();
       reload();
     } catch (err) {
@@ -346,7 +356,7 @@ export default function ProductsPage() {
         <Section title={t("productCatalog")}>
           <div className="mb-4 flex flex-wrap items-end gap-3">
             <div className="min-w-56 flex-1 max-w-sm">
-              <Field type="search" label={t("searchProducts")} placeholder={t("searchProductsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+              <ProductSearchField onSearch={setSearch} />
             </div>
             <label className="flex min-w-44 flex-col gap-2 text-sm font-semibold text-foreground-secondary">
               <span>{t("category")}</span>
@@ -366,7 +376,9 @@ export default function ProductsPage() {
           {canEdit && storeId ? (
             <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-ui-border/70 bg-surface-muted/40 p-2.5 text-xs">
               <input
+                ref={categoryName}
                 type="text"
+                aria-label={t("categoryName")}
                 placeholder={t("categoryName")}
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
@@ -379,8 +391,12 @@ export default function ProductsPage() {
                   if (!auth?.accessToken || !storeId || !newCategoryName.trim()) return;
                   setActionError("");
                   try {
-                    await api.createCategory(auth.accessToken, { name: newCategoryName.trim(), storeId });
+                    const name = newCategoryName.trim();
+                    await (renamedCategoryId
+                      ? api.updateCategory(auth.accessToken, renamedCategoryId, { name })
+                      : api.createCategory(auth.accessToken, { name, storeId }));
                     setNewCategoryName("");
+                    setRenamedCategoryId(null);
                     clearResourceCache("/categories");
                     reload();
                   } catch (err) {
@@ -389,11 +405,36 @@ export default function ProductsPage() {
                 }}
                 className="h-8 rounded-md border border-control-border bg-surface px-2.5 font-semibold text-primary hover:bg-surface-muted disabled:opacity-50"
               >
-                + {t("addCategory")}
+                {renamedCategoryId ? t("saveChanges") : `+ ${t("addCategory")}`}
               </button>
+              {renamedCategoryId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenamedCategoryId(null);
+                    setNewCategoryName("");
+                  }}
+                  className="h-8 px-2 font-semibold text-foreground-secondary hover:underline"
+                >
+                  {t("cancel")}
+                </button>
+              ) : null}
               {categories.map((cat) => (
                 <span key={cat.id} className="inline-flex items-center gap-1 rounded-full border border-ui-border bg-surface px-2.5 py-0.5 font-medium text-foreground">
                   {cat.name}
+                  <button
+                    type="button"
+                    aria-label={`${t("renameCategory")} ${cat.name}`}
+                    aria-pressed={cat.id === renamedCategoryId}
+                    onClick={() => {
+                      setRenamedCategoryId(cat.id);
+                      setNewCategoryName(cat.name);
+                      categoryName.current?.focus();
+                    }}
+                    className="text-foreground-secondary hover:text-foreground"
+                  >
+                    <Pencil size={11} aria-hidden="true" />
+                  </button>
                   {canArchive ? (
                     <button
                       type="button"
@@ -402,6 +443,10 @@ export default function ProductsPage() {
                         if (!auth?.accessToken) return;
                         try {
                           await api.deleteCategory(auth.accessToken, cat.id);
+                          if (cat.id === renamedCategoryId) {
+                            setRenamedCategoryId(null);
+                            setNewCategoryName("");
+                          }
                           clearResourceCache("/categories");
                           reload();
                         } catch (err) {
@@ -434,14 +479,7 @@ export default function ProductsPage() {
               columns={[t("name"), t("sku"), t("price"), t("stock"), t("status"), ...(canEdit ? [t("actions")] : [])]}
               rows={products.map((product) => [
                 <div key="name" className="flex items-center gap-2.5">
-                  {product.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={resolveProductImageUrl(product.imageUrl) ?? product.imageUrl}
-                      alt={product.name}
-                      className="h-8 w-8 shrink-0 rounded border border-ui-border object-cover"
-                    />
-                  ) : null}
+                  {product.imageUrl ? <ProductThumbnail key={product.imageUrl} name={product.name} url={product.imageUrl} /> : null}
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
                       <span>{product.name}</span>
@@ -465,7 +503,7 @@ export default function ProductsPage() {
                       <Pencil size={14} /> {t("edit")}
                     </button>
                     {canArchive ? (
-                      <button type="button" disabled={isBusy || editing !== null} onClick={() => archiveProduct(product.id)} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-semibold whitespace-nowrap text-foreground-secondary enabled:hover:bg-surface-muted disabled:opacity-50">
+                      <button type="button" disabled={isBusy || editing !== null} onClick={() => setArchived(product.id, true)} className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 font-semibold whitespace-nowrap text-foreground-secondary enabled:hover:bg-surface-muted disabled:opacity-50">
                         <Archive size={14} /> {t("archive")}
                       </button>
                     ) : null}
@@ -739,7 +777,7 @@ export default function ProductsPage() {
         <div className="mt-6">
           <Section title={t("archivedProducts")}>
             <ResourceState
-              skeleton={<TableSkeleton columns={3} rows={3} />}
+              skeleton={<TableSkeleton columns={canArchive ? 4 : 3} rows={3} />}
               isLoading={archived.isLoading}
               error={archived.error}
               isEmpty={!archived.items.length}
@@ -752,8 +790,25 @@ export default function ProductsPage() {
               onRetry={archived.reload}
             >
               <DataTable
-                columns={[t("name"), t("sku"), t("stock")]}
-                rows={archived.items.map((product) => [product.name, product.sku, product.stock ?? 0])}
+                columns={[t("name"), t("sku"), t("stock"), ...(canArchive ? [t("actions")] : [])]}
+                rows={archived.items.map((product) => [
+                  product.name,
+                  product.sku,
+                  product.stock ?? 0,
+                  ...(canArchive
+                    ? [
+                        <button
+                          key="restore"
+                          type="button"
+                          disabled={isBusy || Boolean(editing)}
+                          onClick={() => void setArchived(product.id, false)}
+                          className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline disabled:opacity-50"
+                        >
+                          <ArchiveRestore size={14} aria-hidden="true" /> {t("restore")}
+                        </button>,
+                      ]
+                    : []),
+                ])}
               />
             </ResourceState>
             <Pager {...archived} label={t("archivedProductPages")} onChange={archived.setPage} />
@@ -892,4 +947,29 @@ function BulkPriceAdjustmentCard({
       ) : null}
     </Section>
   );
+}
+
+function ProductThumbnail({ name, url }: { name: string; url: string }) {
+  const { t } = usePreferences();
+  const [requested, setRequested] = useState(false);
+  const src = resolveProductImageUrl(url) ?? url;
+  const managed = /-[a-f0-9-]{36}-detail\.webp$/.test(src);
+  if (!managed && !requested) {
+    return <button type="button" className="grid h-8 w-8 shrink-0 place-items-center rounded border border-ui-border" aria-label={t("loadProductImage") + " " + name} onClick={() => setRequested(true)}>
+      <ImageIcon size={16} aria-hidden="true" />
+    </button>;
+  }
+  const thumb = managed ? src.replace(/detail\.webp$/, "thumb.webp") : src;
+  const card = src.replace(/detail\.webp$/, "card.webp");
+  // Uploaded variants are already resized. Never proxy arbitrary vendor URLs.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img key={src} src={thumb} srcSet={managed ? `${thumb} 64w, ${card} 320w` : undefined}
+    sizes={managed ? "32px" : undefined} width={32} height={32} loading="lazy" decoding="async" alt={name}
+    onError={({ currentTarget }) => {
+      if (managed && currentTarget.srcset) {
+        currentTarget.removeAttribute("srcset");
+        currentTarget.src = card;
+      } else currentTarget.hidden = true;
+    }}
+    className="h-8 w-8 shrink-0 rounded border border-ui-border object-cover" />;
 }

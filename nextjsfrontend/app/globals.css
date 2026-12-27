@@ -90,7 +90,7 @@
   --shadow-ui-feature: var(--elevation-feature);
   --shadow-ui-field: var(--elevation-field);
   --font-sans: var(--font-active-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: var(--font-geist-mono), var(--font-th), ui-monospace, monospace;
 }
 
 :root,
@@ -100,6 +100,15 @@ html[lang="en"] {
 
 html[lang="th"] {
   --font-active-sans: var(--font-th), var(--font-en), Arial, Helvetica, sans-serif;
+}
+
+/* A font that the user chose in Settings wins over the one of the language. */
+html[data-font="plex"] {
+  --font-active-sans: var(--font-th), Arial, Helvetica, sans-serif;
+}
+
+html[data-font="device"] {
+  --font-active-sans: system-ui, "Leelawadee UI", Thonburi, Tahoma, sans-serif;
 }
 
 @utility auth-hero {

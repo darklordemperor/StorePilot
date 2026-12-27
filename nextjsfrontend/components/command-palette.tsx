@@ -71,14 +71,15 @@ export function CommandPalette() {
     if (!open || term.length < 2 || !auth?.accessToken) {
       return;
     }
+    const controller = new AbortController();
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
         const scope = { storeId: activeStoreId || undefined, search: term, limit: 4 };
         const [products, orders, customers] = await Promise.all([
-          api.products(auth.accessToken, scope).catch(() => []),
-          api.salesOrders(auth.accessToken, scope).catch(() => []),
-          api.customers(auth.accessToken, scope).catch(() => []),
+          api.products(auth.accessToken, scope, controller.signal).catch(() => []),
+          api.salesOrders(auth.accessToken, scope, controller.signal).catch(() => []),
+          api.customers(auth.accessToken, scope, controller.signal).catch(() => []),
         ]);
         if (cancelled) return;
         const next: EntityHit[] = [
@@ -110,6 +111,7 @@ export function CommandPalette() {
       }
     }, 220);
     return () => {
+      controller.abort();
       cancelled = true;
       window.clearTimeout(timer);
     };

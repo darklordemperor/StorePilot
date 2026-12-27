@@ -9,10 +9,10 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { ResendConfirmation } from "@/components/resend-confirmation";
 import { ApiError } from "@/lib/api";
 import type { Role } from "@/lib/auth";
+import { roleLabels } from "@/lib/i18n";
 
 // Display-only: registration no longer sends a role (the API assigns STAFF).
 const roles: Role[] = ["OWNER", "MANAGER", "STAFF"];
-const heroCards = roles.map((item) => ({ heading: item, subheading: "Role access" }));
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -49,7 +49,7 @@ export default function RegisterPage() {
     <AuthPageShell
       heroTitle={t("registerHeroTitle")}
       heroDescription={t("registerHeroDescription")}
-      heroCards={heroCards}
+      heroCards={roles.map((role) => ({ heading: t(roleLabels[role]), subheading: t("roleAccess") }))}
       formTitle={t("register")}
       submitLabel={isSubmitting ? t("creatingAccount") : t(emailSent ? "signIn" : "createAccount")}
       isSubmitting={isSubmitting}

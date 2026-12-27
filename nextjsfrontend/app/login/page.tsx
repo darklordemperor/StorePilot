@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { authHeroCards, authInputClass, AuthPageShell } from "@/components/auth-page-shell";
+import { authInputClass, AuthPageShell } from "@/components/auth-page-shell";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { ResendConfirmation } from "@/components/resend-confirmation";
@@ -51,7 +51,6 @@ export default function LoginPage() {
     <AuthPageShell
       heroTitle={t("loginHeroTitle")}
       heroDescription={t("loginHeroDescription")}
-      heroCards={authHeroCards}
       formTitle={t("login")}
       submitLabel={isSubmitting ? t("signingIn") : t("signIn")}
       isSubmitting={isSubmitting}

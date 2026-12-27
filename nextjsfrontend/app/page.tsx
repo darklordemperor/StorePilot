@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Boxes, Building2, ReceiptText } from "lucide-react";
+import { BarChart3, Boxes, Building2, Package, ReceiptText } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { AppChromeControls } from "@/components/app-chrome-controls";
@@ -84,12 +84,12 @@ export default function Home() {
         <div className="rounded-md border border-ui-border bg-surface p-5 shadow-ui-feature">
           <div className="grid gap-3">
             {([
-              [t("products"), "284 active SKUs", PackageIcon],
-              [t("branch"), "6 locations reporting", Building2],
-              [t("inventory"), "98.1% count accuracy", Boxes],
-              [t("salesOrders"), "$48.2k monthly revenue", ReceiptText],
-            ] as Array<[string, string, LucideIcon | typeof PackageIcon]>).map(([label, value, Icon]) => (
-              <div key={label as string} className="flex items-center gap-4 rounded-md border border-ui-border bg-surface p-4 shadow-ui-control">
+              [t("products"), t("homeProducts"), Package],
+              [t("branch"), t("homeBranches"), Building2],
+              [t("inventory"), t("homeInventory"), Boxes],
+              [t("salesOrders"), t("homeSales"), ReceiptText],
+            ] as Array<[string, string, LucideIcon]>).map(([label, value, Icon]) => (
+              <div key={label} className="flex items-center gap-4 rounded-md border border-ui-border bg-surface p-4 shadow-ui-control">
                 <div className="flex h-10 w-10 items-center justify-center rounded-md bg-selected text-selected-foreground">
                   <Icon size={18} />
                 </div>
@@ -104,8 +104,4 @@ export default function Home() {
       </section>
     </main>
   );
-}
-
-function PackageIcon({ size }: { size: number }) {
-  return <Boxes size={size} />;
 }

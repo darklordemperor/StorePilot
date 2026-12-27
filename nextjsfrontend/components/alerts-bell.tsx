@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useLiveEvents } from "@/components/live-events-provider";
+import { RequestErrorNotice } from "@/components/request-error-notice";
+import { LoadingState, SkeletonBlock } from "@/components/skeleton";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api, type OperationalAlertItem } from "@/lib/api";
 import { formatCurrency } from "@/lib/dashboard-data";
@@ -20,7 +22,7 @@ export function AlertsBell() {
     (token: string) => api.operationalAlerts(token, activeStoreId || undefined),
     [activeStoreId],
   );
-  const { data, reload } = useApiResource(load);
+  const { data, error, reload } = useApiResource(load);
   const total = data?.total ?? 0;
 
   /** The API sends English text, and its parts for other languages. */
@@ -79,9 +81,23 @@ export function AlertsBell() {
         >
           <div className="mb-2 flex items-center justify-between border-b border-ui-border pb-2">
             <span className="text-sm font-bold text-foreground">{t("operationalAlerts")}</span>
-            <span className="text-xs font-semibold text-foreground-secondary">{total}</span>
+            {data ? <span className="text-xs font-semibold text-foreground-secondary">{total}</span> : null}
           </div>
-          {data?.items.length ? (
+          {error ? (
+            <div className="space-y-2 py-2 text-xs">
+              <RequestErrorNotice error={error} className="text-danger" />
+              <button type="button" onClick={reload} className="min-h-9 rounded-md border border-ui-border px-3 font-semibold text-foreground hover:bg-surface-muted">
+                {t("retry")}
+              </button>
+            </div>
+          ) : !data ? (
+            <LoadingState>
+              <div className="space-y-2">
+                <SkeletonBlock className="h-12" />
+                <SkeletonBlock className="h-12" />
+              </div>
+            </LoadingState>
+          ) : data.items.length ? (
             <ul className="max-h-72 space-y-2 overflow-y-auto">
               {data.items.map((item, idx) => (
                 <li key={`${item.type}-${idx}`}>

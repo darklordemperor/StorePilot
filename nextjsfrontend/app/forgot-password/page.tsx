@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { authHeroCards, authInputClass, AuthPageShell } from "@/components/auth-page-shell";
+import { authInputClass, AuthPageShell } from "@/components/auth-page-shell";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
 
@@ -33,7 +33,6 @@ export default function ForgotPasswordPage() {
     <AuthPageShell
       heroTitle={t("loginHeroTitle")}
       heroDescription={t("loginHeroDescription")}
-      heroCards={authHeroCards}
       formTitle={t("forgotPassword")}
       submitLabel={t(isSubmitting ? "loading" : "sendResetLink")}
       isSubmitting={isSubmitting}

@@ -11,19 +11,26 @@ import {
 import { translations, type Language, type TranslationKey } from "@/lib/i18n";
 
 export type ThemeMode = "light" | "dark" | "system";
+/** "language" follows the language: IBM Plex Sans Thai for Thai, Geist for English. */
+export type FontChoice = "language" | "plex" | "device";
 
 type PreferencesContextValue = {
   language: Language;
   setLanguage: (language: Language) => void;
   theme: ThemeMode;
   setTheme: (theme: ThemeMode) => void;
-  t: (key: TranslationKey) => string;
+  font: FontChoice;
+  setFont: (font: FontChoice) => void;
+  t:(key: TranslationKey) => string;
 };
 
 const LANGUAGE_KEY = "storepilot.language";
 const THEME_KEY = "storepilot.theme";
+const FONT_KEY = "storepilot.font";
+const PREFERENCE_KEYS: (string | null)[] = [LANGUAGE_KEY, THEME_KEY, FONT_KEY, null];
 const DEFAULT_LANGUAGE: Language = "th";
 const DEFAULT_THEME: ThemeMode = "system";
+const DEFAULT_FONT: FontChoice = "language";
 const PreferencesContext = createContext<PreferencesContextValue | undefined>(
   undefined,
 );
@@ -39,7 +46,7 @@ function emitPreferencesChange() {
 function subscribePreferences(callback: () => void) {
   preferenceListeners.add(callback);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === LANGUAGE_KEY || event.key === THEME_KEY || event.key === null) {
+    if (PREFERENCE_KEYS.includes(event.key)) {
       callback();
     }
   };
@@ -67,6 +74,15 @@ function readTheme(): ThemeMode {
   return stored === "light" || stored === "dark" || stored === "system"
     ? stored
     : DEFAULT_THEME;
+}
+
+function readFont(): FontChoice {
+  const stored = window.localStorage.getItem(FONT_KEY);
+  return stored === "plex" || stored === "device" ? stored : DEFAULT_FONT;
+}
+
+function getServerFont(): FontChoice {
+  return DEFAULT_FONT;
 }
 
 function getServerLanguage(): Language {
@@ -99,6 +115,7 @@ export function AppPreferencesProvider({
     readTheme,
     getServerTheme,
   );
+  const font = useSyncExternalStore(subscribePreferences, readFont, getServerFont);
 
   const setLanguage = useCallback((nextLanguage: Language) => {
     window.localStorage.setItem(LANGUAGE_KEY, nextLanguage);
@@ -110,9 +127,18 @@ export function AppPreferencesProvider({
     emitPreferencesChange();
   }, []);
 
+  const setFont = useCallback((nextFont: FontChoice) => {
+    window.localStorage.setItem(FONT_KEY, nextFont);
+    emitPreferencesChange();
+  }, []);
+
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  useEffect(() => {
+    document.documentElement.dataset.font = font;
+  }, [font]);
 
   useEffect(() => {
     applyTheme(theme);
@@ -133,9 +159,11 @@ export function AppPreferencesProvider({
       setLanguage,
       theme,
       setTheme,
+      font,
+      setFont,
       t: (key: TranslationKey) => translations[language][key],
     }),
-    [language, setLanguage, theme, setTheme],
+    [language, setLanguage, theme, setTheme, font, setFont],
   );
 
   return (

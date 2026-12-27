@@ -6,7 +6,7 @@ import { useCallback, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { InventoryValuationPanel } from "@/components/inventory-valuation-panel";
-import { Badge, DataTable, Field, PageAction, Section, StatCard } from "@/components/dashboard-ui";
+import { Badge, DataTable, PageAction, Section, StatCard } from "@/components/dashboard-ui";
 import { Pager } from "@/components/pager";
 import { TableSkeleton } from "@/components/skeleton";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -20,7 +20,7 @@ import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import { canManage } from "@/lib/roles";
-import { useDebounced } from "@/lib/use-debounced";
+import { ProductSearchField } from "@/components/product-search-field";
 import { usePagedList } from "@/lib/use-paged-list";
 import { ReorderRuleEditor } from "./reorder-rule-editor";
 import { StockTransferQueue } from "./stock-transfer-queue";
@@ -39,10 +39,9 @@ export default function InventoryPage() {
   const { activeStoreId } = useStoreContext();
   const { revisions } = useLiveEvents();
   const canEdit = canManage(auth?.user.role);
-  const [search, setSearch] = useState("");
+  const [term, setSearch] = useState("");
   const [exportError, setExportError] = useState<Error | null>(null);
   const [exporting, setExporting] = useState(false);
-  const term = useDebounced(search.trim());
   const storeId = activeStoreId || undefined;
   const revision = `${revisions.SALE_COMPLETED}:${revisions.LOW_STOCK}:${revisions.TRANSFER_APPROVED}`;
   const loadSummary = useCallback((token: string) => api.stockSummary(token, { storeId }), [storeId]);
@@ -153,7 +152,7 @@ export default function InventoryPage() {
       <div className="mt-6">
         <Section title={t("branchStock")} aside={<Boxes size={16} className="text-foreground-muted" />}>
           <div className="mb-4 max-w-sm">
-            <Field type="search" label={t("searchProducts")} placeholder={t("searchProductsPlaceholder")} value={search} onChange={(event) => setSearch(event.target.value)} />
+            <ProductSearchField onSearch={setSearch} />
           </div>
           <ResourceState
             skeleton={<TableSkeleton columns={8} />}

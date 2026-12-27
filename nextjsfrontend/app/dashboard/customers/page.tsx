@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Plus, Trash2, Users } from "lucide-react";
+import { Download, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, EmptyState, PageAction, Section, StatCard } from "@/components/dashboard-ui";
@@ -10,7 +10,7 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
-import { api } from "@/lib/api";
+import { api, type CustomerDirectory } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
@@ -37,6 +37,7 @@ export default function CustomersPage() {
   const [segmentId, setSegmentId] = useState("");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<CustomerDirectory["items"][number] | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);
@@ -73,7 +74,7 @@ export default function CustomersPage() {
     }
   }
 
-  async function createCustomer(event: FormEvent<HTMLFormElement>) {
+  async function saveCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!auth || isSaving) return;
     const fields = new FormData(event.currentTarget);
@@ -82,16 +83,27 @@ export default function CustomersPage() {
     setActionError(null);
     setIsSaving(true);
     try {
-      await api.createCustomer(auth.accessToken, {
-        name: text("name"),
-        email: text("email") || undefined,
-        phone: text("phone") || undefined,
-        address: text("address") || undefined,
-        storeId: text("storeId"),
-      });
-      form.reset();
+      const [name, email, phone, address] = ["name", "email", "phone", "address"].map(text);
+      if (editing) {
+        await api.updateCustomer(auth.accessToken, editing.id, {
+          name,
+          email: email || null,
+          phone: phone || null,
+          address: address || null,
+        });
+        setEditing(null);
+      } else {
+        await api.createCustomer(auth.accessToken, {
+          name,
+          email: email || undefined,
+          phone: phone || undefined,
+          address: address || undefined,
+          storeId: text("storeId"),
+        });
+        form.reset();
+        setPage(0);
+      }
       clearResourceCache("/customers");
-      setPage(0);
       directory.reload();
     } catch (failure) {
       setActionError(failure instanceof Error ? failure : new Error(t("requestFailed")));
@@ -106,6 +118,7 @@ export default function CustomersPage() {
     setIsSaving(true);
     try {
       await api.deleteCustomer(auth.accessToken, id);
+      if (editing?.id === id) setEditing(null);
       clearResourceCache("/customers");
       setPage(0);
       directory.reload();
@@ -143,7 +156,13 @@ export default function CustomersPage() {
             <Download size={16} aria-hidden="true" /> {t("exportCsv")}
           </button>
           {canEdit ? (
-            <PageAction onClick={() => focusFormField(firstField.current)} disabled={!customerStores.length}>
+            <PageAction
+              onClick={() => {
+                setEditing(null);
+                // The empty form is there only after the next render.
+                setTimeout(() => focusFormField(firstField.current));
+              }}
+              disabled={!customerStores.length}>
               <Plus size={16} aria-hidden="true" />
               {t("addCustomer")}
             </PageAction>
@@ -286,6 +305,21 @@ export default function CustomersPage() {
                     >
                       {t("customerPurchaseHistory")}
                     </button>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        aria-label={`${t("edit")} ${customer.name}`}
+                        onClick={() => {
+                          setActionError(null);
+                          setEditing(customer);
+                        }}
+                        className="inline-flex min-h-11 items-center gap-1 font-semibold text-foreground-secondary hover:underline"
+                      >
+                        <Pencil size={14} aria-hidden="true" />
+                        {t("edit")}
+                      </button>
+                    ) : null}
                     {canDelete ? (
                       <button
                         type="button"
@@ -325,7 +359,7 @@ export default function CustomersPage() {
           </Section>
         </div>
 
-        <Section title={t("customerProfile")}>
+        <Section title={t(editing ? "editCustomer" : "customerProfile")}>
           {canEdit ? (
             <ResourceState
               skeleton={<FormSkeleton fields={5} />}
@@ -337,17 +371,18 @@ export default function CustomersPage() {
               emptyDescription={t("emptyDescription")}
               onRetry={stores.reload}
             >
-              <form onSubmit={createCustomer} className="space-y-4" aria-busy={isSaving}>
+              <form key={editing?.id ?? "new"} onSubmit={saveCustomer} className="space-y-4" aria-busy={isSaving}>
                 <fieldset disabled={isSaving} className="min-w-0 space-y-4">
                   <label className="block text-sm font-semibold">
                     {t("name")}
-                    <input ref={firstField} name="name" required className={customerField} />
+                    <input ref={firstField} name="name" required autoFocus={Boolean(editing)} defaultValue={editing?.name} className={customerField} />
                   </label>
                   <label className="block text-sm font-semibold">
                     {t("customerStore")}
                     <select
                       name="storeId"
-                      defaultValue={customerStores[0]?.id}
+                      defaultValue={editing?.storeId ?? customerStores[0]?.id}
+                      disabled={Boolean(editing)}
                       className={customerField}
                       required
                     >
@@ -360,20 +395,25 @@ export default function CustomersPage() {
                   </label>
                   <label className="block text-sm font-semibold">
                     {t("email")}
-                    <input type="email" name="email" className={customerField} />
+                    <input type="email" name="email" defaultValue={editing?.email ?? ""} className={customerField} />
                   </label>
                   <label className="block text-sm font-semibold">
                     {t("phone")}
-                    <input type="tel" name="phone" className={customerField} />
+                    <input type="tel" name="phone" defaultValue={editing?.phone ?? ""} className={customerField} />
                   </label>
                   <label className="block text-sm font-semibold">
                     {t("address")}
-                    <input name="address" className={customerField} />
+                    <input name="address" defaultValue={editing?.address ?? ""} className={customerField} />
                   </label>
                 </fieldset>
                 <PageAction type="submit" disabled={isSaving}>
-                  {t(isSaving ? "loading" : "saveCustomer")}
+                  {t(isSaving ? "loading" : editing ? "saveChanges" : "saveCustomer")}
                 </PageAction>
+                {editing ? (
+                  <button type="button" disabled={isSaving} onClick={() => setEditing(null)} className={`${customerButton} ml-2`}>
+                    {t("cancel")}
+                  </button>
+                ) : null}
               </form>
             </ResourceState>
           ) : (
