@@ -1,6 +1,14 @@
 # StorePilot — Current Progress & Handoff Summary
 
-_Last updated: 2026-12-17_
+_Documentation reviewed 2026-12-25 against a9f64d5 and local changes. Earlier phase notes below describe their original milestones._
+
+## Documentation review
+
+The [walkthrough](docs/concepts.md) links 60 new guides, 120 source excerpts and five SVG images. Both indexes and the reading sequence were checked against disk. Mermaid rendered all 61 inline diagrams. The schema review includes 43 migration directories, including the three local additions.
+
+An isolated working copy passed generation, type checking, lint, 312 Jest tests and 23 frontend tests. The combined verify command stopped because Turbopack could not resolve Next.js through an external dependency junction. The frontend build passed with copied dependencies. Backend build, OpenAPI comparison, Compose configuration and duplication checks passed separately. Duplication measured 0.53% of lines.
+
+No live PostgreSQL or browser suite, remote analysis, email, webhook delivery or recovery drill was run. The concurrent cart test describes the expected database outcome. A lost response after a successful take may leave a register without the form. A proposed follow-up is to test that failure in a disposable environment before deciding whether to add recovery storage.
 
 This document summarizes the completed UI, backend, database, security, and observability work so any new session can resume cleanly without re-reading chat history.
 
@@ -67,7 +75,7 @@ docker compose --profile scale --profile logging up -d postgres redis pgbouncer 
 # Dev servers
 npm.cmd run dev
 
-# Data seeds (password123 for owner/manager/staff@storepilot.local)
+# Data seeds for local demo accounts
 npm.cmd run db:seed       # Baseline CI/demo dataset
 npm.cmd run db:seed:big   # 2,321-record full-2026 dataset
 

@@ -2,6 +2,35 @@
 
 StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs a role-aware Next.js operations console with a NestJS API, PostgreSQL, Prisma migrations, JWT auth, Swagger docs, seeded demo data, dashboard statistics, and Docker Compose.
 
+## Developer guide
+
+[Follow Mali through checkout and closing](docs/concepts.md) · [Windows setup](#local-setup-on-windows) · [API areas](#api-areas) · [Backups](#backups)
+
+[![StorePilot browser, API and processing boundaries](docs/architecture/system.svg)](docs/architecture/system.svg)
+
+| Area | Questions |
+| --- | --- |
+| Application | [How does a checkout reach Nest?](docs/concepts/startup.md) · [Why does a register start in Thai?](docs/concepts/preferences.md) |
+| Authentication | [Why can a correct password still fail?](docs/concepts/login.md) · [What happens when two tabs refresh?](docs/concepts/sessions.md) |
+| Permissions and queries | [Can a manager refund another store’s order?](docs/concepts/ownership.md) · [Can an importer read orders?](docs/concepts/integration-keys.md) · [Why did a customer disappear on page two?](docs/concepts/pagination.md) |
+| Dashboard state | [How does a keyboard user find the active screen?](docs/concepts/navigation.md) · [Can an old response replace the next screen?](docs/concepts/resource-state.md) |
+| Request security | [Why does a busy terminal get HTTP 429?](docs/concepts/throttling.md) · [How are existing sessions checked during key rotation?](docs/concepts/keyring.md) |
+| Account and browser protection | [How long must a locked cashier wait?](docs/concepts/lockout.md) · [Can two tabs use one reset link?](docs/concepts/account-recovery.md) · [What if the authenticator is unavailable?](docs/concepts/second-factor.md) · [Can an owner lock themselves out through user management?](docs/concepts/administration.md) · [Why might the browser block an API connection?](docs/concepts/browser-policy.md) |
+| Basket and checkout | [Will a preview create duplicate products?](docs/concepts/catalog.md) · [Can two registers resume one basket?](docs/concepts/held-carts.md) · [When is a sale final?](docs/concepts/checkout.md) · [Did a double click sell twice?](docs/concepts/retries.md) |
+| Prices and payments | [How much can points reduce the bill?](docs/concepts/discounts.md) · [What part of a split payment uses stored value?](docs/concepts/gift-cards.md) · [Can a cashier return the same item twice?](docs/concepts/refunds.md) |
+| Drafts and receipts | [What happens to split payments after a draft edit?](docs/concepts/draft-payments.md) · [What can someone with a receipt link see?](docs/concepts/digital-receipts.md) |
+| Catalog operations | [Where does a product picture go?](docs/concepts/media.md) · [Why does a printed code differ from the label?](docs/concepts/barcodes.md) · [What if the same SKU appears twice?](docs/concepts/repeated-lines.md) · [Can a discontinued product come back?](docs/concepts/archive.md) |
+| Stock integrity | [What if two tills sell the last box?](docs/concepts/balances.md) · [Why keep movements beside stock balances?](docs/concepts/ledger.md) · [What if someone sells during a count?](docs/concepts/counts.md) |
+| Supply chain | [Does approval move stock?](docs/concepts/transfers.md) · [What if a delivery arrives in two vans?](docs/concepts/receiving.md) · [When should the store hear about low stock?](docs/concepts/reorder.md) |
+| Shift and results | [Why did the drawer close short?](docs/concepts/drawer.md) · [Which month gets a late refund?](docs/concepts/tax.md) · [Why is profit below sales less cost?](docs/concepts/profit.md) |
+| Reporting | [Can two stores share a reporting currency?](docs/concepts/currency.md) · [Why does midnight change the report?](docs/concepts/dates.md) · [What goes into a downloaded sales file?](docs/concepts/exports.md) |
+| Reconciliation and history | [Can an operator compare daily totals without replacing them?](docs/concepts/rebuild.md) · [Does a supplier return reduce profit like damage?](docs/concepts/losses.md) · [Who changed this order?](docs/concepts/activity.md) · [What survives when a cart creator leaves?](docs/concepts/schema.md) |
+| PostgreSQL | [How many database connections can a replica use?](docs/concepts/connections.md) · [Will a deadlock repeat the checkout callback?](docs/concepts/conflicts.md) |
+| Caches and updates | [Why did the product list change after checkout?](docs/concepts/browser-cache.md) · [Will Redis downtime stop branch reports?](docs/concepts/report-cache.md) · [How does another register learn about a sale?](docs/concepts/events.md) |
+| Background delivery | [What happens if a worker crashes?](docs/concepts/workers.md) · [How can a receiver recognize a delivery?](docs/concepts/webhooks.md) · [Why did the owner miss an email?](docs/concepts/digest.md) · [Where did old delivery history go?](docs/concepts/retention.md) |
+| Operations | [Which reference should support collect?](docs/concepts/errors.md) · [What does a slow API warning measure?](docs/concepts/alerts.md) · [Which services are optional?](docs/concepts/containers.md) · [How recent is a recoverable copy?](docs/concepts/backups.md) |
+| Testing | [How do we check competing registers?](docs/concepts/race-tests.md) · [What does a green build establish?](docs/concepts/quality.md) |
+
 ## Screenshots
 
 ### Dashboard UI
@@ -28,7 +57,7 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 
 - Next.js App Router dashboard with responsive app chrome
 - Thai/English language switching, defaulting to Thai
-- Light, dark, and system theme modes persisted in `localStorage`
+- Light, dark, and system theme modes persisted in `localStorage`, and a font choice under Settings that works the same way
 - Role-aware UI for `OWNER`, `MANAGER`, and `STAFF` with global store switcher (`StoreContextProvider`) and per-store dynamic ISO-4217 currency & IANA timezone formatting
 - Backend RBAC as the source of truth for protected actions, tenant store scoping, owner self-lockout protection, refresh token family reuse revocation, active device session management (`GET/DELETE /api/auth/sessions`), and route-level rate limiting
 - Every record opened or changed by its ID is checked against the user's store, not only the lists
@@ -36,7 +65,8 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Owner user administration: create, promote, demote, assign store/branch, set a new password, ban, unban, and delete users. A ban or a new password ends the user's sessions
 - Products & Catalog: SKU + store-unique `barcode`, product image upload, price & cost change audit history (`GET /api/products/:id/price-history`), preferred supplier linkage, product variants (`parentProductId` / `variantAttributes`), bundle kits (`isBundle` / `ProductBundleItem` with automatic component stock deduction), CSV bulk product & opening-stock import with dry-run preview (`POST /api/products/import`), CSV export, and printable shelf/barcode labels
 - POS & Sales Orders: keyboard-first checkout (`F2` scanner focus, `Ctrl+Enter` submit), barcode/SKU quick-scan, product and customer search that loads results in pages, single & split-tender multi-payment methods (`CASH`, `CARD`, `QR`, `TRANSFER`, `GIFT_CARD` with live balance/expiry lookup), discounts, VAT/tax calculation, store-scoped Promo Codes (`PERCENTAGE` / `FIXED`), customer loyalty points redemption (up to the customer's balance and the order's worth) & automatic earning, printable receipts with Code 39 order barcodes, and shareable customer digital receipts (`/receipt/[token]`)
-- Branch Cash Drawer Shifts (`/dashboard/cash-shifts`): open/close shifts, mid-shift `CASH_IN` / `CASH_OUT` / `SAFE_DROP` movements, automated expected-cash & variance reconciliation (cash portion on split tenders), and printable End-of-Day Z-Reports
+- Held carts are kept on the server, up to 30 for each branch, so any register of the store can resume one. Only one register gets it. Carts that an older version kept in a browser move to the server when that browser opens Sales orders
+- Branch Cash Drawer Shifts (`/dashboard/cash-shifts`): open/close shifts, mid-shift `CASH_IN` / `CASH_OUT` / `SAFE_DROP` movements, automated expected-cash & variance reconciliation (cash portion on split tenders), and printable End-of-Day Z-Reports. A closed shift whose cash did not match stays in the alerts until an owner or manager marks it as reviewed
 - Operating Expenses & Net Profit P&L (`/dashboard/expenses`): track branch/store expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`), surfaced alongside COGS and Gross Profit in Branch Performance
 - Purchasing & Costing: supplier archival & `leadTimeDays` (with calculated PO ETA), PO cancellation/short-close, partial/full receipts with automatic Weighted Average Cost (WAC) recalculation, one-click low-stock PO generation, and printable Purchase Orders & Stock Transfer packing slips with Code 39 barcodes
 - Analytics, Alerts & Reporting: live Operational Alerts bell (`GET /api/statistics/alerts` + real-time SSE stream `/api/events/stream`), Inventory Valuation & Dead-Stock Aging, Staff Sales & Commission Leaderboard, Multi-Currency FX Consolidated P&L (`/api/fx-rates`), Branch Performance with COGS, Gross Profit, Operating Expenses, and Net Profit (evaluated in each store's IANA `Store.timezone`), scheduled daily digest (`DAILY_DIGEST_INTERVAL_MS`), plus formula-safe UTF-8 CSV exports across dashboard views
@@ -46,10 +76,11 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Long lists load one page at a time and search on the server (`GET /api/products`, `/api/inventory-stock/levels`, `/api/stock-movements`, `/api/stock-transfers`). CSV exports still include every match. While a page loads for the first time it shows a skeleton of its own layout, and a refresh keeps the old content on screen
 - Each store sets how much a customer spends per loyalty point and what a point is worth (Settings → Business profile). An order keeps the value that it was made with
 - Each store sets its default tax rate and whether its prices already include tax, in the same place. With included tax, the bill shows the tax as a part of the total. An order keeps the terms that it was made with
-- Stock that leaves without a sale can have a reason: damaged, expired, lost, or returned to a supplier. Owners and managers see what it had cost, by reason and product, on the Stock movements page. Other reports do not subtract this from the profit
+- Stock that leaves without a sale can have a reason: damaged, expired, lost, or returned to a supplier. Owners and managers see what it had cost, by reason and product, on the Stock movements page. Damaged, expired, and lost stock is subtracted from the profit; goods returned to a supplier are not, because the supplier credits them
+- Sales, refunds, profit, and staff commission in the reports do not include sales tax. Payment-method totals and the revenue chart on the overview do. Owners and managers get the sales tax of each month, with a CSV file, on the Branch performance page
 - Every user can turn on two-factor sign-in under Settings
 - The queue loads 20 orders per page, and `GET /api/sales-orders/summary` supplies the overall sales cards independently of those filters.
-- Sales CSV exports use the queue search, branch and status plus an inclusive Bangkok order-creation date range. They include all matching pages, original totals and cumulative amounts refunded on each sale.
+- Sales CSV exports use the queue search, branch and status plus an inclusive store-timezone order-creation date range. They include all matching pages, original totals and cumulative amounts refunded on each sale.
 - Refund and delete dialogs show the order number and inventory impact before submitting the action.
 - Owners and managers can refund selected quantities from a completed sale. Refunds use the saved line totals and return exactly the selected units to branch stock. The sale remains completed until all units are refunded. Order details and stock movements show the refund reference.
 - Completed sales have a printable receipt in order details. Use the receipt's print action to print it or save it as a PDF from the browser.
@@ -60,10 +91,10 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 - Purchasing lets owners and managers maintain suppliers and place purchase orders. Staff can record deliveries in parts, see quantities still due, and use the delivery reference to look up stock movements.
 - Request a stock transfer with one or more products between active branches of the same store from Inventory. Owners and managers approve or cancel before receipt, and signed-in staff can record receipt. Receipt updates all balances and writes linked OUT and IN entries in one transaction. Approval and receipt both check available stock.
 - Stock movements use explicit product and branch selection. Owners and managers can approve orders and record refunds in the dashboard, with the acting user recorded in the ledger
-- Owners can archive products and branches while keeping existing balances, movement history, and order refunds available
+- Owners can archive products, branches, and suppliers while keeping existing balances, movement history, and order refunds available, and can restore them later
 - Seeded business statistics from January of last year through today
 - Dashboard graphs for KPI cards, category mix, stacked activity, donut share, and ranked days
-- Branch performance compares completed order counts, gross and net sales, refunds, cancellations, and end-of-period stock for an inclusive Bangkok date range. Refunds and cancellations count on the day they were recorded. For legacy orders the report uses the available movement date or order timestamp. Incomplete stock history is shown with its known subtotal and the number of affected products.
+- Branch performance compares completed order counts, gross and net sales, refunds, cancellations, and end-of-period stock for an inclusive store-timezone date range. Refunds and cancellations count on the day they were recorded. For legacy orders the report uses the available movement date or order timestamp. Incomplete stock history is shown with its known subtotal and the number of affected products.
 - Activity history gives owners a searchable timeline of sales order changes, refunds, stock transfers, stock adjustments, and user role changes. Entries retain the actor, affected records, and timestamp after a user or order is removed. Filter by activity type and Bangkok dates. The migration backfills retained operational records with evidence of the action. Role and order edits enter the timeline from the date the migration is deployed.
 - Standard API errors: `{ statusCode, code, message, path, timestamp }`
 - Server-side API error history in a JSON Lines file
@@ -76,6 +107,8 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 StorePilot/
   nextjsfrontend/       Next.js 16 dashboard UI + unit/Playwright tests
   nestbackend/          NestJS 11 API, Prisma 7.7.0 schema, migrations, seed, unit/E2E tests
+  docs/                 Walkthrough, concept guides and architecture images
+  monitoring/           Prometheus, Grafana and log collection
   nginx/                Optional reverse proxy config
   scripts/              Setup and operational scripts (.env, PostgreSQL backup/restore)
   sonar-project.properties  SonarQube / SonarCloud configuration (backend + frontend LCOV)
@@ -88,7 +121,7 @@ flowchart LR
   API --> Prisma["Prisma Client"]
   Prisma --> Postgres["PostgreSQL"]
   Browser -. optional .-> Nginx["Nginx proxy profile"]
-  Nginx --> Browser
+  Nginx --> Frontend["Next.js pages"]
   Nginx --> API
 ```
 
@@ -166,19 +199,28 @@ API_ERROR_LOG_MAX_BYTES=5242880
 
 The Nest backend outside Docker reads `nestbackend/.env`, where `DATABASE_URL` uses `localhost:5433`.
 
+| Setting | Host behavior | Container or deployment check |
+| --- | --- | --- |
+| `DATABASE_URL` | Required by Prisma, local PostgreSQL on port 5433 | Use the configured database service address inside the network. |
+| `JWT_KEYS` or `JWT_SECRET` | Provide signing material outside source control | Keep the active key and accepted key IDs consistent across API instances. |
+| `ENABLE_SWAGGER` | Enabled outside production unless explicitly disabled | Production requires explicit enablement. Check exposure through the proxy. |
+| `FRONTEND_ORIGIN` | Defaults to `http://localhost:3000` | Match the browser origin, including scheme and port. |
+| `REDIS_URL` | Optional for shared cache and events | Check connectivity from each process. In-memory entries remain local. |
+| `JOB_PROCESSING_ENABLED` | Defaults on outside tests | Check which processes poll before diagnosing stalled jobs. |
+
 ## Prisma Note
 
-Prisma is pinned to `7.7.0` because Prisma `7.8.0` was quarantined by Windows Defender on this machine during local setup. Do not upgrade Prisma or run `npm audit fix --force` unless you intentionally re-test that environment issue.
+Prisma is pinned to `7.7.0` because Prisma `7.8.0` was quarantined by Windows Defender on this machine during local setup. Do not upgrade Prisma or run `npm audit fix --force`.
 
 ## Demo Accounts
 
-The default seed gives all demo users the password `password123`.
+See the [local seed](nestbackend/prisma/seed.ts) for demo sign-in setup. Keep demo accounts off public deployments.
 
 | Role | Email | Access |
 | --- | --- | --- |
 | OWNER | `owner@storepilot.local` | Full admin controls, settings, users, owner-only deletes |
 | MANAGER | `manager@storepilot.local` | Catalog, stock, customer, and order management |
-| STAFF | `staff@storepilot.local` | Sales workflow and read-only operational views |
+| STAFF | `staff@storepilot.local` | Sales, shift operations, stock counts and delivery receipt |
 
 The frontend hides unavailable controls for clarity, but backend RBAC remains the source of truth. Forbidden API responses return HTTP `403` with the standard error shape.
 
@@ -350,6 +392,9 @@ need their code to sign in. Without `SMTP_HOST`, the page says to ask an owner.
 New accounts must open an emailed link within 24 hours before they can sign in. Without
 `SMTP_HOST`, they can sign in at once. Accounts that owners create need no confirmation.
 
+The `LOW_STOCK` webhook is sent when a sale, stock movement, transfer, or stock count takes a product
+to its reorder minimum or below. It is sent once, until the stock has been above the minimum again.
+
 Webhook deliveries and daily digest logs are deleted after `HISTORY_RETENTION_DAYS` days (90 unless
 you set it). Set it to `0` to keep them.
 
@@ -435,10 +480,11 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/products/sellable` searches a store's active products for the order forms (`storeId`, `branchId` for stock, `search`, `ids`, `limit`) and returns `items` and `hasMore`
 - `/api/products` (including `barcode` support, disk-backed `POST /api/products/:id/image` + `GET /api/products/images/:filename`, `GET /api/products/:id/price-history`, `POST /api/products/bulk-price`, and `POST /api/products/import` for CSV bulk import with dry-run preview)
 - `/api/public/receipts/:token` (unauthenticated customer digital receipt lookup for completed/refunded orders)
-- `/api/events/stream` (authenticated Server-Sent Events stream for `SALE_COMPLETED`, `CASH_SHIFT_CLOSED`, `LOW_STOCK`, and `TRANSFER_APPROVED`)
+- `/api/events/stream` (authenticated Server-Sent Events stream for `SALE_COMPLETED`, `CASH_SHIFT_CLOSED`, `CASH_SHIFT_REVIEWED`, `HELD_CARTS_CHANGED`, `LOW_STOCK`, and `TRANSFER_APPROVED`)
 - `/api/fx-rates` (`GET`, `POST`, `DELETE /:id`) for multi-currency exchange rates used in consolidated P&L
 - `/api/promo-codes` (`GET`, `POST`, `POST /api/promo-codes/validate`, `PATCH`, `DELETE`) for store-scoped percentage and fixed coupon rules
-- `/api/cash-shifts` (`GET /api/cash-shifts`, `POST /api/cash-shifts/open`, `POST /api/cash-shifts/:id/movements`, `PATCH /api/cash-shifts/:id/close`, `GET /api/cash-shifts/:id/z-report`) for branch cash drawer shifts, safe drops, and End-of-Day Z-Reports
+- `/api/cash-shifts` (`GET /api/cash-shifts`, `POST /api/cash-shifts/open`, `POST /api/cash-shifts/:id/movements`, `PATCH /api/cash-shifts/:id/close`, `PATCH /api/cash-shifts/:id/review`, `GET /api/cash-shifts/:id/z-report`) for branch cash drawer shifts, safe drops, and End-of-Day Z-Reports. `needsReview=true` lists only shifts with a variance that no one reviewed
+- `/api/held-carts` (`GET`, `POST`, `DELETE /:id`) for carts put aside at a register. `DELETE` returns the cart that it removed, both to resume and to discard it; a second request gets `404`
 - `/api/expenses` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`) for store/branch operating expense tracking (with `startDate`/`endDate` store-timezone filtering and `ActivityEvent` audit logging)
 - `/api/gift-cards` (`GET`, `GET /lookup`, `POST`, `POST /redeem`, `POST /:id/adjust`, `POST /:id/top-up`, `PATCH /:id/status`) for store gift cards, live POS balance lookup, top-ups, status toggles, and refund store-credit ledgers
 - `/api/webhooks` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`, `POST /:id/rotate-secret` with 24h dual-secret grace period, `GET /:id/deliveries`, `POST /deliveries/:deliveryId/retry`) for owner-managed HMAC-SHA256 signed outbound webhooks dispatched asynchronously via `JobQueueService`
@@ -448,9 +494,10 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/stock-counts` lists counts and opens a starting snapshot. Use `GET /api/stock-counts/:id` for details and `PATCH /api/stock-counts/:id/submit` for counted quantities. Owners and managers use `PATCH /api/stock-counts/:id/review` with `RECONCILE` or `RECOUNT` and a reason.
 - `/api/stock-movements`: an `OUT` movement accepts a `reason` (`DAMAGED`, `EXPIRED`, `LOST`, or `SUPPLIER_RETURN`, which needs a `supplierId`). Owners and managers get the cost of these with `GET /api/stock-movements/losses?startDate=&endDate=`
 - `/api/statistics`
-- `/api/statistics/alerts` returns live operational alerts (low stock, pending transfers/stock counts, and non-zero cash shift variances).
-- `/api/statistics/executive-summary` returns store Net Sales, COGS, Gross Profit, Operating Expenses, Net Profit, and payment-method mix.
-- `/api/statistics/branch-performance` accepts `startDate`, `endDate`, and optional `storeId` (returns COGS, Gross Profit, Operating Expenses, and Net Profit in the store's timezone).
+- `/api/statistics/alerts` returns live operational alerts (low stock, pending transfers/stock counts, and cash shift variances that no one reviewed).
+- `/api/statistics/executive-summary` returns store Net Sales, tax collected, COGS, Gross Profit, stock losses, Operating Expenses, Net Profit, and payment-method mix. Only the payment-method mix includes sales tax.
+- `/api/statistics/branch-performance` accepts `startDate`, `endDate`, and optional `storeId` (returns COGS, Gross Profit, stock losses, Operating Expenses, and Net Profit in the store's timezone, without sales tax).
+- `/api/statistics/tax-report` accepts `year` and optional `storeId`, and returns the sales tax of each month for owners and managers. Refunds and cancellations count in the month they happened.
 - `/api/statistics/consolidated-pnl` returns multi-store FX-converted consolidated P&L in a chosen base currency.
 - `/api/statistics/inventory-valuation` returns total cost/retail value, potential margin, and dead-stock aging SKUs.
 - `/api/statistics/staff-performance` returns staff net sales, average basket, refund rate, and estimated commission leaderboard.
@@ -462,7 +509,7 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `/api/sales-orders/report` and `/api/sales-orders/report/stream` (chunked cursor-batched UTF-8 CSV stream, rate-limited at `10 req/min`) with required `startDate` and `endDate` and optional `branchId`, `status`, `search`, and `storeId`
 - `POST /api/sales-orders/:id/refunds` records `{ refundId, items: [{ salesOrderItemId, quantity }] }` for an owner or manager. Reuse the same refund ID and quantities when retrying. The full-refund action refunds any remaining units. Refunds return what the customer paid after discounts and tax, give back redeemed points, and take back earned points in proportion.
 - `/api/stock-transfers` for listing and requesting transfers, with `PATCH /api/stock-transfers/:id/approve`, `PATCH /api/stock-transfers/:id/receive`, and `PATCH /api/stock-transfers/:id/cancel`
-- `/api/suppliers` for listing store suppliers. Owners and managers can add suppliers and update their contact details; owners can archive suppliers (`DELETE /api/suppliers/:id`) once open purchase orders are closed.
+- `/api/suppliers` for listing store suppliers. Owners and managers can add suppliers and update their contact details; owners can archive suppliers (`DELETE /api/suppliers/:id`) once open purchase orders are closed, and restore them (`PATCH /api/suppliers/:id/restore`).
 - `/api/purchase-orders` for listing and viewing purchases (plus `GET /api/purchase-orders/supplier-scorecard` for supplier spend, fulfillment %, and on-time delivery rate). Owners and managers can place orders with a supplier and products from the branch store, or cancel/short-close open orders via `PATCH /api/purchase-orders/:id/cancel`. Filter by `view=awaiting`, `view=received`, or `view=cancelled`, branch, or supplier/order search.
 - `POST /api/purchase-orders/:id/receipts` records partial or full deliveries. Reuse the same `receiptId` and items when retrying a delivery. Each received quantity adds stock and creates an `IN` ledger entry linked to the receipt.
 - `/api/sales-order-items`
@@ -472,6 +519,6 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 
 - A reconciled stock count writes an absolute `ADJUSTMENT` with its reference and reason for each discrepancy. If any counted product has a stock movement after the starting snapshot, reconciliation returns `STALE_STOCK_COUNT` and the reviewer can request a recount.
 - `POST`, `PATCH`, and `DELETE /api/inventory-stock` record an absolute `ADJUSTMENT` for the opening balance, new balance, or zero on removal.
-- `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded.
+- `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded. `PATCH /api/products/:id/restore` and `PATCH /api/branches/:id/restore` bring a record back; only owners can use them.
 - Branches and products with outstanding purchase quantities must receive them before archival. A branch with purchase history stays linked to its store.
 - A store with protected inventory or sales history returns `409` when deleted.
