@@ -1,0 +1,134 @@
+{
+  "large": {
+    "estimate": {
+      "profile": "large",
+      "workers": 2,
+      "batch": 500,
+      "rows": {
+        "stores": 100,
+        "branches": 1000,
+        "users": 10000,
+        "products": 200000,
+        "customers": 1000000,
+        "balances": 2000000,
+        "orders": 5000000,
+        "lines": 15000000,
+        "movements": 25000000
+      },
+      "databaseMiB": 41396,
+      "requiredMiB": 166096,
+      "memoryMiB": 2304,
+      "estimatedSeconds": 16667
+    },
+    "preflight": "Insufficient disk capacity for fixture and WAL",
+    "demandOnly": {
+      "profile": "large",
+      "seed": 42,
+      "endDay": "2026-12-26",
+      "stores": 100,
+      "orders": 5000000,
+      "lines": 15000125,
+      "ranges": {
+        "repeat": [
+          0.8320660493362443,
+          0.8364102308917197
+        ],
+        "inactive": [
+          0.33020000000000005,
+          0.34409999999999996
+        ],
+        "regional": [
+          0.3301940944041008,
+          0.3371063812757215
+        ],
+        "slow": [
+          0.009364490701971262,
+          0.010615087969789366
+        ],
+        "repeatInterval": [
+          0.7996713965646004,
+          0.810622655663916
+        ],
+        "weekend": [
+          1.655630223211728,
+          1.7334377785282087
+        ],
+        "campaign": [
+          2.1260146570705576,
+          2.2660601107000486
+        ],
+        "holiday": [
+          1.6918146750879575,
+          1.9175581045667398
+        ]
+      },
+      "databaseImported": false
+    }
+  },
+  "enterprise": {
+    "estimate": {
+      "profile": "enterprise",
+      "workers": 2,
+      "batch": 500,
+      "rows": {
+        "stores": 500,
+        "branches": 5000,
+        "users": 50000,
+        "products": 1000000,
+        "customers": 5000000,
+        "balances": 10000000,
+        "orders": 20000000,
+        "lines": 60000000,
+        "movements": 100000000
+      },
+      "databaseMiB": 168292,
+      "requiredMiB": 673680,
+      "memoryMiB": 2304,
+      "estimatedSeconds": 66667
+    },
+    "preflight": "Insufficient disk capacity for fixture and WAL",
+    "demandOnly": {
+      "profile": "enterprise",
+      "seed": 42,
+      "endDay": "2026-12-26",
+      "stores": 500,
+      "orders": 20000000,
+      "lines": 60010567,
+      "ranges": {
+        "repeat": [
+          0.8080846004630499,
+          0.8149359753247967
+        ],
+        "inactive": [
+          0.3853,
+          0.4073
+        ],
+        "regional": [
+          0.3291922874759088,
+          0.33744361905238324
+        ],
+        "slow": [
+          0.009124011910982822,
+          0.010991302027303128
+        ],
+        "repeatInterval": [
+          0.8065693430656934,
+          0.8217562254259502
+        ],
+        "weekend": [
+          1.6476152733217246,
+          1.7698586292436085
+        ],
+        "campaign": [
+          2.1145054925832634,
+          2.303590619550906
+        ],
+        "holiday": [
+          1.6469674864526886,
+          1.9460424178154825
+        ]
+      },
+      "databaseImported": false
+    }
+  }
+}
