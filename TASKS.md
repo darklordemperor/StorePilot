@@ -298,3 +298,91 @@ This document is an actionable engineering specification for AI coding agents an
 - Multi-component Bundle & Variant editing UI, split-payment breakdown on Order Details & Receipts, bundle component stock restoration on cancel/refund, and `phase4.e2e-spec.ts` PostgreSQL HTTP E2E suite.
 - Expense filters/KPIs + `ActivityEvent` audit logging, Executive P&L & Payment Mix overview panel (`GET /api/statistics/executive-summary`), and configurable `STAFF` branch isolation (`ENFORCE_STAFF_BRANCH_ISOLATION`).
 - `GiftCardsModule` + `/dashboard/gift-cards` UI + POS `GIFT_CARD` payment option, `WebhooksModule` (HMAC-SHA256 signing, delivery logs, retry, Settings UI, and live dispatch on `SALE_COMPLETED`, `CASH_SHIFT_CLOSED`, `LOW_STOCK`), `NotificationsModule` daily digest, `POST /api/customers/import` + downloadable CSV template, `Ctrl+K` Command Palette, and `scripts/verify-backup-restore.ps1` DR smoke test.
+
+## Performance optimization and scalability
+
+[Full change log and before/after results](docs/performance/perf-01-05.md) · [First product benchmark](docs/performance/baseline.md). P0 is highest priority. M and L estimate relative effort. Unchecked items include partial work. Proposed targets below are hypotheses to validate against the baseline. Use isolated fixtures, identical data and build settings, warm-up and repeat runs. Record commit or working tree, hardware, versions, sample count, error rate, cache state and raw artifacts. Never use real customer data or shared checkout accounts.
+
+### [x] PERF-01 — Reproducible baseline (P0, M, verified locally)
+
+Two fresh PostgreSQL fixtures, 3 VUs × 30 iterations × 9 endpoints, 270/270 successful checks per run. Recreate with scripts/perf-run.ps1. Fresh rerun P95 was 695 ms overall and 699 ms at checkout. Keep the PERF-10 latency targets open.
+
+- Build the production console and record route chunks, compressed transfer, LCP, INP and CLS. Measure login, dashboard, product list/search, inventory, orders, checkout, branch performance and reports using k6 against a disposable deployment. Keep checkout writes isolated per worker.
+- Start with the product fixture. Expand to 5 stores, 50 branches, 10k products, 20k customers, 100k orders and 500k movements. Capture cold and warm runs, P50/P95/P99, throughput, request/response bytes, SQL duration, CPU, RSS and event loop delay.
+- Done when a fresh environment reproduces the dataset, run commands and baseline table with sample sizes and failures. Separate synthetic service timings from HTTP and browser results.
+
+### [x] PERF-02 — API response size (P0, M, verified locally, depends on 01)
+
+CI runs stock-lists.e2e-spec.ts against PostgreSQL. Product and customer JSON fell 41.9% and 40.2% on their respective fixtures. Verified a 2,000-SKU export. Clients consuming full lists must follow cursors.
+
+- Compare fields used by each list and detail screen with Prisma selects and nested relations. Start with products, then orders, inventory and customers. Keep PUBLIC_USER_SELECT, ownership and role filtering. Bound list sizes and verify stable cursor ordering.
+- Align list/detail DTOs, OpenAPI and frontend types. Test empty pages, optional relations and real serialized payload sizes. Preserve detail and edit flows. Check external clients before releasing narrower responses.
+- Done when contract tests and openapi:check pass and CI flags payload growth. Aim for 30–50% fewer raw bytes on overfetching routes and under 100 KB compressed per normal list page.
+
+### [x] PERF-03 — Database queries and indexes (P0, L, verified locally, depends on 01)
+
+Product page and aggregation plans use existing indexes. Partial and empty page tests passed. Report-local JIT control brought branch P95 from 3.12 s to 587 ms on the reused fixture and 710 ms on the fresh repeat. Reconciled all 30 fresh checkouts.
+
+- Profile product search and stock totals, order date/status filters, stock ledger, reports and customer lookup. Capture query counts and EXPLAIN (ANALYZE, BUFFERS) on representative reads. Compare single and many-branch stores, deep pages and sparse stock.
+- Remove N+1 reads, aggregate page IDs in SQL and review existing composite indexes before adding migrations. Check pool waits and transaction duration. Keep stock writes in InventoryDomainService.
+- Done when plans, transferred rows and timings support each change, totals match across empty/partial pages and concurrency tests pass. Target hot query P95 below 50 ms.
+
+### [x] PERF-04 — Streaming response compression (P0, M, verified locally, depends on 01)
+
+Direct and proxy decoding checks passed after disabling proxy gzip for Nest API traffic. Eight-way gzip loop delay P95 fell 6.47 to 2.85 ms. Brotli quality 5 costs 398 extra bytes on the synthetic fixture.
+
+- Replace synchronous zlib calls. Compare direct Nest streaming with proxy compression. Check Brotli and gzip levels, threshold, q-values, Vary, identity, existing encoding, no-transform, media and SSE.
+- Test decoded JSON and CSV equality, first SSE event delivery and proxy passthrough. Measure event loop delay, CPU, throughput, wire bytes and P95 with and without compression.
+- Done when no response is double encoded, direct access works and concurrent runs confirm lower blocking without material latency or transfer regression.
+
+### [x] PERF-05 — Route JavaScript size (P1, M, verified locally, depends on 01)
+
+Cold encoded route JS fell from 213,098 to 211,692 bytes against the previous implementation. Median click-to-dialog fell from 367 to 167 ms (65 ms after hover). The aspirational 20–30% reduction was not reached.
+
+- Inspect production route manifests and browser network traces for dashboard, sales/POS, products, inventory and reports. Review shared translations, dependencies, client boundaries, tree shaking and server component candidates.
+- Defer optional panels, charts and import/export tools where profiling supports it. Preserve localized loading states, focus and errors. Test initial navigation and first interaction on slow networks.
+- Done when cold browser traces confirm savings without moving unacceptable delay to first use. Aim for 20–30% savings on heavy routes and under 250 KB initial compressed JS per route.
+
+### [x] PERF-06 — Product media and static assets (P1, M, verified locally, after 05)
+
+Chromium at 390 and 1366 px fetched a 4,060-byte thumbnail instead of a 122,498-byte original. Verified orientation, fallback, authorization, cache headers and replacement. WebP selected. S3/R2 tested with mocks only. [Measurements and exceptions](docs/performance/perf-06-07.md)
+
+- Audit upload validation, dimensions and actual bytes. Generate bounded thumbnails and responsive WebP/AVIF variants. Review next/image, sizes, lazy loading below the fold, versioned cache headers and S3/R2 CDN delivery.
+- Test invalid images, orientation, fallback, replacement and cleanup. Verify authorization and visual quality at mobile and desktop widths.
+- Done when lists avoid originals and measured budgets are reviewed against quality. Proposed limits are 30 KB thumbnail/avatar, 80 KB card and 200 KB detail.
+
+### [x] PERF-07 — Requests and caching (P1, L, verified locally, after 02–03)
+
+Cold concurrent report loads fell from 20 to 1. The warm workload hit 90%. Confirmed isolation, invalidation, cross-tab refresh on navigation and Redis outage fallback. Kept a 15 s branch report TTL for freshness. [Measurements and exceptions](docs/performance/perf-06-07.md)
+
+- Trace waterfalls and duplicate calls. Deduplicate in-flight reads, cancel stale requests, debounce search and parallelize independent work. Scope keys by user permissions, store, branch and filters. Invalidate related keys after writes and prevent stampedes.
+- Trial TTLs of 5 min for settings/categories, 30 s products, 15 s dashboard and 60 s reports. Verify Redis failure, cross-tab updates and store switching. Always recheck checkout stock transactionally.
+- Done when request counts drop, isolation and freshness tests pass and eligible cache hit rates are measured against an 80% target.
+
+### [x] PERF-08 — React rendering (P1, M, verified locally, after 05)
+
+- Profile product, inventory, customer and order tables, POS cart and charts. Record commits, long tasks, DOM size and input delay during filtering, scrolling and cart changes.
+- Split frequently changing context, memoize expensive work only where measured, virtualize large lists if needed and preserve keyboard access, focus, skeletons and print views.
+- Done when repeat traces show shorter interactions and no accessibility regressions. Target INP ≤200 ms, LCP ≤2.5 s and CLS ≤0.1.
+
+Product interaction 128 → 56 ms and inventory 72 → 64 ms in Chromium. Browser tests passed 33/33. [Trace conditions and field INP limits](docs/performance/perf-08-10.md)
+
+### [x] PERF-09 — Network and runtime infrastructure (P1, L, verified locally, after 04 and 07)
+
+- Compare TLS/HTTP2, upstream keep-alive, proxy buffering, static caching and SSE timeouts. Inspect Docker layers, standalone Next output, runtime dependencies, resource limits and cold startup.
+- Measure PostgreSQL pool waits, autovacuum and slow queries before evaluating PgBouncer. Review Redis eviction, memory and connection reuse. Test degraded dependencies and rollback.
+- Done when direct/proxy reports cover image size, startup, CPU, memory, throughput and latency with working health checks, stream delivery and rollback instructions.
+
+Next image 866.45 → 306.42 MB. Verified direct and proxied traffic, HTTP/2, SSE, Redis outage and restart of prior images. [Results and rollback](docs/performance/perf-08-10.md)
+
+### [x] PERF-10 — Load testing and CI budgets (P0, L, verified locally, build on 01 and rerun after 02–09)
+
+- Run isolated k6 smoke (5 VUs/1 min), normal (50/5 min), load (100/10 min), stress (300/15 min), spike (500/2 min) and soak (100/60 min). Scale gradually to host capacity. Abort on saturation or integrity failure. Validate order totals, stock and duplicate submissions.
+- Gate PRs on smoke, payload, bundle and Lighthouse CI. Schedule heavier runs separately. Publish sanitized artifacts and Grafana trends. Calibrate thresholds on stable runners and verify a deliberate regression fails.
+- Proposed targets are P50/P95/P99 below 100/300/800 ms, checkout and dashboard P95 below 500 ms, errors below 0.1%, TTFB ≤800 ms and Lighthouse performance ≥90. Done when gates consistently catch regressions and owners can reproduce failures locally.
+
+Initial baseline (before latency tuning) — completed all six isolated profiles including the 60-minute soak. Reconciled 9,648 sales and 482,400 in total with zero stock mismatches. Smoke passed all budgets and 14 deliberate regressions were rejected. Load, stress and soak missed proposed latency targets. Hosted runner calibration and remote artifact publication remain unverified. [Before/after, aborted runs and reproduction](docs/performance/perf-08-10.md) · [Metrics](docs/performance/measurements-10.json)
+
+#### [x] PERF-10 follow-up — HTTP P95 below 300 ms (2026-12-27, local)
+
+Same k6 script, pacing, duration and API limits. Load 529.06 → 107.98 ms, Stress 429.13 → 177.65 ms, Soak 742.24 → 27.29 ms. All three passed with zero HTTP errors and stock mismatches. Docker stopped during the first soak. The full replacement hour used a fresh fixture. Stress checkout P95 remains above its separate 500 ms target at 621.02 ms. Extended CI now checks all three overall P95 values. [Change log and reproduction](docs/performance/perf-10-latency.md) · [Before and after](docs/performance/measurements-10-latency.json)

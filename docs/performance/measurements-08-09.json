@@ -1,0 +1,537 @@
+{
+  "render": {
+    "before": [
+      {
+        "route": "products",
+        "dom": 227,
+        "initial": 3,
+        "commits": 19,
+        "formatters": 39,
+        "longTasks": 4,
+        "lcp": 688,
+        "cls": 0.010198838305625516,
+        "maxInteraction": 128,
+        "paintMs": [
+          48,
+          169,
+          78,
+          133,
+          108,
+          98
+        ]
+      },
+      {
+        "route": "customers",
+        "dom": 181,
+        "initial": 3,
+        "commits": 0,
+        "formatters": 0,
+        "longTasks": 1,
+        "lcp": 616,
+        "cls": 5.810615545691576e-06,
+        "maxInteraction": 24,
+        "paintMs": [
+          38,
+          35,
+          54,
+          45,
+          54,
+          42
+        ]
+      },
+      {
+        "route": "inventory",
+        "dom": 293,
+        "initial": 15,
+        "commits": 19,
+        "formatters": 225,
+        "longTasks": 2,
+        "lcp": 884,
+        "cls": 0.008108350830540989,
+        "maxInteraction": 72,
+        "paintMs": [
+          61,
+          93,
+          65,
+          49,
+          67,
+          58
+        ]
+      },
+      {
+        "route": "sales-orders",
+        "dom": 232,
+        "initial": 34,
+        "commits": 18,
+        "formatters": 22,
+        "longTasks": 1,
+        "lcp": 456,
+        "cls": 0.015503347724106225,
+        "maxInteraction": 32,
+        "paintMs": [
+          54,
+          79,
+          44,
+          86,
+          41,
+          58
+        ]
+      },
+      {
+        "route": "cart",
+        "dom": 232,
+        "initial": 39,
+        "commits": 6,
+        "formatters": 15,
+        "longTasks": 1,
+        "lcp": 436,
+        "cls": 0.0014522100199575983,
+        "maxInteraction": 0,
+        "paintMs": [
+          26,
+          40,
+          41,
+          37,
+          40,
+          56
+        ]
+      },
+      {
+        "route": "dashboard",
+        "dom": 476,
+        "initial": 35,
+        "commits": 0,
+        "formatters": 0,
+        "longTasks": 2,
+        "lcp": 648,
+        "cls": 0.014342142611521135,
+        "maxInteraction": 0,
+        "paintMs": []
+      }
+    ],
+    "after": [
+      {
+        "route": "products",
+        "dom": 227,
+        "initial": 1,
+        "commits": 19,
+        "formatters": 0,
+        "longTasks": 3,
+        "lcp": 696,
+        "cls": 0.010198838305625516,
+        "maxInteraction": 56,
+        "paintMs": [
+          75,
+          43,
+          163,
+          155,
+          163,
+          122
+        ]
+      },
+      {
+        "route": "customers",
+        "dom": 181,
+        "initial": 1,
+        "commits": 0,
+        "formatters": 0,
+        "longTasks": 2,
+        "lcp": 628,
+        "cls": 5.810615545691576e-06,
+        "maxInteraction": 40,
+        "paintMs": [
+          43,
+          46,
+          44,
+          45,
+          48,
+          71
+        ]
+      },
+      {
+        "route": "inventory",
+        "dom": 293,
+        "initial": 1,
+        "commits": 18,
+        "formatters": 0,
+        "longTasks": 2,
+        "lcp": 828,
+        "cls": 0.008108350830540989,
+        "maxInteraction": 64,
+        "paintMs": [
+          49,
+          36,
+          34,
+          102,
+          123,
+          144
+        ]
+      },
+      {
+        "route": "sales-orders",
+        "dom": 232,
+        "initial": 2,
+        "commits": 18,
+        "formatters": 0,
+        "longTasks": 1,
+        "lcp": 548,
+        "cls": 0.010529148092893686,
+        "maxInteraction": 24,
+        "paintMs": [
+          46,
+          81,
+          64,
+          93,
+          76,
+          92
+        ]
+      },
+      {
+        "route": "cart",
+        "dom": 232,
+        "initial": 2,
+        "commits": 6,
+        "formatters": 0,
+        "longTasks": 1,
+        "lcp": 536,
+        "cls": 0.0014522100199575983,
+        "maxInteraction": 0,
+        "paintMs": [
+          32,
+          44,
+          43,
+          41,
+          48,
+          36
+        ]
+      },
+      {
+        "route": "dashboard",
+        "dom": 476,
+        "initial": 4,
+        "commits": 0,
+        "formatters": 0,
+        "longTasks": 1,
+        "lcp": 892,
+        "cls": 0.014342142611521135,
+        "maxInteraction": 0,
+        "paintMs": []
+      }
+    ],
+    "afterWithCustomerSubmit": [
+      {
+        "route": "products",
+        "dom": 227,
+        "initial": 1,
+        "commits": 19,
+        "formatters": 0,
+        "longTasks": 8,
+        "lcp": 1328,
+        "cls": 0.010198838305625516,
+        "maxInteraction": 72,
+        "paintMs": [
+          115,
+          141,
+          61,
+          57,
+          68,
+          79
+        ]
+      },
+      {
+        "route": "customers",
+        "dom": 181,
+        "initial": 1,
+        "commits": 12,
+        "formatters": 0,
+        "longTasks": 2,
+        "lcp": 560,
+        "cls": 5.810615545691576e-06,
+        "maxInteraction": 80,
+        "paintMs": [
+          158,
+          152,
+          89,
+          126,
+          100,
+          144
+        ]
+      },
+      {
+        "route": "inventory",
+        "dom": 293,
+        "initial": 1,
+        "commits": 18,
+        "formatters": 0,
+        "longTasks": 10,
+        "lcp": 1484,
+        "cls": 0.008108350830540989,
+        "maxInteraction": 24,
+        "paintMs": [
+          114,
+          182,
+          164,
+          178,
+          65,
+          114
+        ]
+      },
+      {
+        "route": "sales-orders",
+        "dom": 232,
+        "initial": 2,
+        "commits": 18,
+        "formatters": 0,
+        "longTasks": 6,
+        "lcp": 808,
+        "cls": 0.022528916576180537,
+        "maxInteraction": 56,
+        "paintMs": [
+          154,
+          146,
+          67,
+          91,
+          85,
+          64
+        ]
+      },
+      {
+        "route": "cart",
+        "dom": 232,
+        "initial": 2,
+        "commits": 6,
+        "formatters": 0,
+        "longTasks": 6,
+        "lcp": 976,
+        "cls": 0.0014463994044119066,
+        "maxInteraction": 0,
+        "paintMs": [
+          128,
+          86,
+          94,
+          132,
+          71,
+          82
+        ]
+      },
+      {
+        "route": "dashboard",
+        "dom": 476,
+        "initial": 4,
+        "commits": 0,
+        "formatters": 0,
+        "longTasks": 4,
+        "lcp": 1364,
+        "cls": 0.014336331995975444,
+        "maxInteraction": 0,
+        "paintMs": []
+      }
+    ]
+  },
+  "runtime": [
+    {
+      "tag": "before",
+      "apiBytes": 861330477,
+      "apiLayers": 11,
+      "frontBytes": 866452211,
+      "frontLayers": 11,
+      "apiReadyMs": 6387,
+      "frontReadyMs": 1755,
+      "staticPolicy": "public, max-age=31536000, immutable",
+      "tls": "TLSv1.3",
+      "h2": 200,
+      "direct": {
+        "n": 300,
+        "rps": 97.42599862135715,
+        "p95": 94.64969999999812,
+        "resources": [
+          "132.61% 103.7MiB / 512MiB",
+          "15.32% 76.73MiB / 512MiB",
+          "0.00% 10.76MiB / 128MiB"
+        ]
+      },
+      "proxy": {
+        "n": 300,
+        "rps": 83.7683212836792,
+        "p95": 108.98929999999746,
+        "resources": [
+          "128.89% 103.4MiB / 512MiB",
+          "16.49% 74.73MiB / 512MiB",
+          "10.79% 11.05MiB / 128MiB"
+        ]
+      },
+      "pg": "on|0|9",
+      "queries": "19|0.66|0",
+      "pool": {
+        "max": 30,
+        "p95": 68.81791799999999
+      },
+      "redis": [
+        "connected_clients:2",
+        "used_memory:1016792",
+        "maxmemory:268435456",
+        "maxmemory_policy:allkeys-lru",
+        "total_connections_received:2",
+        "evicted_keys:0"
+      ],
+      "heartbeat": true,
+      "redisOffline": 200,
+      "health": "ok"
+    },
+    {
+      "tag": "after",
+      "apiBytes": 861275948,
+      "apiLayers": 11,
+      "frontBytes": 306417572,
+      "frontLayers": 9,
+      "apiReadyMs": 9319,
+      "frontReadyMs": 1477,
+      "staticPolicy": "public, max-age=31536000, immutable",
+      "tls": "TLSv1.3",
+      "h2": 200,
+      "direct": {
+        "n": 300,
+        "rps": 112.91483782267682,
+        "p95": 84.02989999999772,
+        "resources": [
+          "129.54% 102MiB / 512MiB",
+          "14.41% 44.07MiB / 512MiB",
+          "0.00% 10.78MiB / 128MiB"
+        ]
+      },
+      "proxy": {
+        "n": 300,
+        "rps": 128.32861433371596,
+        "p95": 65.11229999999705,
+        "resources": [
+          "138.17% 103.4MiB / 512MiB",
+          "15.53% 44.75MiB / 512MiB",
+          "6.06% 11.04MiB / 128MiB"
+        ]
+      },
+      "pg": "on|0|9",
+      "queries": "19|0.23|0",
+      "pool": {
+        "max": 30,
+        "p95": 40.74121799999999
+      },
+      "redis": [
+        "connected_clients:2",
+        "used_memory:1016664",
+        "maxmemory:268435456",
+        "maxmemory_policy:allkeys-lru",
+        "total_connections_received:2",
+        "evicted_keys:0"
+      ],
+      "heartbeat": true,
+      "redisOffline": 200,
+      "health": "ok"
+    },
+    {
+      "tag": "after",
+      "apiBytes": 861275948,
+      "apiLayers": 11,
+      "frontBytes": 306417572,
+      "frontLayers": 9,
+      "apiReadyMs": 12096,
+      "frontReadyMs": 1874,
+      "staticPolicy": "public, max-age=31536000, immutable",
+      "missingPolicy": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "tls": "TLSv1.3",
+      "handshakeMs": 162.68089999999938,
+      "h2": 200,
+      "h2HealthP95": 45.69679999999789,
+      "httpHealthP95": 44.05779999999868,
+      "direct": {
+        "n": 300,
+        "rps": 93.60524533841199,
+        "p95": 118.8101999999999,
+        "resources": [
+          "141.29% 110.2MiB / 512MiB",
+          "13.87% 44.46MiB / 512MiB",
+          "0.00% 14.84MiB / 128MiB"
+        ]
+      },
+      "proxy": {
+        "n": 300,
+        "rps": 109.69247458800153,
+        "p95": 83.9364999999998,
+        "resources": [
+          "130.88% 110.5MiB / 512MiB",
+          "11.92% 44.9MiB / 512MiB",
+          "5.51% 15.13MiB / 128MiB"
+        ]
+      },
+      "pg": "on|0|8",
+      "queries": "19|0.67|0",
+      "pool": {
+        "max": 30,
+        "p95": 60.234475
+      },
+      "redis": [
+        "connected_clients:2",
+        "used_memory:1016664",
+        "maxmemory:268435456",
+        "maxmemory_policy:allkeys-lru",
+        "total_connections_received:2",
+        "evicted_keys:0"
+      ],
+      "heartbeat": true,
+      "redisOffline": 200,
+      "health": "ok"
+    },
+    {
+      "tag": "before",
+      "apiBytes": 861330477,
+      "apiLayers": 11,
+      "frontBytes": 866452211,
+      "frontLayers": 11,
+      "apiReadyMs": 12334,
+      "frontReadyMs": 3284,
+      "staticPolicy": "public, max-age=31536000, immutable",
+      "missingPolicy": "private, no-cache, no-store, max-age=0, must-revalidate",
+      "tls": "TLSv1.3",
+      "handshakeMs": 273.09490000000005,
+      "h2": 200,
+      "h2HealthP95": 56.20110000000204,
+      "httpHealthP95": 80.05340000000069,
+      "direct": {
+        "n": 300,
+        "rps": 42.175621565683066,
+        "p95": 200.40869999999995,
+        "resources": [
+          "163.70% 97.93MiB / 512MiB",
+          "15.27% 71.1MiB / 512MiB",
+          "0.00% 12.31MiB / 128MiB"
+        ]
+      },
+      "proxy": {
+        "n": 300,
+        "rps": 60.72024041814875,
+        "p95": 151.36059999999998,
+        "resources": [
+          "148.89% 99.97MiB / 512MiB",
+          "15.52% 72.75MiB / 512MiB",
+          "8.87% 12.57MiB / 128MiB"
+        ]
+      },
+      "pg": "on|0|9",
+      "queries": "19|0.73|0",
+      "pool": {
+        "max": 30,
+        "p95": 85.184415
+      },
+      "redis": [
+        "connected_clients:2",
+        "used_memory:1041320",
+        "maxmemory:268435456",
+        "maxmemory_policy:allkeys-lru",
+        "total_connections_received:2",
+        "evicted_keys:0"
+      ],
+      "heartbeat": true,
+      "redisOffline": 200,
+      "health": "ok"
+    }
+  ]
+}

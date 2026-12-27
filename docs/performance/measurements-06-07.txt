@@ -1,0 +1,34 @@
+=== image and Chromium ===
+source 122498
+thumb 4060 48 64 MAE 0
+card 10172 240 320 MAE 7.810247395833334
+detail 29050 960 1280 MAE 2.1844957139756946
+avatar 3570
+viewport 1366 thumb decoded
+viewport 390 thumb decoded
+staff, invalid data, fallback and cleanup passed
+list reads 4 warm extra 0, after peer invalidation 2
+=== cache ===
+20 simultaneous report reads 1 loader calls {
+  size: 1,
+  hits: 0,
+  joined: 19,
+  misses: 1,
+  backend: 'memory'
+}
+report TTL 15000 loads 4 hits 6
+report TTL 60000 loads 1 hits 9
+/stores old TTL model 10 current loads 1 hits 9
+/categories?storeId=one old TTL model 10 current loads 1 hits 9
+/products?storeId=one old TTL model 10 current loads 10 hits 0
+/statistics?period=week old TTL model 10 current loads 10 hits 0
+warm reads 40 loads 4 hit rate 0.9
+Redis L2 reuse, invalidation and offline fallback passed
+=== verify and PostgreSQL ===
+Test Suites: 65 passed, 65 total
+Tests:       313 passed, 313 total
+ℹ tests 24
+ℹ pass 24
+ℹ fail 0
+Test Suites: 12 passed, 12 total
+Tests:       93 passed, 93 total

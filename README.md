@@ -2,6 +2,14 @@
 
 StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs a role-aware Next.js operations console with a NestJS API, PostgreSQL, Prisma migrations, JWT auth, Swagger docs, seeded demo data, dashboard statistics, and Docker Compose.
 
+## Performance checks
+
+[Rendering, infrastructure and performance CI](docs/performance/perf-08-10.md) covers browser traces, standalone images, rollback and the isolated k6 matrix. PRs run payload, bundle, Lighthouse and smoke budgets. The extended run is weekly or manual. See **StorePilot performance trends** in Grafana.
+
+[Product media and cache checks](docs/performance/perf-06-07.md) cover the disposable browser and Redis tests. Run `pwsh -File scripts/perf-run.ps1 media` and `node --experimental-strip-types scripts/perf-cache.mjs` after building. New product uploads use Sharp to store three WebP sizes, avatars use one. Keep the original separately if needed. Only still images up to 2 MiB and 24 megapixels are accepted for file uploads. Existing and third-party images load on demand from the product list.
+
+See [repeatable local measurements and change log](docs/performance/perf-01-05.md) for the disposable PostgreSQL, k6, proxy and Chromium checks. GET lists for products, customers and sales orders default to 50 rows (maximum 100). To retrieve all matches, pass the last ID as the next cursor until a short page. Product and customer list stores expose id, name and code. Product list categories expose id and name. Fetch details for additional fields.
+
 ## Developer guide
 
 [Follow Mali through checkout and closing](docs/concepts.md) · [Windows setup](#local-setup-on-windows) · [API areas](#api-areas) · [Backups](#backups)
