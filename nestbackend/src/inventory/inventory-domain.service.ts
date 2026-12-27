@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
@@ -10,6 +11,7 @@ import {
   StockMovementType,
 } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { LowStockService } from './low-stock.service';
 
 export type TransactionClient = Parameters<
   Parameters<PrismaService['$transaction']>[0]
@@ -35,6 +37,8 @@ type StockCountSnapshot = {
 
 @Injectable()
 export class InventoryDomainService {
+  constructor(@Optional() private readonly lowStock?: LowStockService) {}
+
   async createBalance(
     tx: TransactionClient,
     input: Pick<RecordMovementInput, 'productId' | 'branchId' | 'quantity'>,
@@ -60,11 +64,15 @@ export class InventoryDomainService {
     userId: string,
   ) {
     this.requireNonNegativeQuantity(quantity);
-    await this.requireAdjustableBalance(tx, id);
+    const target = await this.requireAdjustableBalance(tx, id);
+    const before = await this.lockQuantity(tx, target);
     const balance = await tx.inventoryStock.update({
       where: { id },
       data: { quantity },
     });
+    await this.lowStock?.check(tx, target.branchId, [
+      [target.productId, before - quantity],
+    ]);
     await this.recordAdjustment(
       tx,
       balance,
@@ -92,9 +100,14 @@ export class InventoryDomainService {
     this.requireNonNegativeQuantity(quantity);
     await this.requireAvailableTargets(tx, branchId, [productId]);
     const loss = await this.describeLoss(tx, input);
+    const before =
+      type === StockMovementType.ADJUSTMENT
+        ? await this.lockQuantity(tx, { productId, branchId })
+        : 0;
 
     if (type === StockMovementType.OUT || type === StockMovementType.SALE) {
       await this.deductStock(tx, productId, branchId, quantity);
+      await this.lowStock?.check(tx, branchId, [[productId, quantity]]);
     } else {
       await tx.inventoryStock.upsert({
         where: { productId_branchId: { productId, branchId } },
@@ -106,6 +119,9 @@ export class InventoryDomainService {
         },
         create: { productId, branchId, quantity },
       });
+      await this.lowStock?.check(tx, branchId, [
+        [productId, before - quantity],
+      ]);
     }
 
     return tx.stockMovement.create({
@@ -181,6 +197,7 @@ export class InventoryDomainService {
     for (const [productId, quantity] of stockItems) {
       await this.deductStock(tx, productId, branchId, quantity);
     }
+    await this.lowStock?.check(tx, branchId, stockItems);
 
     await tx.stockMovement.createMany({
       data: items.map((item) => ({
@@ -226,6 +243,7 @@ export class InventoryDomainService {
         else await this.increaseStock(tx, productId, branchId, quantity);
       }
     }
+    await this.lowStock?.check(tx, sourceBranchId, stockItems);
 
     await tx.stockMovement.createMany({
       data: stockItems.flatMap(([productId, quantity]) =>
@@ -250,6 +268,20 @@ export class InventoryDomainService {
       select: { branchId: true, productId: true },
     });
     await this.requireAvailableTargets(tx, branchId, [productId]);
+    return { branchId, productId };
+  }
+
+  /** What was in stock before it is set, while no one else can change it. */
+  private async lockQuantity(
+    tx: TransactionClient,
+    { productId, branchId }: { productId: string; branchId: string },
+  ) {
+    if (!this.lowStock) return 0;
+    const [balance] = await tx.$queryRaw<Array<{ quantity: number }>>`
+      SELECT "quantity" FROM "InventoryStock"
+      WHERE "productId" = ${productId} AND "branchId" = ${branchId} FOR UPDATE
+    `;
+    return balance?.quantity ?? 0;
   }
 
   private requireNonNegativeQuantity(quantity: number) {
@@ -438,6 +470,14 @@ export class InventoryDomainService {
         },
       });
     }
+    await this.lowStock?.check(
+      tx,
+      branchId,
+      items.map(({ productId, expected, counted }) => [
+        productId,
+        expected - counted,
+      ]),
+    );
   }
 
   async receivePurchaseStock(

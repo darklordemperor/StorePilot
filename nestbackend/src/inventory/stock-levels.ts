@@ -3,7 +3,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import type { StockLevelsQueryDto } from './dto/stock-levels-query.dto';
 
 /** Levels of a product at a branch that has no rule of its own. */
-const DEFAULT_MINIMUM = 10;
+export const DEFAULT_MINIMUM = 10;
 const DEFAULT_TARGET = 11;
 
 export interface StockLevel {

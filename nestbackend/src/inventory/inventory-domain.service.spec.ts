@@ -5,6 +5,10 @@ import {
   TransactionClient,
 } from './inventory-domain.service';
 
+jest.mock('../prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
 describe('InventoryDomainService', () => {
   let service: InventoryDomainService;
   const lockTargets = jest.fn(

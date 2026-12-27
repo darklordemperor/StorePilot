@@ -1,11 +1,10 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   PaginationQueryDto,
   resolvePaginationSkip,
 } from '../common/dto/pagination-query.dto';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { WebhooksService } from '../webhooks/webhooks.service';
 import { CreateInventoryStockDto } from './dto/create-inventory-stock.dto';
 import { SaveReorderRuleDto } from './dto/save-reorder-rule.dto';
 import type { StockLevelsQueryDto } from './dto/stock-levels-query.dto';
@@ -18,7 +17,6 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryDomainService: InventoryDomainService,
-    @Optional() private readonly webhooksService?: WebhooksService,
   ) {}
 
   create(dto: CreateInventoryStockDto, userId: string) {
@@ -128,37 +126,9 @@ export class InventoryService {
     if (quantity == null) {
       return this.prisma.inventoryStock.findUniqueOrThrow({ where: { id } });
     }
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await this.inventoryDomainService.updateBalance(
-        tx,
-        id,
-        quantity,
-        userId,
-      );
-      const { productId, branchId } = updated;
-      const [level] = this.webhooksService
-        ? (await findStockLevels(tx, { productId, branchId })).items
-        : [];
-      if (level?.isLow && this.webhooksService) {
-        const branch = await tx.branch.findUnique({
-          where: { id: updated.branchId },
-          select: { storeId: true },
-        });
-        if (branch) {
-          await this.webhooksService.dispatch(
-            branch.storeId,
-            'LOW_STOCK',
-            {
-              productId: updated.productId,
-              branchId: updated.branchId,
-              quantity: updated.quantity,
-            },
-            tx,
-          );
-        }
-      }
-      return updated;
-    });
+    return this.prisma.$transaction((tx) =>
+      this.inventoryDomainService.updateBalance(tx, id, quantity, userId),
+    );
   }
 
   remove(id: string, userId: string) {
