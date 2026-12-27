@@ -4,6 +4,10 @@ StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs 
 
 ## Performance checks
 
+[Realistic retail data](docs/performance/mock-data.md) covers 90 days in a disposable PostgreSQL database. After building the API, run `pwsh -File scripts/perf-run.ps1 mock` for the 1,200-order pilot. Preview the [100,000-order Small import](docs/performance/mock-small.md) with `pwsh -File scripts/perf-run.ps1 mock -Profile small -DryRun` and omit `-DryRun` to generate it. The database is removed after validation. The summary and daily analytics stay in `output/performance/`.
+
+[Seasonal demand, receipt/refund checks, query plans and capacity trials](docs/performance/data-06-10.md) extend the same disposable workflow. Set `MOCK_SEASONAL=1` for seasonal Small. Medium, Large and Enterprise use seasonal demand automatically. Preview with `pwsh -File scripts/perf-run.ps1 mock -Profile medium -DryRun`. Actual imports check available space before migrations and include a restore test for seasonal profiles. Use sized dedicated runners for large datasets. For the separate six-user k6 check, build `docker build -t storepilot-perf:api nestbackend` and run `pwsh -File scripts/perf-run.ps1 mock -Scenarios` after building the local backend. Run generator tests with `node --test scripts/mock-plan.test.mjs`.
+
 [Rendering, infrastructure and performance CI](docs/performance/perf-08-10.md) covers browser traces, standalone images, rollback and the isolated k6 matrix. PRs run payload, bundle, Lighthouse and smoke budgets. The extended run is weekly or manual. See **StorePilot performance trends** in Grafana.
 
 [Product media and cache checks](docs/performance/perf-06-07.md) cover the disposable browser and Redis tests. Run `pwsh -File scripts/perf-run.ps1 media` and `node --experimental-strip-types scripts/perf-cache.mjs` after building. New product uploads use Sharp to store three WebP sizes, avatars use one. Keep the original separately if needed. Only still images up to 2 MiB and 24 megapixels are accepted for file uploads. Existing and third-party images load on demand from the product list.

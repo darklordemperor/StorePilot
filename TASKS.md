@@ -386,3 +386,73 @@ Initial baseline (before latency tuning) — completed all six isolated profiles
 #### [x] PERF-10 follow-up — HTTP P95 below 300 ms (2026-12-27, local)
 
 Same k6 script, pacing, duration and API limits. Load 529.06 → 107.98 ms, Stress 429.13 → 177.65 ms, Soak 742.24 → 27.29 ms. All three passed with zero HTTP errors and stock mismatches. Docker stopped during the first soak. The full replacement hour used a fresh fixture. Stress checkout P95 remains above its separate 500 ms target at 621.02 ms. Extended CI now checks all three overall P95 values. [Change log and reproduction](docs/performance/perf-10-latency.md) · [Before and after](docs/performance/measurements-10-latency.json)
+
+## Realistic Mock Data & Database Scaling
+
+Keep the demo and PERF-10 baselines intact. These are isolated PostgreSQL fixtures with synthetic identities. [Pilot setup, evidence and limitations](docs/performance/mock-data.md)
+
+### [x] DATA-01 — Reproducible pilot and safe lifecycle (P0)
+
+- Create a fresh PostgreSQL 16 container per run, apply repository migrations, validate container labels, loopback port and empty store table. Stop it on success or failure.
+- Seed a reproducible transaction plan with a fixed end date. Separate deterministic business inputs from random credentials and receipt identifiers.
+- Acceptance: two independent runs yield the same plan hash, business totals and daily output. Reject invalid dates and seeds. Do not connect to an existing application database.
+
+### [x] DATA-02 — Multiple stores and shoppers (P0, after 01)
+
+- Generate two stores, four branches, owners, managers and cashiers, six categories per store, 120 SKUs with varied prices and costs, and 400 synthetic members. Include guests and repeat visits.
+- Acceptance: each branch receives sales. Check user, customer, product and branch ownership against the order store. Use only reserved example addresses and exclude credentials from reports.
+
+### [x] DATA-03 — Historical sales and inventory (P0, after 02)
+
+- Create 1,200 baskets over 90 Bangkok calendar days with one to five lines, four payment methods and a higher chance of popular SKUs, lunch hours and weekends. Include drafts, full refunds and cancellations.
+- Acceptance: use application sales and inventory services, validate line amounts to two decimals and match SALE and RETURN quantities to order state. No negative closing stock or mismatched balances.
+
+### [x] DATA-04 — Daily reporting and repeatability checks (P0, after 03)
+
+- Rebuild BusinessStatistic and compare again with the source records. Export anonymous per-store daily series plus counts, duration, database size and aggregate totals.
+- Acceptance: zero changed days after rebuild, exact net revenue at currency precision, and repeatable daily series across clean databases. Keep the original PERF-10 workload separate.
+
+### [x] DATA-05 — Small profile and scaling controls (P0, verified locally after 04)
+
+- Add configurable profiles and a dry run estimating rows, disk and runtime. Bound batch size and concurrency. Preflight capacity and stop before writing when the selected profile exceeds available resources.
+- Small target: 5 stores, 50 branches, 100 users, 10K products, 20K customers, 100K orders, approximately 300K lines and 500K movements over three months.
+- Acceptance: complete a full Small run twice. Record actual cardinalities and throughput, verify balanced stock and revenue by store and prevent double counting on retries.
+
+Two fresh runs matched all business counts and daily data byte for byte. Each imported 100,000 orders, 299,860 lines and 500,090 movements at 856.99 and 761.94 orders/s. All five stores reconciled. Retries rebuild from an empty database. [Runbook and results](docs/performance/mock-small.md) · [Measurements](docs/performance/measurements-data-05.json)
+
+### [x] DATA-06 — Demand patterns and customer cohorts (P1, after 05)
+
+- Model holidays, promotions, regional demand, repeat intervals, new versus returning customers, inactive members and slow sellers. Derive seasonal windows from the configured calendar.
+- Acceptance: publish the expected distributions and tolerances. Validate weekend and campaign lift, repeat rate, category mix and inactive cohorts against each seed.
+
+Seeded seasonal profiles check each store against [published bounds](docs/performance/data-06-10.md). The original pilot and non-seasonal Small remain available. Verified calendar overrides, multiple seeds and all 600 Large/Enterprise store plans in memory.
+
+### [x] DATA-07 — Purchasing, losses and financial edge cases (P1, after 05)
+
+- Add receipts, replenishment, low-stock items, waste, transfers and physical counts through domain services. Cover split tender, tax, coupons, points, partial refunds and refunds on later dates.
+- Acceptance: reconcile receipts, movement history, payments, refunds and net sales per day and branch. Fail on orphan references, overselling, cross-store records or incorrect reversal amounts.
+
+Isolated scenario passed. One replayed receipt, a rejected oversell, an expired-stock loss, a transfer and a physical count closed at 11 and 5 units after a split THB 203.30 sale and a next-day THB 101.65 partial refund. [Daily branch reconciliation](docs/performance/data-tenant.json)
+
+### [x] DATA-08 — Medium profile and query plans (P1, after 05–07)
+
+- Target 20 stores, 200 branches, 1K users, 50K products, 100K customers, 1M orders, 3M lines and 5M movements over one year.
+- Compare EXPLAIN (ANALYZE, BUFFERS) on search, cursor paging, stock and daily reporting against Small. Measure index size and write overhead before adding any migration.
+- Acceptance: publish before/after plans, p95, disk and import cost. Verify statistics and inventory invariants after import and interrupted-run recovery.
+
+Seasonal Small and Medium passed interruption, replay, reconciliation and dump/restore checks. Medium imported 1,000,000 orders, 3,002,995 lines and 5,003,438 movements. All 20 stores reconciled with zero violations before and after restore. [Cost and SQL p95 comparison](docs/performance/data-06-10.md) · [Small plans](docs/performance/data-plans-small.json) · [Medium plans](docs/performance/data-plans-medium.json)
+
+### [ ] DATA-09 — Large and Enterprise capacity trials (P2, after 08)
+
+- Large target over three years: 100 stores, 1K branches, 10K users, 200K products, 1M customers, 5M orders, 15M lines and 25M movements.
+- Enterprise target over five years: 500 stores, 5K branches, 50K users, 1M products, 5M customers, 20M orders, 60M lines and 100M movements.
+- Acceptance: run explicitly selected profiles on sized infrastructure only. Record memory, WAL, disk, import time and restore checks. Distinguish capacity estimates from measured results.
+
+**Blocked before migration.** Large needs 166,096 MiB free and Enterprise needs 673,680 MiB. Neither fits this host. [Demand-only results and preflight](docs/performance/capacity-data-09.json) are separate from pending database, WAL, memory and restore measurements. [Dedicated workflow](.github/workflows/data-scale.yml)
+
+### [ ] DATA-10 — Multi-tenant workload and regression automation (P1, after 05, expand after 08–09)
+
+- Add an independent k6 scenario with distinct users, stores and roles. Exercise catalogue reads, purchases, retries, reporting and refunds without altering PERF-10 baseline scripts.
+- Acceptance: verify access boundaries, reconcile each store, publish sanitized latency and throughput per operation, and prove the CI check fails on a deliberately inconsistent fixture. Run the pilot in CI and larger profiles on dedicated runners.
+
+Local gate passed, including 162/162 checks across six users, two stores and three roles. Injecting a THB 1 discrepancy made the same command exit 1 for both sale and refund invariants. [Results](docs/performance/data-tenant.json) · [CI configuration](.github/workflows/performance.yml) · [Detailed log](docs/performance/data-06-10.md). Hosted CI and dedicated runner execution still pending.
