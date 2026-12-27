@@ -16,13 +16,14 @@ import { Badge, DataTable, Field, PageAction, Section } from "@/components/dashb
 import { TableSkeleton } from "@/components/skeleton";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/components/auth-provider";
-import { usePreferences } from "@/components/app-preferences-provider";
+import { usePreferences, type FontChoice } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { api, ApiError } from "@/lib/api";
 import type { AuthSession, Branch, Store } from "@/lib/api";
 import type { AuthUser, Role } from "@/lib/auth";
 import { formatDateTime } from "@/lib/dashboard-data";
+import { roleLabels } from "@/lib/i18n";
 import { canAdminUsers, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -40,7 +41,7 @@ type StoreProfile = Record<
 
 export default function SettingsPage() {
   const { auth, changePassword, logout } = useAuth();
-  const { t } = usePreferences();
+  const { t, font, setFont } = usePreferences();
   const { activeStoreId, reloadStores } = useStoreContext();
   const canManageStores = canManage(auth?.user.role);
   const isOwner = canAdminUsers(auth?.user.role);
@@ -281,13 +282,13 @@ export default function SettingsPage() {
         <Section title={t("accessRoles")} aside={<ShieldCheck size={16} className="text-foreground-muted" />}>
           <div className="space-y-3">
             {[
-              ["OWNER", t("fullControl")],
-              ["MANAGER", t("manageOperations")],
-              ["STAFF", t("staffAccess")],
+              ["OWNER", t("fullControl")] as const,
+              ["MANAGER", t("manageOperations")] as const,
+              ["STAFF", t("staffAccess")] as const,
             ].map(([role, copy]) => (
               <div key={role} className="flex items-start justify-between gap-4 rounded-md border border-ui-border bg-surface p-4 shadow-ui-control">
                 <div>
-                  <Badge tone={role === "OWNER" ? "rose" : role === "MANAGER" ? "blue" : "emerald"}>{role}</Badge>
+                  <Badge tone={role === "OWNER" ? "rose" : role === "MANAGER" ? "blue" : "emerald"}>{t(roleLabels[role])}</Badge>
                   <div className="mt-2 text-sm text-foreground-secondary">{copy}</div>
                 </div>
                 <UserCog size={17} className="text-foreground-muted" />
@@ -299,6 +300,22 @@ export default function SettingsPage() {
 
       <div className="mt-6 space-y-6">
         <UserProfilePanel onSaved={reload} />
+
+        <Section title={t("displaySettings")}>
+          <label className="block max-w-sm text-sm font-semibold text-foreground-secondary">
+            {t("fontChoice")}
+            <select
+              value={font}
+              onChange={(event) => setFont(event.target.value as FontChoice)}
+              className="mt-2 h-11 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field"
+            >
+              <option value="language">{t("fontByLanguage")}</option>
+              <option value="plex">{t("fontPlex")}</option>
+              <option value="device">{t("fontDevice")}</option>
+            </select>
+          </label>
+          <p className="mt-2 text-sm text-foreground-secondary">{t("fontDescription")}</p>
+        </Section>
 
         <Section title={t("accountSecurity")}>
           <form onSubmit={handleChangePassword} className="grid gap-4 md:grid-cols-2">
@@ -365,9 +382,9 @@ export default function SettingsPage() {
                   onChange={(e) => setNewUserRole(e.target.value as Role)}
                   className="mt-1 h-11 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field"
                 >
-                  <option value="STAFF">STAFF</option>
-                  <option value="MANAGER">MANAGER</option>
-                  <option value="OWNER">OWNER</option>
+                  {(["STAFF", "MANAGER", "OWNER"] as const).map((role) => (
+                    <option key={role} value={role}>{t(roleLabels[role])}</option>
+                  ))}
                 </select>
               </label>
               <label className="block text-sm font-semibold">
@@ -443,7 +460,7 @@ export default function SettingsPage() {
                       ) : null}
                     </span>,
                     user.email,
-                    <Badge key="role" tone={user.role === "OWNER" ? "rose" : user.role === "MANAGER" ? "blue" : "emerald"}>{user.role}</Badge>,
+                    <Badge key="role" tone={user.role === "OWNER" ? "rose" : user.role === "MANAGER" ? "blue" : "emerald"}>{t(roleLabels[user.role])}</Badge>,
                     <select
                       key="store"
                       aria-label={`${t("assignStore")} ${user.email}`}

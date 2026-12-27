@@ -1,5 +1,5 @@
 import type { AuthResponse, LoginInput, RegisterInput } from "./auth";
-import { readResource } from "./resource-cache";
+import { notifyResourceMutation, readResource } from "./resource-cache";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 export const API_BASE_URL = API_URL;
@@ -69,6 +69,7 @@ type AnyQuery = CustomerDirectoryQuery & ActivityQuery & {
   categoryId?: string;
   usableAs?: string;
   productId?: string;
+  needsReview?: boolean;
 };
 
 function toQueryString(query?: AnyQuery): string {
@@ -90,13 +91,14 @@ function toQueryString(query?: AnyQuery): string {
   if (query.category) params.set("category", query.category);
   if (query.startDate) params.set("startDate", query.startDate);
   if (query.endDate) params.set("endDate", query.endDate);
+  if (query.needsReview) params.set("needsReview", "true");
   const str = params.toString();
   return str ? `?${str}` : "";
 }
 
 function request<T>(path: string, { accessToken, cacheRead = true, ...options }: ApiOptions = {}): Promise<T> {
   const load = () => fetchResource<T>(path, options, accessToken);
-  return accessToken && cacheRead && (!options.method || options.method === "GET") ? readResource(accessToken, path, load) : load();
+  return accessToken && cacheRead && !options.signal && (!options.method || options.method === "GET") ? readResource(accessToken, path, load) : load();
 }
 
 async function fetchResource<T>(path: string, options: RequestInit, accessToken?: string): Promise<T> {
@@ -124,6 +126,7 @@ async function fetchResource<T>(path: string, options: RequestInit, accessToken?
     throw new ApiError(message, response.status, payload?.code, payload?.path, response.headers.get("X-Error-Id") ?? undefined);
   }
 
+  if (accessToken && options.method && options.method !== "GET") notifyResourceMutation();
   return payload as T;
 }
 
@@ -240,8 +243,8 @@ export const api = {
     });
   },
   /** One page, or every match without a limit. */
-  products(accessToken: string, query?: ProductQuery) {
-    return request<Product[]>(`/products${toQueryString(query)}`, { accessToken });
+  products(accessToken: string, query?: ProductQuery, signal?: AbortSignal) {
+    return request<Product[]>(`/products${toQueryString(query)}`, { accessToken, signal });
   },
   categories(accessToken: string) {
     return request<Category[]>("/categories", { accessToken });
@@ -252,6 +255,9 @@ export const api = {
       accessToken,
       body: JSON.stringify(input),
     });
+  },
+  updateCategory(accessToken: string, id: string, input: { name: string }) {
+    return request<Category>(`/categories/${id}`, { method: "PATCH", accessToken, body: JSON.stringify(input) });
   },
   deleteCategory(accessToken: string, id: string) {
     return request<Category>(`/categories/${id}`, { method: "DELETE", accessToken });
@@ -301,8 +307,8 @@ export const api = {
   stockMovements(accessToken: string, query?: PaginationQuery) {
     return request<StockMovement[]>(`/stock-movements${toQueryString(query)}`, { accessToken });
   },
-  customers(accessToken: string, query?: PaginationQuery) {
-    return request<Customer[]>(`/customers${toQueryString(query)}`, { accessToken });
+  customers(accessToken: string, query?: PaginationQuery, signal?: AbortSignal) {
+    return request<Customer[]>(`/customers${toQueryString(query)}`, { accessToken, signal });
   },
   customerDirectory(accessToken: string, query?: CustomerDirectoryQuery) {
     return request<CustomerDirectory>(`/customers/directory${toQueryString(query)}`, { accessToken });
@@ -319,8 +325,8 @@ export const api = {
   deleteCustomerSegment(accessToken: string, id: string) {
     return request<CustomerSegment>(`/customers/segments/${id}`, { accessToken, method: "DELETE" });
   },
-  salesOrders(accessToken: string, query?: SalesOrderQuery) {
-    return request<SalesOrder[]>(`/sales-orders${toQueryString(query)}`, { accessToken });
+  salesOrders(accessToken: string, query?: SalesOrderQuery, signal?: AbortSignal) {
+    return request<SalesOrder[]>(`/sales-orders${toQueryString(query)}`, { accessToken, signal });
   },
   salesOrder(accessToken: string, id: string) {
     return request<SalesOrderDetail>(`/sales-orders/${id}`, { accessToken, cacheRead: false });
@@ -375,6 +381,9 @@ export const api = {
   archiveSupplier(accessToken: string, id: string) {
     return request<Supplier>(`/suppliers/${id}`, { method: "DELETE", accessToken });
   },
+  restoreSupplier(accessToken: string, id: string) {
+    return request<Supplier>(`/suppliers/${id}/restore`, { method: "PATCH", accessToken });
+  },
   purchaseOrders(accessToken: string, query?: PurchaseOrderQuery) {
     return request<PurchaseOrder[]>(`/purchase-orders${toQueryString(query)}`, { accessToken });
   },
@@ -417,6 +426,20 @@ export const api = {
     const params = new URLSearchParams({ startDate: input.startDate, endDate: input.endDate });
     if (input.storeId) params.set("storeId", input.storeId);
     return request<BranchPerformanceResponse>(`/statistics/branch-performance?${params.toString()}`, { accessToken, cacheRead: false });
+  },
+  taxReport(accessToken: string, { year, storeId }: { year: number; storeId?: string }) {
+    const params = new URLSearchParams({ year: String(year) });
+    if (storeId) params.set("storeId", storeId);
+    return request<TaxReport>(`/statistics/tax-report?${params}`, { accessToken });
+  },
+  heldCarts(accessToken: string, query?: PaginationQuery) {
+    return request<HeldCart[]>(`/held-carts${toQueryString(query)}`, { accessToken });
+  },
+  holdCart(accessToken: string, input: HeldCartInput) {
+    return request<HeldCart>("/held-carts", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  takeHeldCart(accessToken: string, id: string) {
+    return request<HeldCart>(`/held-carts/${id}`, { method: "DELETE", accessToken });
   },
   statistics(accessToken: string, input: StatisticsQuery) {
     const params = new URLSearchParams();
@@ -508,12 +531,21 @@ export const api = {
       accessToken,
     });
   },
+  restoreProduct(accessToken: string, id: string) {
+    return request<Product>(`/products/${id}/restore`, { method: "PATCH", accessToken });
+  },
   createBranch(accessToken: string, input: CreateBranchInput) {
     return request<Branch>("/branches", {
       method: "POST",
       accessToken,
       body: JSON.stringify(input),
     });
+  },
+  updateBranch(accessToken: string, id: string, input: UpdateBranchInput) {
+    return request<Branch>(`/branches/${id}`, { method: "PATCH", accessToken, body: JSON.stringify(input) });
+  },
+  restoreBranch(accessToken: string, id: string) {
+    return request<Branch>(`/branches/${id}/restore`, { method: "PATCH", accessToken });
   },
   archiveBranch(accessToken: string, id: string) {
     return request<Branch>(`/branches/${id}`, {
@@ -539,6 +571,9 @@ export const api = {
       accessToken,
       body: JSON.stringify(input),
     });
+  },
+  updateCustomer(accessToken: string, id: string, input: UpdateCustomerInput) {
+    return request<Customer>(`/customers/${id}`, { method: "PATCH", accessToken, body: JSON.stringify(input) });
   },
   deleteCustomer(accessToken: string, id: string) {
     return request<Customer>(`/customers/${id}`, {
@@ -591,7 +626,7 @@ export const api = {
       accessToken,
     });
   },
-  cashShifts(accessToken: string, query?: PaginationQuery & { status?: "OPEN" | "CLOSED" }) {
+  cashShifts(accessToken: string, query?: PaginationQuery & { status?: "OPEN" | "CLOSED"; needsReview?: boolean }) {
     return request<CashShift[]>(`/cash-shifts${toQueryString(query)}`, { accessToken });
   },
   expenses(
@@ -609,6 +644,9 @@ export const api = {
   },
   createExpense(accessToken: string, input: CreateExpenseInput) {
     return request<Expense>("/expenses", { method: "POST", accessToken, body: JSON.stringify(input) });
+  },
+  updateExpense(accessToken: string, id: string, input: UpdateExpenseInput) {
+    return request<Expense>(`/expenses/${id}`, { method: "PATCH", accessToken, body: JSON.stringify(input) });
   },
   deleteExpense(accessToken: string, id: string) {
     return request<Expense>(`/expenses/${id}`, { method: "DELETE", accessToken });
@@ -746,6 +784,9 @@ export const api = {
       accessToken,
       body: JSON.stringify(input),
     });
+  },
+  reviewCashShift(accessToken: string, id: string, note?: string) {
+    return request<CashShift>(`/cash-shifts/${id}/review`, { method: "PATCH", accessToken, body: JSON.stringify({ note }) });
   },
   addCashShiftMovement(
     accessToken: string,
@@ -988,8 +1029,8 @@ export type Product = {
   isBundle?: boolean;
   storeId: string;
   categoryId: string | null;
-  store?: Store;
-  category?: Category | null;
+  store?: Pick<Store, "id" | "name" | "code">;
+  category?: Pick<Category, "id" | "name"> | null;
   /** The total of all branches, in lists. */
   stock?: number;
   createdAt: string;
@@ -1150,12 +1191,12 @@ export type Customer = {
   phone: string | null;
   address: string | null;
   storeId: string;
-  store?: Store;
+  store?: Pick<Store, "id" | "name" | "code">;
   createdAt: string;
 };
 
 export type CustomerDirectory = {
-  items: (Pick<Customer, "id" | "name" | "email" | "phone" | "storeId"> & { storeName: string; purchases: number; netSpend: string })[];
+  items: (Pick<Customer, "id" | "name" | "email" | "phone" | "address" | "storeId"> & { storeName: string; purchases: number; netSpend: string })[];
   total: number;
   purchases: number;
   topCustomer: { name: string; netSpend: string } | null;
@@ -1267,6 +1308,9 @@ export type SalesOrderReportRow = {
   status: SalesOrder["status"];
   branchName: string;
   customerName: string;
+  subtotal: string;
+  discountAmount: string;
+  taxAmount: string;
   totalAmount: string;
   refundAmount: string;
 };
@@ -1326,6 +1370,9 @@ export type CreateBranchInput = {
   storeId: string;
 };
 
+/** Null clears a field. */
+export type UpdateBranchInput = { name: string; code: string | null; address: string | null };
+
 export type CreateStockMovementInput = {
   type: "IN" | "OUT" | "ADJUSTMENT" | "SALE" | "RETURN";
   quantity: number;
@@ -1343,6 +1390,9 @@ export type CreateCustomerInput = {
   address?: string;
   storeId: string;
 };
+
+/** Null clears a field. */
+export type UpdateCustomerInput = { name: string; email: string | null; phone: string | null; address: string | null };
 
 export type SalesOrderPaymentInput = {
   method: PaymentMethod;
@@ -1406,6 +1456,9 @@ export type CashShift = {
   branch: Pick<Branch, "id" | "name" | "storeId">;
   openedBy: AuthResponse["user"] | null;
   closedBy: AuthResponse["user"] | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  reviewedBy: AuthResponse["user"] | null;
   movements?: CashShiftMovement[];
 };
 
@@ -1515,9 +1568,13 @@ export type ActivityEvent = {
     | "PRODUCT_ARCHIVED"
     | "BRANCH_ARCHIVED"
     | "SUPPLIER_ARCHIVED"
+    | "PRODUCT_RESTORED"
+    | "BRANCH_RESTORED"
+    | "SUPPLIER_RESTORED"
     | "CASH_SHIFT_OPENED"
     | "CASH_SHIFT_CLOSED"
     | "CASH_SHIFT_MOVEMENT_RECORDED"
+    | "CASH_SHIFT_REVIEWED"
     | "PROMO_CODE_CREATED"
     | "PROMO_CODE_UPDATED"
     | "PROMO_CODE_DELETED"
@@ -1544,8 +1601,13 @@ export type ExecutiveSummary = {
   netSales: number;
   totalCogs: number;
   grossProfit: number;
+  /** Cost of damaged, expired, and lost stock. */
+  stockLosses: number;
   operatingExpenses: number;
   netProfit: number;
+  /** Tax on the net sales. */
+  taxCollected: number;
+  /** With tax, unlike the sales. */
   paymentMix: Record<string, number>;
 };
 
@@ -1591,6 +1653,9 @@ export type CreateExpenseInput = {
   description: string;
   incurredAt?: string;
 };
+
+/** Fields that are left out stay the same. */
+export type UpdateExpenseInput = Partial<Omit<CreateExpenseInput, "storeId" | "branchId">> & { branchId?: string | null };
 
 export type GiftCard = {
   id: string;
@@ -1651,6 +1716,8 @@ export type BranchPerformanceRow = {
   cogs?: string;
   grossProfit?: string;
   grossMarginPct?: string;
+  taxCollected?: string;
+  stockLosses?: string;
   operatingExpenses?: string;
   netProfit?: string;
   completedOrders: number;
@@ -1659,6 +1726,49 @@ export type BranchPerformanceRow = {
 };
 
 export type BranchPerformanceResponse = Pick<BranchPerformanceQuery, "startDate" | "endDate"> & { branches: BranchPerformanceRow[] };
+
+/** Amounts do not include the tax. */
+export type TaxReportMonth = {
+  month: string;
+  sales: number;
+  salesAmount: string;
+  salesTax: string;
+  returnsAmount: string;
+  returnsTax: string;
+  netAmount: string;
+  untaxedAmount: string;
+  netTax: string;
+};
+
+export type TaxReport = { year: number; months: TaxReportMonth[] };
+
+export type HeldCartInput = {
+  branchId: string;
+  label: string;
+  form: {
+    orderNumber: string;
+    status: "DRAFT" | "COMPLETED";
+    customerId?: string;
+    customerName?: string;
+    paymentMethod: PaymentMethod;
+    splitPayment: boolean;
+    secondaryPaymentMethod: PaymentMethod;
+    secondaryPaymentAmount: string;
+    discountAmount: string;
+    taxRate?: string;
+    promoCode: string;
+    pointsToRedeem: string;
+    giftCardCode: string;
+    lines: { productId: string; quantity: string }[];
+  };
+};
+
+export type HeldCart = HeldCartInput & {
+  id: string;
+  storeId: string;
+  createdAt: string;
+  createdBy: { id: string; name: string | null } | null;
+};
 
 export type ImportCustomerRowInput = {
   name: string;
@@ -1739,6 +1849,7 @@ export type ConsolidatedPnlStoreRow = {
   netSales: number;
   totalCogs: number;
   grossProfit: number;
+  stockLosses: number;
   operatingExpenses: number;
   netProfit: number;
 };
@@ -1749,6 +1860,7 @@ export type ConsolidatedPnlResponse = {
     netSales: number;
     totalCogs: number;
     grossProfit: number;
+    stockLosses: number;
     operatingExpenses: number;
     netProfit: number;
   };
@@ -1782,7 +1894,7 @@ export type StaffPerformanceRow = {
   userId: string;
   name: string;
   email: string;
-  role: string;
+  role: AuthResponse["user"]["role"];
   orderCount: number;
   grossSales: number;
   refunds: number;

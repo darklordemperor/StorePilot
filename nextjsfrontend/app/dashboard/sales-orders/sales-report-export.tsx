@@ -48,8 +48,8 @@ export function SalesReportExport({ filters, pendingSearch }: {
         return;
       }
       downloadCsv(`storepilot-sales-${dates.startDate}-to-${dates.endDate}.csv`, [
-        [t("order"), `${t("reportOrderTime")} (${timezone})`, t("branch"), t("customer"), t("status"), t("total"), t("refundAmount")],
-        ...rows.map((row) => [row.orderNumber, formatIsoDateTimeInTimeZone(row.createdAt, timezone), row.branchName, row.customerName, t(salesOrderStatusLabels[row.status]), row.totalAmount, row.refundAmount]),
+        [t("order"), `${t("reportOrderTime")} (${timezone})`, t("branch"), t("customer"), t("status"), t("orderSubtotal"), t("orderDiscount"), t("orderTaxAmount"), t("total"), t("refundAmount")],
+        ...rows.map((row) => [row.orderNumber, formatIsoDateTimeInTimeZone(row.createdAt, timezone), row.branchName, row.customerName, t(salesOrderStatusLabels[row.status]), row.subtotal, row.discountAmount, row.taxAmount, row.totalAmount, row.refundAmount]),
       ]);
       setResult("salesReportDownloaded");
     } catch (failure) {

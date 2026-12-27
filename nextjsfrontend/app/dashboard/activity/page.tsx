@@ -12,7 +12,7 @@ import { ResourceState } from "@/components/resource-state";
 import { api, type ActivityCategory, type ActivityEvent, type ActivityQuery } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
-import type { TranslationKey } from "@/lib/i18n";
+import { roleLabels, type TranslationKey } from "@/lib/i18n";
 import { canAdminUsers } from "@/lib/roles";
 import { useApiResource } from "@/lib/use-api-resource";
 
@@ -56,9 +56,13 @@ const actions = {
   PRODUCT_ARCHIVED: ["activityProductArchived", "slate"],
   BRANCH_ARCHIVED: ["activityBranchArchived", "slate"],
   SUPPLIER_ARCHIVED: ["activitySupplierArchived", "slate"],
+  PRODUCT_RESTORED: ["activityProductRestored", "emerald"],
+  BRANCH_RESTORED: ["activityBranchRestored", "emerald"],
+  SUPPLIER_RESTORED: ["activitySupplierRestored", "emerald"],
   CASH_SHIFT_OPENED: ["activityCashShiftOpened", "blue"],
   CASH_SHIFT_CLOSED: ["activityCashShiftClosed", "emerald"],
   CASH_SHIFT_MOVEMENT_RECORDED: ["activityCashShiftMovement", "amber"],
+  CASH_SHIFT_REVIEWED: ["activityCashShiftReviewed", "emerald"],
   PROMO_CODE_CREATED: ["activityPromoCreated", "blue"],
   PROMO_CODE_UPDATED: ["activityPromoUpdated", "slate"],
   PROMO_CODE_DELETED: ["activityPromoDeleted", "rose"],
@@ -67,8 +71,6 @@ const actions = {
   EXPENSE_UPDATED: ["activityExpenseUpdated", "slate"],
   EXPENSE_DELETED: ["activityExpenseDeleted", "rose"],
 } as const satisfies Record<ActivityEvent["action"], readonly [TranslationKey, string]>;
-
-const roleLabels = { OWNER: "activityRoleOwner", MANAGER: "manager", STAFF: "activityRoleStaff" } as const;
 
 function ActivityRow({ event }: { event: ActivityEvent }) {
   const { t, language } = usePreferences();

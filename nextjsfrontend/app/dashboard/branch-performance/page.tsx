@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { StaffLeaderboardPanel } from "@/components/staff-leaderboard-panel";
+import { TaxReportPanel } from "@/components/tax-report-panel";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
@@ -52,16 +53,18 @@ export default function BranchPerformancePage() {
 
   function exportCsv() {
     downloadCsv(`storepilot-branch-performance-${range.startDate}-${range.endDate}.csv`, [
-      [t("branch"), t("stores"), "Gross Sales", "Refunds", "Net Sales", "COGS", "Gross Profit", "Margin %", "Operating Expenses", "Net Profit", "Completed Orders"],
+      [t("branch"), t("stores"), "Gross Sales", "Refunds", "Net Sales", "Net Sales Tax", "COGS", "Gross Profit", "Margin %", "Stock Losses", "Operating Expenses", "Net Profit", "Completed Orders"],
       ...branches.map((row) => [
         row.name,
         row.storeName,
         row.grossSales,
         row.refunds,
         row.netSales,
+        row.taxCollected ?? "0.00",
         row.cogs ?? "0.00",
         row.grossProfit ?? "0.00",
         row.grossMarginPct ?? "0.00",
+        row.stockLosses ?? "0.00",
         row.operatingExpenses ?? "0.00",
         row.netProfit ?? "0.00",
         row.completedOrders,
@@ -165,6 +168,7 @@ export default function BranchPerformancePage() {
                 <NetSalesChart branches={branches} />
               </Section>
               <Section title={t("branchComparison")}>
+                <p className="mb-4 text-sm text-foreground-secondary">{t("salesWithoutTaxNote")}</p>
                 <DataTable
                   stackOnMobile
                   columns={[
@@ -173,6 +177,7 @@ export default function BranchPerformancePage() {
                     t("branchCogs"),
                     t("branchGrossProfit"),
                     t("branchGrossMargin"),
+                    t("writtenOffStock"),
                     t("operatingExpenses"),
                     t("netProfit"),
                     t("branchCompletedOrders"),
@@ -207,6 +212,7 @@ export default function BranchPerformancePage() {
                     <span key="margin" className="whitespace-nowrap tabular-nums">
                       {branch.grossMarginPct ?? "0.0"}%
                     </span>,
+                    formatCurrency(branch.stockLosses ?? 0),
                     formatCurrency(branch.operatingExpenses ?? 0),
                     <span
                       key="net-profit"
@@ -236,9 +242,10 @@ export default function BranchPerformancePage() {
           </ResourceState>
         </div>
         {canManage(auth?.user.role) ? (
-          <div className="mt-6">
+          <>
+            <TaxReportPanel />
             <StaffLeaderboardPanel />
-          </div>
+          </>
         ) : null}
       </div>
     </DashboardShell>

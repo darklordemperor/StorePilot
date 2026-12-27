@@ -112,9 +112,11 @@ export function FxRatesPanel() {
         {resource.isLoading && !pnl ? <LoadingState><CardsSkeleton className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" /></LoadingState> : null}
         {pnl ? (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <p className="text-xs text-foreground-secondary">{t("salesWithoutTaxNote")}</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <StatCard label={t("branchNetSales")} value={`${pnl.totals.netSales.toFixed(2)} ${pnl.baseCurrency}`} change={t("salesOrders")} tone="blue" />
               <StatCard label={t("branchGrossProfit")} value={`${pnl.totals.grossProfit.toFixed(2)} ${pnl.baseCurrency}`} change={t("branchCogs")} tone="emerald" />
+              <StatCard label={t("writtenOffStock")} value={`${pnl.totals.stockLosses.toFixed(2)} ${pnl.baseCurrency}`} change={t("writtenOffStockNote")} tone="amber" />
               <StatCard label={t("expenses")} value={`${pnl.totals.operatingExpenses.toFixed(2)} ${pnl.baseCurrency}`} change={t("expenses")} tone="amber" />
               <StatCard label={t("netProfit")} value={`${pnl.totals.netProfit.toFixed(2)} ${pnl.baseCurrency}`} change={pnl.baseCurrency} tone="emerald" />
             </div>

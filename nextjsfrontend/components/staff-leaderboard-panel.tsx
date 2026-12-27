@@ -10,6 +10,7 @@ import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency } from "@/lib/dashboard-data";
+import { roleLabels } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
 
 export function StaffLeaderboardPanel() {
@@ -96,7 +97,7 @@ export function StaffLeaderboardPanel() {
           columns={[t("name"), t("role"), t("salesOrders"), t("branchNetSales"), t("averageBasket"), t("refundShare"), t("estimatedCommission")]}
           rows={rows.map((row) => [
             row.name,
-            row.role,
+            t(roleLabels[row.role]),
             row.orderCount,
             formatCurrency(row.netSales),
             formatCurrency(row.averageBasket),

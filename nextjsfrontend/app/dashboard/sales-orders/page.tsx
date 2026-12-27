@@ -17,7 +17,7 @@ import { canCreateSales, canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 import { NewOrderEditor } from "./new-order-editor";
 import { OrderActionDialog, type OrderConfirmation } from "./order-action-dialog";
-import { OrderDetailsPanel } from "./order-details-panel";
+import type { OrderDetailsPanel as DetailsComponent } from "./order-details-panel";
 import { OrderQueue, type OrderAction } from "./order-queue";
 
 export default function SalesOrdersPage() {
@@ -32,6 +32,7 @@ export default function SalesOrdersPage() {
   const queueSearch = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
   const [inventoryRevision, setInventoryRevision] = useState(0);
+  const [OrderDetailsPanel, setPanel] = useState<typeof DetailsComponent | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<SalesOrder | null>(null);
   const [confirmation, setConfirmation] = useState<OrderConfirmation | null>(null);
   const [creating, setCreating] = useState(false);
@@ -59,6 +60,19 @@ export default function SalesOrdersPage() {
     if (stockChanged) {
       clearResourceCache("/inventory-stock", "/stock-movements", "/statistics", "/customers/directory");
       setInventoryRevision((current) => current + 1);
+    }
+  }
+
+  async function viewOrder(order: SalesOrder) {
+    setQueueError("");
+    setSelectedOrder(order);
+    if (OrderDetailsPanel) return;
+    try {
+      const panel = await import("./order-details-panel");
+      setPanel(() => panel.OrderDetailsPanel);
+    } catch {
+      setSelectedOrder(null);
+      setQueueError(t("requestFailed"));
     }
   }
 
@@ -137,7 +151,7 @@ export default function SalesOrdersPage() {
         </div>
       </ResourceState>
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <OrderQueue branches={catalog.data?.branches ?? []} stores={catalog.data?.stores ?? []} searchField={queueSearch} canEdit={canEdit} canDelete={canDelete} revision={revision} busy={busy} actionError={queueError} onView={setSelectedOrder} onAction={actOnOrder} />
+        <OrderQueue branches={catalog.data?.branches ?? []} stores={catalog.data?.stores ?? []} searchField={queueSearch} canEdit={canEdit} canDelete={canDelete} revision={revision} busy={busy} actionError={queueError} onView={viewOrder} onAction={actOnOrder} />
         {canCreate && catalog.data ? (
           <NewOrderEditor stores={catalog.data.stores} branches={catalog.data.branches.filter((branch) => !branch.archivedAt)} stockRevision={stockRevision} orderNumberRef={orderNumber} busy={busy || catalog.isLoading} saving={creating} onCreate={createOrder} />
         ) : (
@@ -146,7 +160,8 @@ export default function SalesOrdersPage() {
           </Section>
         )}
       </div>
-      {selectedOrder ? <OrderDetailsPanel key={selectedOrder.id} order={selectedOrder} canManageOrder={canEdit} canRemoveDraftItems={canDelete} onDraftSaved={() => refreshOrders(false)} onRefundSaved={() => refreshOrders(true)} onClose={closeDetails} /> : null}
+      {selectedOrder && !OrderDetailsPanel ? <p role="status">{t("loading")}</p> : null}
+      {selectedOrder && OrderDetailsPanel ? <OrderDetailsPanel key={selectedOrder.id} order={selectedOrder} canManageOrder={canEdit} canRemoveDraftItems={canDelete} onDraftSaved={() => refreshOrders(false)} onRefundSaved={() => refreshOrders(true)} onClose={closeDetails} /> : null}
       {confirmation ? <OrderActionDialog confirmation={confirmation} onConfirm={() => changeOrder(confirmation.order, confirmation.action)} onClose={closeConfirmation} /> : null}
     </DashboardShell>
   );

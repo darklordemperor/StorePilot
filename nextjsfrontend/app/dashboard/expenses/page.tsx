@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
 import { TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -10,19 +10,25 @@ import { Badge, DataTable, Field, PageAction, PaginationBar, Section, StatCard }
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { useStoreContext } from "@/components/store-context-provider";
-import { api, ApiError, type ExpenseCategory } from "@/lib/api";
+import { api, ApiError, type Expense, type ExpenseCategory } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
-import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
+import { formatCurrency, formatDateTime, formatYmdInTimeZone } from "@/lib/dashboard-data";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 const CATEGORIES: ExpenseCategory[] = ["RENT", "UTILITIES", "PAYROLL", "SUPPLIES", "MARKETING", "OTHER"];
 const PAGE_SIZE = 20;
+const DAY_MS = 86_400_000;
+
+/** The same time of day on another date. */
+function moveToDate(time: number, from: string, to: string) {
+  return new Date(time + Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS) * DAY_MS).toISOString();
+}
 
 export default function ExpensesPage() {
   const { auth } = useAuth();
   const { t } = usePreferences();
-  const { activeStoreId, defaultBranchId } = useStoreContext();
+  const { activeStoreId, defaultBranchId, timezone } = useStoreContext();
   const canEdit = canManage(auth?.user.role);
   const canDelete = canDeleteOwnerOnly(auth?.user.role);
 
@@ -56,32 +62,62 @@ export default function ExpensesPage() {
   const [branchId, setBranchId] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  /** Empty until it is changed. */
+  const [paidOn, setPaidOn] = useState("");
+  const [editing, setEditing] = useState<Expense | null>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<ApiError | string>("");
 
   const storeBranches = (branches.data ?? []).filter((b) => !b.archivedAt && (!activeStoreId || b.storeId === activeStoreId));
-  const selectedBranchId = branchId || defaultBranchId;
+  // The expense keeps its branch also when that one is archived.
+  const formBranches = editing
+    ? (branches.data ?? []).filter((b) => b.storeId === editing.storeId && (!b.archivedAt || b.id === editing.branchId))
+    : storeBranches;
+  const selectedBranchId = editing ? branchId : branchId || defaultBranchId;
+  const savedDate = formatYmdInTimeZone(editing?.incurredAt, timezone);
   const rawRows = expenses.data ?? [];
   const rows = rawRows.slice(0, PAGE_SIZE);
   const hasNext = !expenses.isLoading && rawRows.length > PAGE_SIZE;
   const hasPrevious = !expenses.isLoading && page > 1;
   const totalAmount = rows.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  function selectExpense(expense: Expense | null) {
+    setEditing(expense);
+    setCategory(expense?.category ?? "RENT");
+    setBranchId(expense?.branchId ?? "");
+    setAmount(expense ? String(Number(expense.amount)) : "");
+    setDescription(expense?.description ?? "");
+    setPaidOn("");
+    setActionError("");
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!auth?.accessToken || !activeStoreId || saving) return;
+    if (!auth?.accessToken || !(editing || activeStoreId) || saving) return;
     setSaving(true);
     setActionError("");
     try {
-      await api.createExpense(auth.accessToken, {
-        storeId: activeStoreId,
-        branchId: selectedBranchId || undefined,
+      const fields = {
         category,
         amount: Number(amount),
         description: description.trim(),
-      });
-      setAmount("");
-      setDescription("");
+        incurredAt:
+          paidOn && paidOn !== savedDate
+            ? moveToDate(editing ? Date.parse(editing.incurredAt) : Date.now(), savedDate, paidOn)
+            : undefined,
+      };
+      if (editing) {
+        await api.updateExpense(auth.accessToken, editing.id, {
+          ...fields,
+          branchId: branchId === (editing.branchId ?? "") ? undefined : branchId || null,
+        });
+        selectExpense(null);
+      } else {
+        await api.createExpense(auth.accessToken, { ...fields, storeId: activeStoreId, branchId: selectedBranchId || undefined });
+        setAmount("");
+        setDescription("");
+        setPaidOn("");
+      }
       clearResourceCache("/expenses", "/statistics");
       expenses.reload();
     } catch (err) {
@@ -97,6 +133,7 @@ export default function ExpensesPage() {
     setActionError("");
     try {
       await api.deleteExpense(auth.accessToken, id);
+      if (editing?.id === id) selectExpense(null);
       clearResourceCache("/expenses", "/statistics");
       expenses.reload();
     } catch (err) {
@@ -189,24 +226,35 @@ export default function ExpensesPage() {
           >
             <DataTable
               stackOnMobile
-              columns={[t("time"), t("category"), t("branch"), t("expenseDescription"), t("expenseAmount"), ...(canDelete ? [t("actions")] : [])]}
+              columns={[t("time"), t("category"), t("branch"), t("expenseDescription"), t("expenseAmount"), ...(canEdit ? [t("actions")] : [])]}
               rows={rows.map((item) => [
                 <span key="date" className="whitespace-nowrap">{formatDateTime(item.incurredAt)}</span>,
                 <Badge key="cat" tone="amber">{item.category}</Badge>,
                 item.branch?.name ?? "—",
                 item.description,
                 <span key="amt" className="whitespace-nowrap font-semibold tabular-nums">{formatCurrency(item.amount)}</span>,
-                ...(canDelete
+                ...(canEdit
                   ? [
-                      <button
-                        key="del"
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleDelete(item.id)}
-                        className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-danger hover:bg-danger-surface disabled:opacity-50"
-                      >
-                        <Trash2 size={14} aria-hidden="true" /> {t("delete")}
-                      </button>,
+                      <div key="actions" className="flex flex-wrap">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => selectExpense(item)}
+                          className="inline-flex min-h-10 items-center gap-1 rounded-md whitespace-nowrap px-1 text-xs font-semibold text-foreground-secondary hover:bg-surface-muted disabled:opacity-50"
+                        >
+                          <Pencil size={14} aria-hidden="true" /> {t("edit")}
+                        </button>
+                        {canDelete ? (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => handleDelete(item.id)}
+                            className="inline-flex min-h-10 items-center gap-1 rounded-md whitespace-nowrap px-1 text-xs font-semibold text-danger hover:bg-danger-surface disabled:opacity-50"
+                          >
+                            <Trash2 size={14} aria-hidden="true" /> {t("delete")}
+                          </button>
+                        ) : null}
+                      </div>,
                     ]
                   : []),
               ])}
@@ -223,8 +271,8 @@ export default function ExpensesPage() {
         </Section>
 
         {canEdit ? (
-          <Section title={t("addExpense")}>
-            <form onSubmit={handleCreate} className="space-y-4">
+          <Section title={t(editing ? "editExpense" : "addExpense")}>
+            <form onSubmit={handleSave} className="space-y-4">
               <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("category")}
                 <select
@@ -245,7 +293,7 @@ export default function ExpensesPage() {
                   className="mt-1 h-11 w-full rounded-md border border-control-border bg-surface px-3 text-sm"
                 >
                   <option value="">{t("allBranches")}</option>
-                  {storeBranches.map((b) => (
+                  {formBranches.map((b) => (
                     <option key={b.id} value={b.id}>{b.name}</option>
                   ))}
                 </select>
@@ -265,9 +313,28 @@ export default function ExpensesPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              <PageAction type="submit" disabled={saving || !activeStoreId}>
-                <Plus size={16} aria-hidden="true" /> {t("addExpense")}
-              </PageAction>
+              <Field
+                label={t("expenseDate")}
+                type="date"
+                required
+                value={paidOn || savedDate}
+                onChange={(e) => setPaidOn(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <PageAction type="submit" disabled={saving || !(editing || activeStoreId)}>
+                  {editing ? null : <Plus size={16} aria-hidden="true" />} {t(editing ? "saveChanges" : "addExpense")}
+                </PageAction>
+                {editing ? (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => selectExpense(null)}
+                    className="min-h-11 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground-secondary hover:bg-surface-muted"
+                  >
+                    {t("cancel")}
+                  </button>
+                ) : null}
+              </div>
             </form>
           </Section>
         ) : null}

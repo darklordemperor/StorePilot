@@ -28,6 +28,7 @@ import {
 import { OrderItemsEditor, orderFieldClass } from "./order-items-editor";
 import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
 import { OrderPriceSummary } from "./order-price-summary";
+import { isCartGone, toHeldForm, useHeldCarts } from "./use-held-carts";
 import { useOrderProducts } from "./use-order-products";
 import { usePromoDiscount } from "./use-promo-discount";
 import { useApiResource } from "@/lib/use-api-resource";
@@ -69,27 +70,6 @@ const initialForm: NewOrderForm = {
   lines: [emptyOrderLine],
 };
 
-const PARKED_CARTS_KEY = "storepilot:parked-carts";
-
-type ParkedCart = {
-  id: string;
-  label: string;
-  savedAt: string;
-  form: NewOrderForm;
-};
-
-function readParkedCarts(): ParkedCart[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(PARKED_CARTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as ParkedCart[]).slice(0, 5) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef, busy, saving, onCreate }: {
   stores: Store[];
   branches: Branch[];
@@ -115,7 +95,6 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   const submitAfterScan = useRef(false);
   const attempt = useRef<{ sale: string; key: string } | null>(null);
   const [form, setForm] = useState(initialForm);
-  const [parkedCarts, setParkedCarts] = useState<ParkedCart[]>(readParkedCarts);
   const [scanInput, setScanInput] = useState("");
   const [scansRunning, setScansRunning] = useState(0);
   const [scanMessage, setScanMessage] = useState("");
@@ -131,6 +110,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   const branch = (effectiveBranchId ? branches.find((item) => item.id === effectiveBranchId) : undefined) ?? branches[0];
   const storeId = branch?.storeId;
   const { customerId } = form;
+  const heldCarts = useHeldCarts(storeId);
   const { products, remember, error: productsError } = useOrderProducts({
     storeId,
     branchId: branch?.id,
@@ -157,39 +137,42 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   const promo = usePromoDiscount(branch?.storeId, promoCode, subtotal);
   const hasSelectedItems = form.lines.some((line) => Boolean(line.productId));
 
-  function persistParked(next: ParkedCart[]) {
-    setParkedCarts(next);
+  async function parkCurrentCart() {
+    if (!hasSelectedItems || !branch) return;
+    const { customerName } = form;
+    const itemCount = form.lines.filter((l) => l.productId).length;
+    const label = `${customerName ? `${customerName} · ` : ""}${t("cartItems").replace("{count}", String(itemCount))} · ${formatCurrency(subtotal)}`;
+    setCreated(false);
+    setError("");
     try {
-      window.localStorage.setItem(PARKED_CARTS_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota failures
+      // The form is emptied only when the server has the cart.
+      if (await heldCarts.hold({ branchId: branch.id, label: label.slice(0, 300), form: toHeldForm(form) })) {
+        setForm({ ...initialForm, branchId: branch.id });
+      }
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure : t("requestFailed"));
     }
   }
 
-  function parkCurrentCart() {
-    if (!hasSelectedItems) return;
-    const { customerName } = form;
-    const itemCount = form.lines.filter((l) => l.productId).length;
-    const entry: ParkedCart = {
-      id: createClientReference(),
-      label: `${customerName ? `${customerName} · ` : ""}${t("cartItems").replace("{count}", String(itemCount))} · ${formatCurrency(subtotal)}`,
-      savedAt: new Date().toISOString(),
-      form: { ...form, branchId: branch?.id ?? form.branchId },
-    };
-    persistParked([entry, ...parkedCarts].slice(0, 5));
-    setForm({ ...initialForm, branchId: branch?.id ?? "" });
+  async function takeHeldCart(id: string, resume: boolean) {
     setCreated(false);
     setError("");
+    try {
+      const cart = await heldCarts.take(id);
+      if (!cart || !resume) return;
+      setForm({
+        ...cart.form,
+        branchId: cart.branchId,
+        customerId: cart.form.customerId ?? "",
+        taxRate: cart.form.taxRate ?? null,
+        lines: cart.form.lines.map((line, index) => ({ ...line, key: `held-${cart.id}-${index}` })),
+      });
+    } catch (failure) {
+      if (isCartGone(failure)) setError(t("heldCartTaken"));
+      else setError(failure instanceof ApiError ? failure : t("requestFailed"));
+    }
   }
 
-  function resumeParkedCart(cart: ParkedCart) {
-    // Carts parked by an older version have the name only in their label.
-    const customerName = cart.form.customerName ?? (cart.form.customerId ? cart.label.split(" · ")[0] : "");
-    setForm({ ...cart.form, customerName });
-    persistParked(parkedCarts.filter((item) => item.id !== cart.id));
-    setCreated(false);
-    setError("");
-  }
   const discountValue = Math.max(0, Number(form.discountAmount) || 0);
   const store = stores.find((item) => item.id === storeId);
   const taxRate = form.taxRate ?? String(Number(store?.taxRate ?? 0));
@@ -373,7 +356,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
   return (
     <Section title={t("createOrder")}>
       <form ref={formRef} aria-label={t("createOrder")} aria-busy={saving} onSubmit={submit}>
-        <fieldset disabled={busy} className="min-w-0 space-y-4">
+        <fieldset disabled={busy || heldCarts.isBusy} className="min-w-0 space-y-4">
           <label className="block text-sm font-semibold text-foreground-secondary">
             {t("order")}
             <input ref={orderNumberRef} required value={form.orderNumber} onChange={(event) => setForm((current) => ({ ...current, orderNumber: event.target.value }))} placeholder="SO-1049" className={`${orderFieldClass} placeholder:text-foreground-muted`} />
@@ -575,18 +558,22 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
           <OrderPriceSummary {...totals} taxRate={taxRateValue} taxInclusive={taxInclusive} />
           <RequestErrorNotice error={productsError ?? points.error} />
           <RequestErrorNotice error={error} />
-          {parkedCarts.length > 0 ? (
+          <RequestErrorNotice error={heldCarts.error} />
+          {heldCarts.carts.length > 0 ? (
             <div className="rounded-md border border-ui-border bg-surface-muted/50 p-2.5 text-xs">
               <div className="mb-1.5 font-bold uppercase tracking-wider text-foreground-secondary">
-                {t("heldCarts")} ({parkedCarts.length})
+                {t("heldCarts")} ({heldCarts.carts.length})
               </div>
               <div className="flex flex-wrap gap-2">
-                {parkedCarts.map((cart) => (
+                {heldCarts.carts.map((cart) => (
                   <div key={cart.id} className="inline-flex items-center gap-1.5 rounded-md border border-ui-border bg-surface px-2 py-1">
-                    <span className="font-medium text-foreground">{cart.label}</span>
+                    <span className="font-medium text-foreground">
+                      {cart.branchId === branch?.id ? "" : `${branches.find((item) => item.id === cart.branchId)?.name ?? ""} · `}
+                      {cart.label}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => resumeParkedCart(cart)}
+                      onClick={() => void takeHeldCart(cart.id, true)}
                       className="font-semibold text-primary hover:underline"
                     >
                       {t("resumeCart")}
@@ -594,7 +581,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
                     <button
                       type="button"
                       aria-label={t("delete")}
-                      onClick={() => persistParked(parkedCarts.filter((item) => item.id !== cart.id))}
+                      onClick={() => void takeHeldCart(cart.id, false)}
                       className="text-danger hover:underline"
                     >
                       ×
@@ -610,7 +597,7 @@ export function NewOrderEditor({ stores, branches, stockRevision, orderNumberRef
             <button
               type="button"
               disabled={!hasSelectedItems || busy}
-              onClick={parkCurrentCart}
+              onClick={() => void parkCurrentCart()}
               className="inline-flex min-h-11 items-center rounded-md border border-control-border bg-surface px-3 text-sm font-semibold text-foreground hover:bg-surface-muted disabled:opacity-50"
             >
               {t("parkCart")}

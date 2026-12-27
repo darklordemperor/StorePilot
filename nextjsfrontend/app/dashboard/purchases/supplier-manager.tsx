@@ -22,7 +22,7 @@ export function SupplierManager() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [saved, setSaved] = useState(false);
-  const [archivedNotice, setArchivedNotice] = useState(false);
+  const [archivedNotice, setArchivedNotice] = useState<"supplierArchived" | "supplierRestored" | null>(null);
   const [formRevision, setFormRevision] = useState(0);
   const storeNames = new Map(stores.data?.map((store) => [store.id, store.name]));
   const isOwner = canAdminUsers(auth?.user.role);
@@ -31,22 +31,22 @@ export function SupplierManager() {
     setEditing(supplier);
     setError(null);
     setSaved(false);
-    setArchivedNotice(false);
+    setArchivedNotice(null);
     setFormRevision((revision) => revision + 1);
   }
 
-  async function archive(supplier: Supplier) {
+  async function setArchived(supplier: Supplier, archived: boolean) {
     if (!auth || pending) return;
     setPending(true);
     setError(null);
     setSaved(false);
-    setArchivedNotice(false);
+    setArchivedNotice(null);
     try {
-      await api.archiveSupplier(auth.accessToken, supplier.id);
+      await (archived ? api.archiveSupplier : api.restoreSupplier)(auth.accessToken, supplier.id);
       clearResourceCache("/suppliers", "/activity");
       if (editing?.id === supplier.id) setEditing(null);
       suppliers.reload();
-      setArchivedNotice(true);
+      setArchivedNotice(archived ? "supplierArchived" : "supplierRestored");
     } catch (failure) {
       setError(failure instanceof Error ? failure : new Error(t("requestFailed")));
     } finally {
@@ -125,9 +125,19 @@ export function SupplierManager() {
                     type="button"
                     className="inline-flex min-h-11 items-center justify-center rounded-md border border-rose-200 bg-surface px-3 text-sm font-semibold text-danger shadow-ui-control hover:bg-danger-surface disabled:opacity-50 dark:border-rose-900"
                     disabled={pending}
-                    onClick={() => void archive(supplier)}
+                    onClick={() => void setArchived(supplier, true)}
                   >
                     {t("archiveSupplier")}
+                  </button>
+                ) : null}
+                {isOwner && supplier.archivedAt ? (
+                  <button
+                    type="button"
+                    className={purchaseSecondaryButton}
+                    disabled={pending}
+                    onClick={() => void setArchived(supplier, false)}
+                  >
+                    {t("restore")}
                   </button>
                 ) : null}
               </div>,
@@ -135,7 +145,7 @@ export function SupplierManager() {
           />
           {archivedNotice ? (
             <p role="status" className="mt-3 text-sm font-semibold text-success">
-              {t("supplierArchived")}
+              {t(archivedNotice)}
             </p>
           ) : null}
         </ResourceState>

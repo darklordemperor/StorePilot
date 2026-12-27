@@ -1,7 +1,8 @@
 "use client";
 
 import { Download, Printer } from "lucide-react";
-import { FormEvent, useCallback, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useCallback, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { Badge, DataTable, Field, PageAction, PaginationBar, Section } from "@/components/dashboard-ui";
 import { TableSkeleton } from "@/components/skeleton";
@@ -15,6 +16,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Branch, CashShift, CashShiftZReport } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
+import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
 type CashShiftsPayload = {
@@ -25,11 +27,24 @@ type CashShiftsPayload = {
 const PAGE_SIZE = 20;
 
 export default function CashShiftsPage() {
+  return (
+    <Suspense>
+      <CashShifts />
+    </Suspense>
+  );
+}
+
+function CashShifts() {
   const { auth } = useAuth();
   const { t } = usePreferences();
   const { activeStoreId, defaultBranchId } = useStoreContext();
   const { revisions } = useLiveEvents();
-  const scopeKey = activeStoreId || "all";
+  const router = useRouter();
+  const pathname = usePathname();
+  // In the address, because the alert links to it.
+  const needsReview = useSearchParams().get("review") === "1";
+  const canReview = canManage(auth?.user.role);
+  const scopeKey = `${activeStoreId || "all"}${needsReview ? ":review" : ""}`;
   const [pageState, setPageState] = useState({ scope: scopeKey, value: 1 });
   const page = pageState.scope === scopeKey ? pageState.value : 1;
   const setPage = (next: number) => setPageState({ scope: scopeKey, value: Math.max(1, next) });
@@ -39,6 +54,7 @@ export default function CashShiftsPage() {
       const [shifts, branches] = await Promise.all([
         api.cashShifts(token, {
           storeId: activeStoreId || undefined,
+          needsReview,
           offset: (page - 1) * PAGE_SIZE,
           limit: PAGE_SIZE + 1,
         }),
@@ -49,12 +65,12 @@ export default function CashShiftsPage() {
         branches: activeStoreId ? branches.filter((branch) => branch.storeId === activeStoreId) : branches,
       };
     },
-    [activeStoreId, page],
+    [activeStoreId, needsReview, page],
   );
 
   const { data, error, isLoading, reload } = useApiResource(
     loadShifts,
-    `dashboard:cash-shifts:${activeStoreId || "all"}:p${page}:${revisions.CASH_SHIFT_CLOSED}:${revisions.SALE_COMPLETED}`,
+    `dashboard:cash-shifts:${scopeKey}:p${page}:${revisions.CASH_SHIFT_CLOSED}:${revisions.CASH_SHIFT_REVIEWED}:${revisions.SALE_COMPLETED}`,
   );
   const rawShifts = data?.shifts ?? [];
   const shifts = rawShifts.slice(0, PAGE_SIZE);
@@ -72,9 +88,11 @@ export default function CashShiftsPage() {
   const [movementType, setMovementType] = useState<"CASH_IN" | "CASH_OUT" | "SAFE_DROP">("SAFE_DROP");
   const [movementAmount, setMovementAmount] = useState("");
   const [movementReason, setMovementReason] = useState("");
+  const [reviewedShiftId, setReviewedShiftId] = useState<string | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
   const [zReport, setZReport] = useState<CashShiftZReport | null>(null);
   const [actionError, setActionError] = useState<ApiError | string>("");
-  const [successKey, setSuccessKey] = useState<"shiftOpenedSuccess" | "shiftClosedSuccess" | null>(null);
+  const [successKey, setSuccessKey] = useState<"shiftOpenedSuccess" | "shiftClosedSuccess" | "shiftReviewedSuccess" | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedBranchId = branchId || activeBranches[0]?.id || "";
@@ -118,6 +136,26 @@ export default function CashShiftsPage() {
       setCloseNote("");
       setSuccessKey("shiftClosedSuccess");
       clearResourceCache();
+      reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!auth?.accessToken || !reviewedShiftId || isSubmitting) return;
+    setActionError("");
+    setSuccessKey(null);
+    setIsSubmitting(true);
+    try {
+      await api.reviewCashShift(auth.accessToken, reviewedShiftId, reviewNote.trim() || undefined);
+      setReviewedShiftId(null);
+      setReviewNote("");
+      setSuccessKey("shiftReviewedSuccess");
+      clearResourceCache("/cash-shifts", "/statistics", "/activity");
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
@@ -187,13 +225,22 @@ export default function CashShiftsPage() {
     >
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Section title={t("cashShifts")}>
+          <label className="mb-4 flex min-h-11 items-center gap-2 text-sm font-semibold text-foreground-secondary">
+            <input
+              type="checkbox"
+              checked={needsReview}
+              onChange={(event) => router.replace(event.target.checked ? `${pathname}?review=1` : pathname, { scroll: false })}
+              className="h-4 w-4 rounded border-control-border"
+            />
+            {t("shiftsToReviewOnly")}
+          </label>
           <ResourceState
             skeleton={<TableSkeleton columns={7} />}
             isLoading={isLoading}
             error={error}
             isEmpty={!shifts.length}
-            emptyTitle={t("noCashShifts")}
-            emptyDescription={t("noCashShiftsDescription")}
+            emptyTitle={t(needsReview ? "noShiftsToReview" : "noCashShifts")}
+            emptyDescription={t(needsReview ? "noShiftsToReviewDescription" : "noCashShiftsDescription")}
             forbiddenTitle={t("forbidden")}
             forbiddenDescription={t("forbiddenDescription")}
             errorTitle={t("requestFailed")}
@@ -224,9 +271,18 @@ export default function CashShiftsPage() {
                   <span key="expected" className="whitespace-nowrap tabular-nums">{shift.expectedCash !== null ? formatCurrency(shift.expectedCash) : "-"}</span>,
                   <span key="counted" className="whitespace-nowrap tabular-nums">{shift.countedCash !== null ? formatCurrency(shift.countedCash) : "-"}</span>,
                   varianceNum !== null ? (
-                    <Badge key="var" tone={varianceNum === 0 ? "emerald" : varianceNum > 0 ? "blue" : "rose"}>
-                      {formatCurrency(varianceNum)}
-                    </Badge>
+                    <div key="var">
+                      <Badge tone={varianceNum === 0 ? "emerald" : varianceNum > 0 ? "blue" : "rose"}>
+                        {formatCurrency(varianceNum)}
+                      </Badge>
+                      {shift.reviewedAt ? (
+                        <p className="mt-1 text-xs text-foreground-secondary">
+                          {t("shiftReviewed")}
+                          {shift.reviewedBy ? ` · ${shift.reviewedBy.name || shift.reviewedBy.email}` : ""}
+                          {shift.reviewNote ? `: ${shift.reviewNote}` : ""}
+                        </p>
+                      ) : null}
+                    </div>
                   ) : (
                     "-"
                   ),
@@ -255,14 +311,29 @@ export default function CashShiftsPage() {
                       </button>
                     </div>
                   ) : (
-                    <button
-                      key="zreport"
-                      type="button"
-                      onClick={() => loadZReport(shift.id)}
-                      className="h-8 rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-selected/40"
-                    >
-                      {t("zReport")}
-                    </button>
+                    <div key="closed-actions" className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => loadZReport(shift.id)}
+                        className="h-8 rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-primary hover:bg-selected/40"
+                      >
+                        {t("zReport")}
+                      </button>
+                      {canReview && varianceNum && !shift.reviewedAt ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewedShiftId(shift.id);
+                            setReviewNote("");
+                            setActionError("");
+                            setSuccessKey(null);
+                          }}
+                          className="h-8 rounded-md border border-ui-border bg-surface px-2.5 text-xs font-semibold text-foreground-secondary hover:bg-surface-muted"
+                        >
+                          {t("reviewShift")}
+                        </button>
+                      ) : null}
+                    </div>
                   ),
                 ];
               })}
@@ -325,6 +396,36 @@ export default function CashShiftsPage() {
               </button>
             </form>
           </Section>
+
+          {reviewedShiftId ? (
+            <Section title={t("reviewShift")}>
+              <form onSubmit={handleReview} className="space-y-4">
+                <p className="text-sm text-foreground-secondary">{t("reviewShiftDescription")}</p>
+                <Field
+                  label={t("note")}
+                  maxLength={300}
+                  value={reviewNote}
+                  onChange={(event) => setReviewNote(event.target.value)}
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="ui-primary-depth h-10 flex-1 rounded-md bg-primary px-3 text-sm font-bold text-primary-foreground enabled:hover:bg-primary-hover disabled:opacity-50"
+                  >
+                    {t(isSubmitting ? "loading" : "saveChanges")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReviewedShiftId(null)}
+                    className="h-10 rounded-md border border-ui-border bg-surface px-3 text-sm font-semibold text-foreground-secondary"
+                  >
+                    {t("cancel")}
+                  </button>
+                </div>
+              </form>
+            </Section>
+          ) : null}
 
           {movementShiftId ? (
             <Section title={t("cashDrawerMovement")}>

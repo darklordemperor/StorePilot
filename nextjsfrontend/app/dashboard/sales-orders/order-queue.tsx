@@ -18,6 +18,11 @@ export type OrderAction = "COMPLETED" | "REFUNDED" | "DELETE";
 
 const pageSize = 20;
 
+function preloadDetails() {
+  // A click retries a failed preload and displays a localized error.
+  void import("./order-details-panel").catch(() => undefined);
+}
+
 export function OrderQueue({ branches, stores, searchField, canEdit, canDelete, revision, busy, actionError, onView, onAction }: {
   branches: Branch[];
   stores: Store[];
@@ -122,7 +127,7 @@ export function OrderQueue({ branches, stores, searchField, canEdit, canDelete, 
           stackOnMobile
           columns={[t("order"), t("customer"), t("branch"), t("total"), t("status"), ...(canEdit ? [t("actions")] : [])]}
           rows={rows.map((order) => [
-            <button key="number" id={`order-link-${order.id}`} type="button" aria-haspopup="dialog" aria-label={`${t("viewOrder")} ${order.orderNumber}`} onClick={() => onView(order)} className="inline-flex min-h-11 items-center whitespace-nowrap text-left font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary">
+            <button key="number" id={`order-link-${order.id}`} type="button" aria-haspopup="dialog" aria-label={`${t("viewOrder")} ${order.orderNumber}`} onPointerEnter={preloadDetails} onFocus={preloadDetails} onClick={() => onView(order)} className="inline-flex min-h-11 items-center whitespace-nowrap text-left font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary">
               {order.orderNumber}
             </button>,
             order.customer?.name ?? "—",

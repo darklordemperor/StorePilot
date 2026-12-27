@@ -7,22 +7,14 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
 import { ResourceState } from "@/components/resource-state";
 import { api } from "@/lib/api";
-import type { SalesOrder, SalesOrderDetail, StockMovement, UpdateDraftItemsInput } from "@/lib/api";
+import type { SalesOrder, SalesOrderDetail, UpdateDraftItemsInput } from "@/lib/api";
 import { formatCurrency, formatDateTime, movementQuantity } from "@/lib/dashboard-data";
-import { salesOrderStatusLabels } from "@/lib/i18n";
+import { salesOrderStatusLabels, stockMovementTypeLabels } from "@/lib/i18n";
 import { useApiResource } from "@/lib/use-api-resource";
-import { DraftGiftCardForm } from "./draft-gift-card-form";
 import { DraftOrderEditor } from "./draft-order-editor";
-import { OrderPriceSummary } from "./order-price-summary";
 import { RefundItemsEditor } from "./refund-items-editor";
-
-const movementTypes = {
-  IN: "stockIn",
-  OUT: "stockOut",
-  ADJUSTMENT: "stockAdjustment",
-  SALE: "stockSale",
-  RETURN: "stockReturn",
-} as const satisfies Record<StockMovement["type"], string>;
+import { DraftGiftCardForm } from "./draft-gift-card-form";
+import { OrderPriceSummary } from "./order-price-summary";
 
 export function OrderDetailsPanel({ order, canManageOrder, canRemoveDraftItems, onDraftSaved, onRefundSaved, onClose }: {
   order: Pick<SalesOrder, "id" | "orderNumber">;
@@ -263,7 +255,7 @@ function OrderDetails({ order }: { order: SalesOrderDetail }) {
             columns={[t("product"), t("type"), t("quantity"), t("time")]}
             rows={movements.map((movement) => [
               <span key="product" className="wrap-anywhere">{productNames.get(movement.productId) ?? movement.productId}</span>,
-              t(movementTypes[movement.type]),
+              t(stockMovementTypeLabels[movement.type]),
               movementQuantity(movement),
               <time key="time" dateTime={movement.createdAt}>{formatDateTime(movement.createdAt)}</time>,
             ])}
