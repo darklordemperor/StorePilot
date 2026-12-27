@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import {
   createReadStream,
   existsSync,
@@ -162,7 +164,9 @@ export async function validateAndStoreImage(options: {
     return trimmed;
   }
 
-  const approxBytes = Math.floor((dataMatch[2].length * 3) / 4);
+  const approxBytes = Math.floor(
+    (dataMatch[2].replace(/=+$/, '').length * 3) / 4,
+  );
   if (approxBytes > MAX_IMAGE_BYTES) {
     throw new BadRequestException(`${label} must not exceed 2 MB`);
   }
@@ -172,16 +176,62 @@ export async function validateAndStoreImage(options: {
     throw new BadRequestException(`${label} must not exceed 2 MB`);
   }
 
-  const ext = dataMatch[1] === 'jpeg' ? 'jpg' : dataMatch[1];
-  const filename = `${safeImageId(id)}-${Date.now()}.${ext}`;
-  const storage = resolveMediaStorage();
-  return storage.save({
-    subdir,
-    filename,
-    buffer,
-    contentType: CONTENT_TYPES[ext],
-    publicPrefix,
+  const input = sharp(buffer, {
+    limitInputPixels: 24_000_000,
+    failOn: 'warning',
   });
+  const sizes =
+    subdir === 'products'
+      ? ([
+          ['thumb', 64],
+          ['card', 320],
+          ['detail', 1280],
+        ] as const)
+      : ([['avatar', 128]] as const);
+  const stem = safeImageId(id) + '-' + randomUUID();
+  const storage = resolveMediaStorage();
+  const files: { filename: string; buffer: Buffer }[] = [];
+  try {
+    const metadata = await input.metadata();
+    if (metadata.format !== dataMatch[1] || (metadata.pages ?? 1) !== 1) {
+      throw new Error('Invalid format or animated image');
+    }
+    for (const [kind, size] of sizes) {
+      const image = await input
+        .clone()
+        .rotate()
+        .resize({
+          width: size,
+          height: size,
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .webp({ lossless: kind === 'thumb', quality: 80 })
+        .toBuffer();
+      files.push({ filename: stem + '-' + kind + '.webp', buffer: image });
+    }
+  } catch {
+    throw new BadRequestException(
+      label + ' must be a valid still image up to 24 megapixels',
+    );
+  }
+  const saved: string[] = [];
+  let url = '';
+  try {
+    for (const file of files) {
+      url = await storage.save({
+        subdir,
+        ...file,
+        contentType: 'image/webp',
+        publicPrefix,
+      });
+      saved.push(file.filename);
+    }
+    return url;
+  } catch (error) {
+    await Promise.allSettled(saved.map((name) => storage.delete(subdir, name)));
+    throw error;
+  }
 }
 
 /**
@@ -214,7 +264,14 @@ export async function deleteReplacedImage(options: {
   }
   try {
     if ((await options.countUses(previousUrl)) > 0) return;
-    await resolveMediaStorage().delete(subdir, filename);
+    const storage = resolveMediaStorage();
+    const names =
+      subdir === 'products' && filename.endsWith('-detail.webp')
+        ? ['thumb', 'card', 'detail'].map((kind) =>
+            filename.replace(/detail\.webp$/, kind + '.webp'),
+          )
+        : [filename];
+    await Promise.all(names.map((name) => storage.delete(subdir, name)));
   } catch (error) {
     new Logger('MediaStorage').warn(
       `Could not delete the replaced image ${subdir}/${filename}: ${error instanceof Error ? error.message : String(error)}`,
@@ -243,6 +300,9 @@ export function serveUploadedImage(options: {
     throw new NotFoundException(notFoundMessage);
   }
 
+  if (/-[a-f0-9-]{36}-(thumb|card|detail|avatar)\.webp$/.test(filename)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
   res.setHeader('Content-Type', CONTENT_TYPES[match[1]]);
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   return new StreamableFile(createReadStream(filePath));

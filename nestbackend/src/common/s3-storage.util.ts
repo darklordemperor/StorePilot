@@ -92,6 +92,12 @@ function sendObjectRequest(
     payload,
     contentType,
   });
+  if (
+    method === 'PUT' &&
+    /-[a-f0-9-]{36}-(thumb|card|detail|avatar)\.webp$/.test(key)
+  ) {
+    headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+  }
   return fetch(objectUrl, {
     method,
     headers,
