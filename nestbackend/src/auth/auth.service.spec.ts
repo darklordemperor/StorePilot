@@ -155,6 +155,25 @@ describe('AuthService', () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  it.each(['2a', '2b', '2y'])(
+    'accepts existing %s passwords with Unicode',
+    async (prefix) => {
+      const password = 'ร้านค้า-StorePilot-42';
+      const hash = await bcrypt.hash(password, 4);
+      prisma.user.findUnique.mockResolvedValue({
+        ...user,
+        passwordHash: '$' + prefix + hash.slice(3),
+        isBanned: true,
+      });
+      await expect(
+        service.login({ email: user.email, password }),
+      ).rejects.toThrow('Your account is banned');
+      await expect(
+        service.login({ email: user.email, password: password + 'x' }),
+      ).rejects.toThrow('Invalid email or password');
+    },
+  );
+
   it('rejects banned users during login', async () => {
     const passwordHash = await bcrypt.hash('password123', 4);
     prisma.user.findUnique.mockResolvedValue({
@@ -382,7 +401,7 @@ describe('AuthService', () => {
     const previousDir = process.env.PRODUCT_UPLOAD_DIR;
     process.env.PRODUCT_UPLOAD_DIR = uploads;
     const tinyPng =
-      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWP4z8AARwgWOgcA9TEL9UV+YsgAAAAASUVORK5CYII=';
     prisma.user.update.mockImplementationOnce(({ data }) =>
       Promise.resolve({
         ...user,
@@ -391,7 +410,9 @@ describe('AuthService', () => {
     );
 
     const result = await service.uploadAvatar(user.id, tinyPng);
-    expect(result.avatarUrl).toMatch(/^\/api\/auth\/avatars\/user-1-\d+\.png$/);
+    expect(result.avatarUrl).toMatch(
+      /^\/api\/auth\/avatars\/user-1-[a-f0-9-]+-avatar\.webp$/,
+    );
     expect(readdirSync(join(uploads, 'avatars'))).toHaveLength(1);
 
     prisma.user.findUnique.mockResolvedValueOnce(result);

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
+import { compare as compareNative } from 'bcrypt';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import {
@@ -67,6 +68,14 @@ const REPLACED_TOKEN_GRACE_MS = 30_000;
 /** A password hash that matches nothing, with the same cost as real ones. */
 const UNKNOWN_USER_HASH = bcrypt.hashSync(randomUUID(), 12);
 
+// Native async bcrypt runs in libuv's worker pool. Preserve bcryptjs support
+// for legacy prefixes (including $2y$) without rewriting stored hashes.
+function verifyPassword(password: string, hash: string) {
+  return hash.startsWith('$2b$') || hash.startsWith('$2a$')
+    ? compareNative(password, hash)
+    : bcrypt.compare(password, hash);
+}
+
 @Injectable()
 export class AuthService {
   private readonly accessTokenTtl = '15m';
@@ -113,7 +122,7 @@ export class AuthService {
     });
 
     // Unknown addresses take as long as known ones, so timing tells nothing.
-    const isPasswordValid = await bcrypt.compare(
+    const isPasswordValid = await verifyPassword(
       loginDto.password,
       user?.passwordHash ?? UNKNOWN_USER_HASH,
     );
@@ -370,7 +379,7 @@ export class AuthService {
       where: { id: userId },
     });
 
-    const isPasswordValid = await bcrypt.compare(
+    const isPasswordValid = await verifyPassword(
       dto.currentPassword,
       user.passwordHash,
     );

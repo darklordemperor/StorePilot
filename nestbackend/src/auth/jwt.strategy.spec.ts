@@ -40,7 +40,7 @@ describe('JwtStrategy', () => {
       isBanned: false,
       storeId: 'store-1',
       branchId: 'branch-1',
-      refreshTokens: [{ id: 'token-1' }],
+      _count: { refreshTokens: 1 },
     });
 
     const result = await strategy.validate({
@@ -53,13 +53,17 @@ describe('JwtStrategy', () => {
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       select: expect.objectContaining({
-        refreshTokens: expect.objectContaining({
-          where: {
-            familyId: 'session-1',
-            revokedAt: null,
-            expiresAt: { gt: expect.any(Date) as Date },
+        _count: {
+          select: {
+            refreshTokens: {
+              where: {
+                familyId: 'session-1',
+                revokedAt: null,
+                expiresAt: { gt: expect.any(Date) as Date },
+              },
+            },
           },
-        }) as unknown,
+        },
       }) as unknown,
     });
     expect(result).toEqual({
@@ -76,7 +80,7 @@ describe('JwtStrategy', () => {
     prisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       isBanned: false,
-      refreshTokens: [],
+      _count: { refreshTokens: 0 },
     });
     const token = { sub: 'user-1', email: 'a@b.com', role: Role.STAFF };
     await expect(
@@ -85,7 +89,7 @@ describe('JwtStrategy', () => {
     prisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       isBanned: false,
-      refreshTokens: [{ id: 'another-session' }],
+      _count: { refreshTokens: 1 },
     });
     await expect(strategy.validate(token as never)).rejects.toThrow(
       'Session has ended',

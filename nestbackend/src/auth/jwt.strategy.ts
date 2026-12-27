@@ -49,10 +49,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         isBanned: true,
         storeId: true,
         branchId: true,
-        refreshTokens: {
-          where: activeSessionWhere(payload.sid),
-          take: 1,
-          select: { id: true },
+        // Filter inside the relation aggregate to check revocation in the user query.
+        _count: {
+          select: { refreshTokens: { where: activeSessionWhere(payload.sid) } },
         },
       },
     });
@@ -62,7 +61,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         user?.isBanned ? 'Your account is banned' : 'User no longer exists',
       );
     }
-    if (!user.refreshTokens.length) {
+    if (!user._count.refreshTokens) {
       throw new UnauthorizedException('Session has ended');
     }
 
