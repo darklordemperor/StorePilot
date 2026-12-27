@@ -1,0 +1,100 @@
+{
+  "dryRun": {
+    "profile": "small",
+    "workers": 2,
+    "batch": 500,
+    "rows": {
+      "stores": 5,
+      "branches": 50,
+      "users": 100,
+      "products": 10000,
+      "customers": 20000,
+      "balances": 100000,
+      "orders": 100000,
+      "lines": 300000,
+      "movements": 500000
+    },
+    "databaseMiB": 901,
+    "requiredMiB": 4116,
+    "memoryMiB": 1280,
+    "estimatedSeconds": 334
+  },
+  "runs": [
+    {
+      "elapsedMs": 116688,
+      "ordersPerSecond": 856.99,
+      "databaseBytes": 662952983
+    },
+    {
+      "elapsedMs": 131244,
+      "ordersPerSecond": 761.94,
+      "databaseBytes": 664157207
+    }
+  ],
+  "dailySha256": "823d6bf34fe5e3d2af5fd6c57341a1397045d71883818e9c858ab5daccba2efe",
+  "matched": {
+    "byStore": [
+      {
+        "name": "City Pantry",
+        "orders": 19892,
+        "netTHB": "4628963.59",
+        "units": 378458,
+        "valid": true
+      },
+      {
+        "name": "Corner Shop",
+        "orders": 19933,
+        "netTHB": "4858374.67",
+        "units": 378712,
+        "valid": true
+      },
+      {
+        "name": "Orchard",
+        "orders": 20109,
+        "netTHB": "4791866.02",
+        "units": 378477,
+        "valid": true
+      },
+      {
+        "name": "River Cafe",
+        "orders": 20063,
+        "netTHB": "4797392.02",
+        "units": 378471,
+        "valid": true
+      },
+      {
+        "name": "Sunrise",
+        "orders": 20003,
+        "netTHB": "4902458.62",
+        "units": 378523,
+        "valid": true
+      }
+    ],
+    "profile": "small",
+    "batch": 500,
+    "workers": 2,
+    "seed": 42,
+    "endDay": "2026-12-26",
+    "planSha256": "0ca5641443b1a0679de377ffc08707adefe1fcdb36885990ad62b4ce3a4a020c",
+    "products": 10000,
+    "customers": 20000,
+    "users": 100,
+    "balances": 100000,
+    "orders": 100000,
+    "stores": 5,
+    "branches": 50,
+    "completed": 90939,
+    "refunded": 4022,
+    "cancelled": 3040,
+    "drafts": 1999,
+    "guests": 24934,
+    "buyers": 15493,
+    "tenders": 4,
+    "days": 90,
+    "netTHB": "23979054.92",
+    "lines": 299860,
+    "movements": 500090,
+    "dailyRows": 450,
+    "violations": 0
+  }
+}
