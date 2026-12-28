@@ -1,2 +1,4 @@
 # Shell scripts run inside Linux containers, which cannot run CRLF files.
 *.sh text eol=lf
+# Generated OpenAPI is compared byte-for-byte on Windows and Linux.
+nestbackend/openapi.json text eol=lf

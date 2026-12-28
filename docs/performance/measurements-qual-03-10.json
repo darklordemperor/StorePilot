@@ -1,0 +1,393 @@
+{
+  "base": "468fb5f",
+  "environment": {
+    "node": "v24.18.0",
+    "platform": "win32",
+    "scope": "Local. CPU percent and free GiB are system-wide. Measurements sampled approximately once per second, including other activity."
+  },
+  "frontend": {
+    "rule": "ESLint 9.39.5 classic complexity, threshold 20, file limit 500 lines",
+    "before": {
+      "summary": {
+        "files": 114,
+        "units": 1584,
+        "p95": 10,
+        "peak": 80,
+        "aboveLimit": 24,
+        "longFiles": 7
+      },
+      "digest": "43b90d35ec4e91b8d5cba003026c875ae2172aea3ce95bab2ad6a2a951eeee88",
+      "viewsAndHooks": [
+        {
+          "path": "nextjsfrontend/app/dashboard/customers/page.tsx",
+          "lines": 463,
+          "units": 31,
+          "max": 51
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/products/page.tsx",
+          "lines": 975,
+          "units": 87,
+          "max": 80
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/sales-orders/new-order-editor.tsx",
+          "lines": 610,
+          "units": 74,
+          "max": 76
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/settings/page.tsx",
+          "lines": 570,
+          "units": 38,
+          "max": 51
+        }
+      ]
+    },
+    "after": {
+      "summary": {
+        "files": 123,
+        "units": 1614,
+        "p95": 11,
+        "peak": 39,
+        "aboveLimit": 22,
+        "longFiles": 6
+      },
+      "digest": "99dd27aad06cde755283b1df6b3621ae67c5efd1a216b3f366b8d85dab03c7cd",
+      "viewsAndHooks": [
+        {
+          "path": "nextjsfrontend/app/dashboard/customers/page.tsx",
+          "lines": 430,
+          "units": 26,
+          "max": 18
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/customers/use-customers-model.ts",
+          "lines": 182,
+          "units": 8,
+          "max": 12
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/products/page.tsx",
+          "lines": 741,
+          "units": 52,
+          "max": 16
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/products/use-products-model.ts",
+          "lines": 376,
+          "units": 27,
+          "max": 27
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/sales-orders/new-order-editor.tsx",
+          "lines": 447,
+          "units": 41,
+          "max": 15
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/sales-orders/use-new-order-model.ts",
+          "lines": 442,
+          "units": 36,
+          "max": 33
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/settings/page.tsx",
+          "lines": 515,
+          "units": 31,
+          "max": 20
+        },
+        {
+          "path": "nextjsfrontend/app/dashboard/settings/use-settings-model.ts",
+          "lines": 284,
+          "units": 12,
+          "max": 39
+        }
+      ]
+    }
+  },
+  "productionAudit": {
+    "workspaceBefore": {
+      "info": 0,
+      "low": 0,
+      "moderate": 11,
+      "high": 5,
+      "critical": 0,
+      "total": 16
+    },
+    "workspaceAfter": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "backendAfter": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    }
+  },
+  "security": {
+    "fixture": false,
+    "steps": [
+      {
+        "label": "disposable-postgres",
+        "ms": 3937
+      },
+      {
+        "label": "configuration",
+        "ms": 196
+      },
+      {
+        "label": "alert-rules",
+        "ms": 828
+      },
+      {
+        "label": "generate",
+        "ms": 3844
+      },
+      {
+        "label": "migrate",
+        "ms": 4553
+      },
+      {
+        "label": "unit",
+        "ms": 15706,
+        "tests": 103
+      },
+      {
+        "label": "database",
+        "ms": 36915,
+        "tests": 17
+      },
+      {
+        "label": "build",
+        "ms": 22026
+      },
+      {
+        "label": "openapi",
+        "ms": 3856
+      }
+    ],
+    "passed": true,
+    "cleanup": true
+  },
+  "browser": {
+    "fixture": false,
+    "steps": [
+      {
+        "label": "disposable-postgres",
+        "ms": 4156
+      },
+      {
+        "label": "migrate",
+        "ms": 4064
+      },
+      {
+        "label": "seed",
+        "ms": 2771
+      },
+      {
+        "label": "browser",
+        "ms": 45810
+      }
+    ],
+    "passed": true,
+    "cleanup": true,
+    "scenarios": 7
+  },
+  "resources": [
+    {
+      "tag": "locks",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:46:06.264Z",
+      "durationMs": 13392,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 50,
+        "cpu": 26.5,
+        "free": 18.75
+      },
+      "samples": 13,
+      "avgCPU": 40,
+      "peakCPU": 85.5,
+      "minFreeGiB": 18.1
+    },
+    {
+      "tag": "install",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:47:41.363Z",
+      "durationMs": 144813,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 54,
+        "cpu": 33.3,
+        "free": 19.69
+      },
+      "samples": 143,
+      "avgCPU": 44.8,
+      "peakCPU": 95.8,
+      "minFreeGiB": 17.74
+    },
+    {
+      "tag": "front3",
+      "code": 2,
+      "stopped": false,
+      "start": "2026-12-28T18:50:28.202Z",
+      "durationMs": 17966,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 14,
+        "cpu": 35.8,
+        "free": 17.56
+      },
+      "samples": 17,
+      "avgCPU": 41.9,
+      "peakCPU": 85.1,
+      "minFreeGiB": 16.57
+    },
+    {
+      "tag": "check3",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:52:48.578Z",
+      "durationMs": 30167,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 96,
+        "cpu": 22.7,
+        "free": 18.83
+      },
+      "samples": 29,
+      "avgCPU": 36.2,
+      "peakCPU": 71.2,
+      "minFreeGiB": 17.99
+    },
+    {
+      "tag": "test4567",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:54:10.380Z",
+      "durationMs": 38798,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 10,
+        "cpu": 15.7,
+        "free": 18.72
+      },
+      "samples": 38,
+      "avgCPU": 36.6,
+      "peakCPU": 86.9,
+      "minFreeGiB": 18.04
+    },
+    {
+      "tag": "security",
+      "code": 1,
+      "stopped": false,
+      "start": "2026-12-28T18:55:44.461Z",
+      "durationMs": 98497,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 18,
+        "cpu": 33.5,
+        "free": 18.9
+      },
+      "samples": 97,
+      "avgCPU": 33.2,
+      "peakCPU": 91.6,
+      "minFreeGiB": 17.94
+    },
+    {
+      "tag": "gate1",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:57:41.428Z",
+      "durationMs": 16299,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 14,
+        "cpu": 18.4,
+        "free": 19.08
+      },
+      "samples": 16,
+      "avgCPU": 35.3,
+      "peakCPU": 78.6,
+      "minFreeGiB": 18.85
+    },
+    {
+      "tag": "verify",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T19:00:01.900Z",
+      "durationMs": 356157,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 18,
+        "cpu": 20.3,
+        "free": 18.85
+      },
+      "samples": 350,
+      "avgCPU": 32.5,
+      "peakCPU": 82,
+      "minFreeGiB": 16.3
+    },
+    {
+      "tag": "finalgate",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T19:06:17.183Z",
+      "durationMs": 37725,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 12,
+        "cpu": 26.8,
+        "free": 18.72
+      },
+      "samples": 37,
+      "avgCPU": 33.7,
+      "peakCPU": 86.5,
+      "minFreeGiB": 18.31
+    },
+    {
+      "tag": "browser",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T19:07:15.766Z",
+      "durationMs": 59759,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 17,
+        "cpu": 44.7,
+        "free": 18.96
+      },
+      "samples": 57,
+      "avgCPU": 33.7,
+      "peakCPU": 81.2,
+      "minFreeGiB": 18.12
+    },
+    {
+      "tag": "browser2",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T19:08:49.106Z",
+      "durationMs": 57779,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 17,
+        "cpu": 12.7,
+        "free": 18.79
+      },
+      "samples": 55,
+      "avgCPU": 32.7,
+      "peakCPU": 82.3,
+      "minFreeGiB": 17.98
+    }
+  ]
+}

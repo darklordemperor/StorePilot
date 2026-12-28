@@ -60,6 +60,9 @@ jobs:
       - name: Install workspace dependencies
         run: npm ci --include=dev
 
+      - name: Check imports, critical-path coverage, mutations and production dependencies
+        run: npm run quality:check
+
       - name: Prepare Compose configuration
         run: npm run setup:env
 
@@ -124,7 +127,7 @@ jobs:
 
   containers:
     needs: verify
-    name: Build Docker images and scan dependencies
+    name: Build images and check recovery and monitoring
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -166,9 +169,3 @@ jobs:
           docker compose --profile logging run --rm --no-deps --entrypoint promtool -v ./monitoring/prometheus-alerts.test.yml:/etc/prometheus/alerts.test.yml:ro prometheus test rules /etc/prometheus/alerts.test.yml
           docker compose --profile logging run --rm --no-deps alloy validate /etc/alloy/config.alloy
           docker compose --profile logging run --rm --no-deps loki -config.file=/etc/loki/local-config.yaml -verify-config
-
-      # Reports only, because Prisma is pinned at 7.7.0 and its command-line tool
-      # has known advisories. Make this step required once Prisma can be upgraded.
-      - name: Scan production dependencies
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high

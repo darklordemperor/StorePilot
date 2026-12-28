@@ -804,3 +804,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Enforce 90% lines, functions and branches for the focused suite. Detect all ten intentional changes without touching source files. Include focused tests in LCOV.
 - All 11 focused tests passed with 100% lines, functions and branches across five exercised modules. All 10 mutations were detected. The combined LCOV run passed 36 tests, with 99.40% lines, 92.52% branches and 93.75% functions in loaded files. [Change log](docs/performance/qual-03-10.md#qual-09)
+
+### [x] QUAL-10 — Require the quality checks in CI
+
+- Acceptance: Provide one local command, fail the verify job on quality regressions or high and critical production advisories, and document how to reproduce the checks.
+- Local quality:check, security:check and verify passed. Security covered 103 unit and 17 database tests. Verify covered 358 backend and 25 frontend tests. Seven selected browser scenarios passed. No hosted CI result is claimed. [Change log](docs/performance/qual-03-10.md#qual-10)
