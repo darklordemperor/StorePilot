@@ -789,3 +789,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Preserve HTTP status, code, route and error ID. Do not consume successful downloads.
 - All eight quality tests passed, including malformed bodies, header correlation, successful JSON and CSV. Frontend TypeScript passed. [Change log](docs/performance/qual-03-10.md#qual-06)
+
+### [x] QUAL-07 — Remediate audited runtime dependencies with Prisma pinned
+
+- Acceptance: Reduce npm audit --omit=dev to zero high or critical findings for the workspace and standalone backend. Preserve Prisma 7.7.0.
+- Clean workspace install, Prisma generation and backend typecheck passed. The workspace and backend production audits each reported zero findings. Development-only advisories are outside this result. [Change log](docs/performance/qual-03-10.md#qual-07)

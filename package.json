@@ -39,5 +39,18 @@
     "concurrently": "^10.0.3",
     "lighthouse": "12.8.2",
     "playwright": "1.65.1"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.3",
+      "effect": "3.22.6"
+    },
+    "@prisma/dev": {
+      "@hono/node-server": "2.2.0",
+      "valibot": "1.6.0"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }
