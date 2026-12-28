@@ -1,0 +1,787 @@
+{
+  "units": "Host CPU percent, free RAM GiB, elapsed seconds. Incomplete gate stopped at host threshold.",
+  "measurements": [
+    {
+      "summary": {
+        "tag": "build",
+        "code": 0,
+        "stopped": false,
+        "start": "2026-12-28T16:27:02.772Z",
+        "durationMs": 28280,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 18.1,
+          "free": 19.17
+        },
+        "samples": 26,
+        "avgCPU": 47.7,
+        "peakCPU": 84.6,
+        "minFreeGiB": 17.14
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 18.1,
+          "free": 19.17
+        },
+        {
+          "sec": 2,
+          "cpu": 28.7,
+          "free": 19.09
+        },
+        {
+          "sec": 3,
+          "cpu": 30.7,
+          "free": 19.03
+        },
+        {
+          "sec": 4,
+          "cpu": 34.9,
+          "free": 18.97
+        },
+        {
+          "sec": 5,
+          "cpu": 28.1,
+          "free": 18.8
+        },
+        {
+          "sec": 6,
+          "cpu": 36.8,
+          "free": 18.78
+        },
+        {
+          "sec": 7,
+          "cpu": 34.6,
+          "free": 18.76
+        },
+        {
+          "sec": 8,
+          "cpu": 31.2,
+          "free": 18.65
+        },
+        {
+          "sec": 9,
+          "cpu": 40.9,
+          "free": 18.6
+        },
+        {
+          "sec": 10,
+          "cpu": 36.7,
+          "free": 18.44
+        },
+        {
+          "sec": 11,
+          "cpu": 41.7,
+          "free": 18.4
+        },
+        {
+          "sec": 12,
+          "cpu": 33.3,
+          "free": 18.36
+        },
+        {
+          "sec": 13,
+          "cpu": 38.8,
+          "free": 18.33
+        },
+        {
+          "sec": 14,
+          "cpu": 38,
+          "free": 18.25
+        },
+        {
+          "sec": 15,
+          "cpu": 31.2,
+          "free": 18.08
+        },
+        {
+          "sec": 16,
+          "cpu": 49.9,
+          "free": 17.83
+        },
+        {
+          "sec": 17,
+          "cpu": 71.7,
+          "free": 17.21
+        },
+        {
+          "sec": 18,
+          "cpu": 84.6,
+          "free": 17.14
+        },
+        {
+          "sec": 19,
+          "cpu": 82.7,
+          "free": 17.33
+        },
+        {
+          "sec": 20,
+          "cpu": 84.1,
+          "free": 17.35
+        },
+        {
+          "sec": 21,
+          "cpu": 59.9,
+          "free": 17.31
+        },
+        {
+          "sec": 22,
+          "cpu": 51.7,
+          "free": 17.78
+        },
+        {
+          "sec": 23,
+          "cpu": 34.5,
+          "free": 18.39
+        },
+        {
+          "sec": 24,
+          "cpu": 43.7,
+          "free": 18.43
+        },
+        {
+          "sec": 25,
+          "cpu": 49.2,
+          "free": 18.38
+        },
+        {
+          "sec": 26,
+          "cpu": 69.9,
+          "free": 18.14
+        },
+        {
+          "sec": 27,
+          "cpu": 72.6,
+          "free": 17.57
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "export",
+        "code": 0,
+        "stopped": false,
+        "start": "2026-12-28T16:25:36.671Z",
+        "durationMs": 6173,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 21.3,
+          "free": 23.63
+        },
+        "samples": 4,
+        "avgCPU": 37.2,
+        "peakCPU": 50.3,
+        "minFreeGiB": 23.36
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 21.3,
+          "free": 23.63
+        },
+        {
+          "sec": 2,
+          "cpu": 24.8,
+          "free": 23.54
+        },
+        {
+          "sec": 3,
+          "cpu": 33.5,
+          "free": 23.48
+        },
+        {
+          "sec": 4,
+          "cpu": 50.3,
+          "free": 23.42
+        },
+        {
+          "sec": 5,
+          "cpu": 40.2,
+          "free": 23.36
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "gate",
+        "code": 1,
+        "stopped": true,
+        "start": "2026-12-28T16:28:22.765Z",
+        "durationMs": 32292,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 28.1,
+          "free": 21.43
+        },
+        "samples": 30,
+        "avgCPU": 60.4,
+        "peakCPU": 100,
+        "minFreeGiB": 17.98
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 28.1,
+          "free": 21.43
+        },
+        {
+          "sec": 2,
+          "cpu": 55.5,
+          "free": 21.28
+        },
+        {
+          "sec": 3,
+          "cpu": 30.2,
+          "free": 21.19
+        },
+        {
+          "sec": 4,
+          "cpu": 25.9,
+          "free": 21.22
+        },
+        {
+          "sec": 5,
+          "cpu": 16.6,
+          "free": 21.22
+        },
+        {
+          "sec": 6,
+          "cpu": 32.2,
+          "free": 21.17
+        },
+        {
+          "sec": 7,
+          "cpu": 28.5,
+          "free": 21.05
+        },
+        {
+          "sec": 8,
+          "cpu": 52.9,
+          "free": 20.88
+        },
+        {
+          "sec": 9,
+          "cpu": 67.4,
+          "free": 20.85
+        },
+        {
+          "sec": 10,
+          "cpu": 66.6,
+          "free": 20.58
+        },
+        {
+          "sec": 11,
+          "cpu": 75.5,
+          "free": 20.34
+        },
+        {
+          "sec": 12,
+          "cpu": 53.9,
+          "free": 19.93
+        },
+        {
+          "sec": 13,
+          "cpu": 64.7,
+          "free": 19.88
+        },
+        {
+          "sec": 14,
+          "cpu": 59.8,
+          "free": 19.8
+        },
+        {
+          "sec": 15,
+          "cpu": 56.3,
+          "free": 19.93
+        },
+        {
+          "sec": 16,
+          "cpu": 52.2,
+          "free": 19.85
+        },
+        {
+          "sec": 17,
+          "cpu": 55.4,
+          "free": 19.54
+        },
+        {
+          "sec": 18,
+          "cpu": 50.6,
+          "free": 19.65
+        },
+        {
+          "sec": 19,
+          "cpu": 80,
+          "free": 19.58
+        },
+        {
+          "sec": 20,
+          "cpu": 63.5,
+          "free": 19.49
+        },
+        {
+          "sec": 21,
+          "cpu": 53.8,
+          "free": 19.32
+        },
+        {
+          "sec": 22,
+          "cpu": 53.6,
+          "free": 19.19
+        },
+        {
+          "sec": 23,
+          "cpu": 56.5,
+          "free": 18.72
+        },
+        {
+          "sec": 24,
+          "cpu": 70.2,
+          "free": 18.35
+        },
+        {
+          "sec": 26,
+          "cpu": 63.6,
+          "free": 18.23
+        },
+        {
+          "sec": 27,
+          "cpu": 43.9,
+          "free": 17.98
+        },
+        {
+          "sec": 28,
+          "cpu": 87.1,
+          "free": 18.92
+        },
+        {
+          "sec": 29,
+          "cpu": 100,
+          "free": 18.79
+        },
+        {
+          "sec": 30,
+          "cpu": 97.2,
+          "free": 18.76
+        },
+        {
+          "sec": 31,
+          "cpu": 99.8,
+          "free": 18.3
+        },
+        {
+          "sec": 32,
+          "cpu": 100,
+          "free": 18.23
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "green",
+        "code": 0,
+        "stopped": false,
+        "start": "2026-12-28T16:25:00.580Z",
+        "durationMs": 6768,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 11.9,
+          "free": 23.87
+        },
+        "samples": 5,
+        "avgCPU": 29.6,
+        "peakCPU": 70.4,
+        "minFreeGiB": 23.61
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 11.9,
+          "free": 23.87
+        },
+        {
+          "sec": 2,
+          "cpu": 21.7,
+          "free": 23.78
+        },
+        {
+          "sec": 3,
+          "cpu": 15.1,
+          "free": 23.74
+        },
+        {
+          "sec": 4,
+          "cpu": 19.9,
+          "free": 23.67
+        },
+        {
+          "sec": 5,
+          "cpu": 20.7,
+          "free": 23.62
+        },
+        {
+          "sec": 6,
+          "cpu": 70.4,
+          "free": 23.61
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "negative",
+        "code": 1,
+        "stopped": false,
+        "start": "2026-12-28T16:28:12.967Z",
+        "durationMs": 6066,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 37,
+          "free": 21.52
+        },
+        "samples": 4,
+        "avgCPU": 28.2,
+        "peakCPU": 47.6,
+        "minFreeGiB": 21.37
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 37,
+          "free": 21.52
+        },
+        {
+          "sec": 2,
+          "cpu": 47.6,
+          "free": 21.37
+        },
+        {
+          "sec": 3,
+          "cpu": 26.2,
+          "free": 21.43
+        },
+        {
+          "sec": 4,
+          "cpu": 20.2,
+          "free": 21.43
+        },
+        {
+          "sec": 5,
+          "cpu": 18.7,
+          "free": 21.48
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "red",
+        "code": 1,
+        "stopped": false,
+        "start": "2026-12-28T16:22:58.620Z",
+        "durationMs": 6099,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 6.4,
+          "free": 24.08
+        },
+        "samples": 4,
+        "avgCPU": 19.8,
+        "peakCPU": 31.3,
+        "minFreeGiB": 23.86
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 6.4,
+          "free": 24.08
+        },
+        {
+          "sec": 2,
+          "cpu": 16.7,
+          "free": 24
+        },
+        {
+          "sec": 3,
+          "cpu": 14.7,
+          "free": 23.97
+        },
+        {
+          "sec": 4,
+          "cpu": 16.5,
+          "free": 23.95
+        },
+        {
+          "sec": 5,
+          "cpu": 31.3,
+          "free": 23.86
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "schema",
+        "code": 0,
+        "stopped": false,
+        "start": "2026-12-28T16:27:34.612Z",
+        "durationMs": 5219,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 31.3,
+          "free": 20.35
+        },
+        "samples": 3,
+        "avgCPU": 23.1,
+        "peakCPU": 30.3,
+        "minFreeGiB": 20.33
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 31.3,
+          "free": 20.35
+        },
+        {
+          "sec": 2,
+          "cpu": 30.3,
+          "free": 20.4
+        },
+        {
+          "sec": 3,
+          "cpu": 20,
+          "free": 20.38
+        },
+        {
+          "sec": 4,
+          "cpu": 19.1,
+          "free": 20.33
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "sinks",
+        "code": 0,
+        "stopped": false,
+        "start": "2026-12-28T16:26:48.736Z",
+        "durationMs": 8982,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 43.6,
+          "free": 18.21
+        },
+        "samples": 7,
+        "avgCPU": 47.1,
+        "peakCPU": 57.7,
+        "minFreeGiB": 17.49
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 43.6,
+          "free": 18.21
+        },
+        {
+          "sec": 2,
+          "cpu": 45.6,
+          "free": 18.1
+        },
+        {
+          "sec": 3,
+          "cpu": 57.7,
+          "free": 17.55
+        },
+        {
+          "sec": 4,
+          "cpu": 44.8,
+          "free": 17.49
+        },
+        {
+          "sec": 5,
+          "cpu": 47.9,
+          "free": 17.79
+        },
+        {
+          "sec": 6,
+          "cpu": 41,
+          "free": 17.64
+        },
+        {
+          "sec": 7,
+          "cpu": 44.3,
+          "free": 17.91
+        },
+        {
+          "sec": 8,
+          "cpu": 48.5,
+          "free": 18.22
+        }
+      ]
+    },
+    {
+      "summary": {
+        "tag": "type",
+        "code": 0,
+        "stopped": false,
+        "start": "2026-12-28T16:25:12.679Z",
+        "durationMs": 18658,
+        "totalGiB": 47.77,
+        "before": {
+          "sec": 1,
+          "cpu": 8.4,
+          "free": 23.89
+        },
+        "samples": 17,
+        "avgCPU": 24.5,
+        "peakCPU": 34.1,
+        "minFreeGiB": 22.79
+      },
+      "samples": [
+        {
+          "sec": 1,
+          "cpu": 8.4,
+          "free": 23.89
+        },
+        {
+          "sec": 2,
+          "cpu": 30.1,
+          "free": 23.77
+        },
+        {
+          "sec": 3,
+          "cpu": 19.7,
+          "free": 23.65
+        },
+        {
+          "sec": 4,
+          "cpu": 27.9,
+          "free": 23.49
+        },
+        {
+          "sec": 5,
+          "cpu": 34.1,
+          "free": 23.47
+        },
+        {
+          "sec": 6,
+          "cpu": 29.6,
+          "free": 23.4
+        },
+        {
+          "sec": 7,
+          "cpu": 31.2,
+          "free": 23.25
+        },
+        {
+          "sec": 8,
+          "cpu": 23.8,
+          "free": 23.16
+        },
+        {
+          "sec": 9,
+          "cpu": 18.5,
+          "free": 23.13
+        },
+        {
+          "sec": 10,
+          "cpu": 16.7,
+          "free": 23.06
+        },
+        {
+          "sec": 11,
+          "cpu": 25.3,
+          "free": 22.98
+        },
+        {
+          "sec": 12,
+          "cpu": 19.1,
+          "free": 22.93
+        },
+        {
+          "sec": 13,
+          "cpu": 18.2,
+          "free": 22.92
+        },
+        {
+          "sec": 14,
+          "cpu": 20.7,
+          "free": 22.91
+        },
+        {
+          "sec": 15,
+          "cpu": 17.8,
+          "free": 22.88
+        },
+        {
+          "sec": 16,
+          "cpu": 32.4,
+          "free": 22.84
+        },
+        {
+          "sec": 17,
+          "cpu": 29.2,
+          "free": 22.8
+        },
+        {
+          "sec": 18,
+          "cpu": 22,
+          "free": 22.79
+        }
+      ]
+    }
+  ],
+  "hosted": [
+    {
+      "run": 52339929970,
+      "job": 161880369390,
+      "artifact": 18069350844,
+      "vmstat": {
+        "samples": 51,
+        "peakCpuPercent": 71,
+        "minFreeMiB": 9230
+      },
+      "unitPassed": 102,
+      "databasePassed": 17,
+      "negativeFailure": "invalid-config-fixture",
+      "cleanup": [
+        true,
+        true
+      ]
+    },
+    {
+      "run": 52341371771,
+      "job": 161885300346,
+      "artifact": 18070256126,
+      "vmstat": {
+        "samples": 46,
+        "peakCpuPercent": 75,
+        "minFreeMiB": 9140
+      },
+      "verify": {
+        "job": 161886429836,
+        "vmstat": {
+          "samples": 238,
+          "peakCpuPercent": 89,
+          "minFreeMiB": 7514
+        },
+        "backend": 358,
+        "frontend": 25,
+        "http": 97,
+        "browser": 33
+      },
+      "unitPassed": 103,
+      "databasePassed": 17,
+      "negativeFailure": "invalid-config-fixture",
+      "cleanup": [
+        true,
+        true
+      ]
+    }
+  ]
+}

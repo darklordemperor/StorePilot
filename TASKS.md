@@ -456,3 +456,35 @@ Seasonal Small and Medium passed interruption, replay, reconciliation and dump/r
 - Acceptance: verify access boundaries, reconcile each store, publish sanitized latency and throughput per operation, and prove the CI check fails on a deliberately inconsistent fixture. Run the pilot in CI and larger profiles on dedicated runners.
 
 Local gate passed, including 162/162 checks across six users, two stores and three roles. Injecting a THB 1 discrepancy made the same command exit 1 for both sale and refund invariants. [Results](docs/performance/data-tenant.json) · [CI configuration](.github/workflows/performance.yml) · [Detailed log](docs/performance/data-06-10.md). Hosted CI and dedicated runner execution still pending.
+
+## Security Hardening & Access Control
+
+### [x] SEC-06 — Input validation and data sanitization (P1)
+
+- Inventory write DTOs and query parameters for orders, purchases, reports and inventory. Align nested validation, pagination bounds and documented field lengths. Keep business rules in services.
+- Acceptance: table-driven tests cover missing, excessive and valid boundary values, invalid decimals and unsupported nested fields. Confirm rejected requests leave stock and sales unchanged and preserve the shared error envelope. Run OpenAPI sync.
+- Verified in [SEC-06–10](docs/performance/sec-06-10.md). 20 DTO cases including valid 3.3333 and rejected 1.12501 sale prices plus PostgreSQL snapshots for rejected writes and the five-field response. Backend build and OpenAPI sync passed. Full HTTP regression improved from 96/97 to 97/97 with the original partial-refund test unchanged.
+
+### [x] SEC-07 — File uploads and storage (P1)
+
+- Review product images and avatars across local storage and S3-compatible storage. Enforce decoded format, byte and pixel ceilings, generated names and resource ownership. Define cleanup after replacement and failed writes.
+- Acceptance: use local test fixtures for valid, incorrectly labelled, oversized and unreadable images. Assert denied uploads create no object, interrupted replacement preserves the prior object and an unrelated store cannot change it.
+- Verified in [SEC-06–10](docs/performance/sec-06-10.md). Local Sharp fixtures, three-variant rollback and cross-store denial passed. S3 calls were intercepted with a mock. No live bucket was used.
+
+### [x] SEC-08 — Sensitive data protection and log redaction (P1)
+
+- Trace public user selections, HTTP logs, exception logs, traces, analytics and exports. Centralize redaction for authorization headers, cookies, reset data, API credentials and personal fields while keeping correlation IDs.
+- Acceptance: synthetic canaries are absent from captured success and failure logs, spans, metrics and response fixtures. Verify public serializers omit passwordHash and staff exports only include approved fields.
+- Verified in [SEC-06–10](docs/performance/sec-06-10.md). Pino, HTTP 200/403/500, span and metric canaries, public selection and staff versus manager CSV checks passed.
+
+### [x] SEC-09 — Security audit trail and incident detection (P1)
+
+- Map role changes, session revocation, key rotation and repeated authorization failures to existing audit and monitoring facilities. Define actor, store, action, outcome, time and request ID fields, access rules and retention.
+- Acceptance: prove audit visibility is tenant-scoped and ordinary users cannot mutate entries. Test a local alert firing and resolving with bounded labels and no credentials. Document triage, ownership and escalation.
+- Verified in [SEC-06–10](docs/performance/sec-06-10.md). Scoped owner reads, foreign-store filtering, staff denial and unchanged records passed. Promtool confirmed firing at 5m and resolution at 12m.
+
+### [x] SEC-10 — Automated security regression testing and CI (P1)
+
+- Bundle the focused checks, disposable PostgreSQL suite, configuration tests and redaction fixtures into a repeatable command and CI job with minimal permissions and sanitized reports.
+- Acceptance: a clean run succeeds, a deliberate failure in an isolated fixture makes the gate fail, teardown runs on either outcome and reports contain no test secrets. Record local and hosted CI evidence separately.
+- Verified in [SEC-06–10](docs/performance/sec-06-10.md). Hosted run [52341371771](https://github.com/darklordemperor/StorePilot/actions/runs/52341371771/job/161885300346) passed 103 unit and 17 database tests. Both scenarios cleaned up and both JSON reports were inspected. Local focused rerun passed 28/28 after 16/28, plus 33/33. The local full gate stopped at the CPU threshold.

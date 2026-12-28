@@ -534,3 +534,9 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded. `PATCH /api/products/:id/restore` and `PATCH /api/branches/:id/restore` bring a record back; only owners can use them.
 - Branches and products with outstanding purchase quantities must receive them before archival. A branch with purchase history stays linked to its store.
 - A store with protected inventory or sales history returns `409` when deleted.
+
+## Security regression checks
+
+After installing the workspace dependencies, run `npm.cmd run security:check` from the root with Docker available. The [security gate](scripts/security-check.mjs) runs checks sequentially, starts an isolated loopback PostgreSQL container, checks Prometheus rules, generates Prisma, applies migrations, runs Jest and database tests, builds the API and checks OpenAPI. It writes a sanitized summary to `output/security/results.json`. Use `npm.cmd run security:check -- --fail-fixture` to exercise the expected nonzero configuration failure and inspect `output/security/negative.json`. These commands use a temporary database and may pull the pinned images. See [SEC-06–10 changes, approval boundaries and triage](docs/performance/sec-06-10.md).
+
+Write requests for sale creation, draft lines, purchase creation and receiving, and inventory creation and updates reject extra fields. Error paths use route templates and omit query strings. Staff and scoped API keys receive a blank customer cell in sales CSV exports. Only owners can read the activity log. Store owners see error records for their own store, and unscoped owners retain global visibility.
