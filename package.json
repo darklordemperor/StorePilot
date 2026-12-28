@@ -31,7 +31,8 @@
     "security:check": "node scripts/security-check.mjs",
     "verify": "npm run db:generate && npm run typecheck && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",
     "docker:up": "docker compose up --build",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs && node scripts/check-boundaries.mjs"
   },
   "devDependencies": {
     "@types/passport-jwt": "^4.0.1",

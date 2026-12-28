@@ -794,3 +794,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Reduce npm audit --omit=dev to zero high or critical findings for the workspace and standalone backend. Preserve Prisma 7.7.0.
 - Clean workspace install, Prisma generation and backend typecheck passed. The workspace and backend production audits each reported zero findings. Development-only advisories are outside this result. [Change log](docs/performance/qual-03-10.md#qual-07)
+
+### [x] QUAL-08 — Enforce TypeScript import boundaries
+
+- Acceptance: Reject cross-application imports and dependency reversals with file and line diagnostics. Test valid imports, invalid imports and syntax errors.
+- Nine fixtures passed. The scanner checked 340 production files and reported zero violations. [Change log](docs/performance/qual-03-10.md#qual-08)
