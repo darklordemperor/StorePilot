@@ -784,3 +784,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Validate the session, registration and profile responses before storing them. Reject malformed roles and tokens, and discard extra fields.
 - Valid roles, profile projection, missing or invalid fields, credential rejection and confirmation cases passed. [Change log](docs/performance/qual-03-10.md#qual-05)
+
+### [x] QUAL-06 — Unify API errors for JSON and CSV requests
+
+- Acceptance: Preserve HTTP status, code, route and error ID. Do not consume successful downloads.
+- All eight quality tests passed, including malformed bodies, header correlation, successful JSON and CSV. Frontend TypeScript passed. [Change log](docs/performance/qual-03-10.md#qual-06)

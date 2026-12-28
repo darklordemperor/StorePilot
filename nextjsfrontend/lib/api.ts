@@ -1,3 +1,4 @@
+import { ensureSuccess } from "./api-error";
 import { parseAuthUser, parseRegistration, parseSession } from "./auth-response";
 import type { AuthResponse, LoginInput, RegisterInput } from "./auth";
 import { notifyResourceMutation, readResource } from "./resource-cache";
@@ -18,17 +19,7 @@ type ApiOptions = RequestInit & {
   cacheRead?: boolean;
 };
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code?: string,
-    readonly path?: string,
-    readonly reference?: string,
-  ) {
-    super(message);
-  }
-}
+export { ApiError } from "./api-error";
 
 export type PaginationQuery = {
   limit?: number;
@@ -125,17 +116,8 @@ async function fetchResource<T>(path: string, options: RequestInit, accessToken?
     }
   });
 
-  const payload = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const message =
-      typeof payload?.message === "string"
-        ? payload.message
-        : Array.isArray(payload?.message)
-          ? payload.message.join(", ")
-        : "Request failed";
-    throw new ApiError(message, response.status, payload?.code, payload?.path, response.headers.get("X-Error-Id") ?? undefined);
-  }
+  await ensureSuccess(response);
+  const payload: unknown = await response.json().catch(() => null);
 
   if (accessToken && options.method && options.method !== "GET") {
     notifyResourceMutation(path);
@@ -360,16 +342,7 @@ export const api = {
     const response = await fetch(`${API_URL}/sales-orders/report/stream?${params}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => null);
-      throw new ApiError(
-        typeof payload?.message === "string" ? payload.message : "Request failed",
-        response.status,
-        payload?.code,
-        payload?.path,
-        response.headers.get("X-Error-Id") ?? undefined,
-      );
-    }
+    await ensureSuccess(response);
     return response.blob();
   },
   stockTransfers(accessToken: string, query?: PaginationQuery) {

@@ -1,3 +1,4 @@
+import { ensureSuccess, ApiError } from "../lib/api-error.ts";
 import { parseSession, parseRegistration, parseAuthUser } from "../lib/auth-response.ts";
 import { orderSubtotal } from "../app/dashboard/sales-orders/order-line-data.ts";
 import { splitAmounts, usesGiftCard } from "../app/dashboard/sales-orders/order-payment.ts";
@@ -49,4 +50,20 @@ test("invalid credentials and malformed profiles fail before entering client sta
   }
   assert.throws(() => parseSession({ accessToken: " ", user }), TypeError);
   assert.throws(() => parseRegistration({ confirmationRequired: false }), TypeError);
+});
+
+test("HTTP status and error reference survive malformed or mixed API bodies", async () => {
+  const error = Response.json({ statusCode: 200, message: ["bad", 4, null, "field"], code: "INVALID", path: "/sale?token=secret" },
+    { status: 400, headers: { "X-Error-Id": "ref" } });
+  await assert.rejects(ensureSuccess(error), { name: "ApiError", status: 400, message: "bad, field", code: "INVALID", path: "/sale", reference: "ref" });
+  await assert.rejects(ensureSuccess(new Response("<html>", {status: 502})), {message: "Request failed", status: 502});
+  await assert.rejects(ensureSuccess(Response.json({message: "Denied"}, {status: 403})), ApiError);
+});
+
+test("checking a successful response does not consume JSON or CSV", async () => {
+  for (const body of ["{}", "one,two"]) {
+    const response = new Response(body);
+    await ensureSuccess(response);
+    assert.equal(await response.text(), body);
+  }
 });
