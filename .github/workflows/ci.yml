@@ -13,7 +13,10 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
   verify:
+    needs: security
     name: Verify and test PostgreSQL
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -50,6 +53,10 @@ jobs:
           node-version: '22'
           cache: npm
 
+      - name: Sample runner CPU and free memory every two seconds
+        run: |
+          nohup vmstat -n 2 > "$RUNNER_TEMP/security.vmstat" 2>/dev/null </dev/null &
+          echo "$!" > "$RUNNER_TEMP/security.pid"
       - name: Install workspace dependencies
         run: npm ci --include=dev
 
@@ -63,7 +70,7 @@ jobs:
         run: npm run verify
 
       - name: Enforce backend test coverage thresholds
-        run: npm --workspace nestbackend run test:cov -- --coverageReporters=text-summary
+        run: npm --workspace nestbackend run test:cov -- --runInBand --coverageReporters=text-summary
 
       - name: Generate frontend unit test coverage (LCOV)
         run: npm run test:frontend:cov
@@ -109,7 +116,14 @@ jobs:
           path: output/playwright-ci
           if-no-files-found: ignore
 
+      - name: Summarize runner resource usage
+        if: always()
+        run: |
+          kill "$(cat "$RUNNER_TEMP/security.pid")" || true
+          awk 'NR>3 {c=100-$15; if(c>peak) peak=c; if(!low||$4<low) low=$4; n++} END {print "samples",n,"peak CPU %",peak+0,"minimum free MiB",int(low/1024)}' "$RUNNER_TEMP/security.vmstat"
+
   containers:
+    needs: verify
     name: Build Docker images and scan dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 20
