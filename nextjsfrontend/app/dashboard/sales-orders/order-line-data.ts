@@ -25,3 +25,8 @@ export function priceOrderLines(lines: OrderLine[], products: ReadonlyMap<string
     };
   });
 }
+
+/** Sum the already-rounded minor units used by both editors. */
+export function orderSubtotal(lines: readonly { cents: number }[]) {
+  return lines.reduce((sum, line) => sum + line.cents, 0) / 100;
+}

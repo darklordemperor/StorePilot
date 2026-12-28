@@ -1,3 +1,4 @@
+import { splitAmounts, usesGiftCard } from "./order-payment";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -25,7 +26,7 @@ import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { calculateOrderTotals, maxPointsFor } from "@/lib/draft-totals";
 import { getServerPlatformOs, readClientPlatformOs, subscribePlatformOs } from "@/lib/platform-shortcut";
-import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
+import { emptyOrderLine, type OrderLine, orderSubtotal, priceOrderLines } from "./order-line-data";
 import { isCartGone, toHeldForm, useHeldCarts } from "./use-held-carts";
 import { useOrderProducts } from "./use-order-products";
 import { usePromoDiscount } from "./use-promo-discount";
@@ -139,7 +140,7 @@ export function useNewOrderModel({
   const storeNames = new Map(stores.map((store) => [store.id, store.name]));
   const pricedLines = priceOrderLines(form.lines, products, form.status === "COMPLETED");
   const uniqueProducts = new Set(form.lines.map((line) => line.productId));
-  const subtotal = pricedLines.reduce((sum, item) => sum + item.cents, 0) / 100;
+  const subtotal = orderSubtotal(pricedLines);
   const promoCode = form.promoCode.trim();
   const promo = usePromoDiscount(branch?.storeId, promoCode, subtotal);
   const hasSelectedItems = form.lines.some((line) => Boolean(line.productId));
@@ -202,13 +203,9 @@ export function useNewOrderModel({
     taxRate: taxRateValue,
     taxInclusive,
   });
-  const secondaryAmount = form.splitPayment
-    ? Math.max(0, Math.round((Number(form.secondaryPaymentAmount) || 0) * 100) / 100)
-    : 0;
-  const primaryAmount = Math.round((totals.totalAmount - secondaryAmount) * 100) / 100;
-  // Split amounts must match the server's total, so the promo code has to be checked first.
-  const validSplit =
-    !form.splitPayment || (secondaryAmount > 0 && primaryAmount > 0 && !promo.isChecking && !promo.error);
+  const { primaryAmount, secondaryAmount, validSplit } = splitAmounts(
+    totals.totalAmount, form.splitPayment, form.secondaryPaymentAmount, !promo.isChecking && !promo.error,
+  );
   const canSubmit =
     branch &&
     form.orderNumber.trim() &&
@@ -292,7 +289,7 @@ export function useNewOrderModel({
         customerId: customerId || undefined,
         paymentMethod: form.paymentMethod,
         payments:
-          form.splitPayment && secondaryAmount > 0 && primaryAmount > 0
+          form.splitPayment && validSplit
             ? [
                 { method: form.paymentMethod, amount: primaryAmount },
                 { method: form.secondaryPaymentMethod, amount: secondaryAmount },
@@ -323,9 +320,8 @@ export function useNewOrderModel({
     }
   }
 
+  const needsGiftCard = usesGiftCard(form);
   useEffect(() => {
-    const needsGiftCard =
-      form.paymentMethod === "GIFT_CARD" || (form.splitPayment && form.secondaryPaymentMethod === "GIFT_CARD");
     const code = form.giftCardCode.trim();
     if (!needsGiftCard || !code || !branch?.storeId || !auth?.accessToken) {
       return;
@@ -353,9 +349,7 @@ export function useNewOrderModel({
     auth?.accessToken,
     branch?.storeId,
     form.giftCardCode,
-    form.paymentMethod,
-    form.splitPayment,
-    form.secondaryPaymentMethod,
+    needsGiftCard,
     t,
   ]);
 
@@ -417,6 +411,7 @@ export function useNewOrderModel({
     handleQuickScan,
     submit,
     paymentFields: {
+      needsGiftCard,
       t,
       form,
       setForm,

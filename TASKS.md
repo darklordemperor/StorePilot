@@ -774,3 +774,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Reduce the four largest function scores below 40, separate panel rendering from page state and preserve form payloads.
 - TypeScript passed after sharing the customer pagination constant. Two product update cases passed. Frontend lint reported three unused bindings, removed before commit. [Change log](docs/performance/qual-03-10.md#qual-03)
+
+### [x] QUAL-04 — Share checkout and draft payment rules
+
+- Acceptance: Use a single subtotal function in both editors and a single gift-card predicate for display and lookup. Cover invalid and pending splits.
+- Unit cases passed for cent rounding, zero and excessive splits, pending promotions and the secondary gift-card switch. [Change log](docs/performance/qual-03-10.md#qual-04)

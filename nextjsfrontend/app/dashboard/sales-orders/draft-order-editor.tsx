@@ -7,7 +7,7 @@ import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ApiError, type SalesOrderDetail, type UpdateDraftItemsInput } from "@/lib/api";
 import { estimateDraftTotals } from "@/lib/draft-totals";
 import { OrderItemsEditor, orderSecondaryButton } from "./order-items-editor";
-import { emptyOrderLine, type OrderLine, priceOrderLines } from "./order-line-data";
+import { emptyOrderLine, type OrderLine, orderSubtotal, priceOrderLines } from "./order-line-data";
 import { OrderPriceSummary } from "./order-price-summary";
 import { useOrderProducts } from "./use-order-products";
 
@@ -31,7 +31,7 @@ export function DraftOrderEditor({ order, canRemove, isSaving, onSave, onCancel,
     productIds: lines.filter((line) => !line.savedItem).map((line) => line.productId),
   });
   const pricedLines = priceOrderLines(lines, products);
-  const totals = estimateDraftTotals(order, pricedLines.reduce((sum, line) => sum + line.cents, 0) / 100);
+  const totals = estimateDraftTotals(order, orderSubtotal(pricedLines));
   const draftChanged = error instanceof ApiError && error.code === "DRAFT_ORDER_CHANGED";
   const canSave = !draftChanged && pricedLines.every((line) => line.valid);
 

@@ -161,6 +161,7 @@ export function NewOrderEditor(props: Parameters<typeof useNewOrderModel>[0]) {
 }
 
 function PaymentFields({
+  needsGiftCard,
   t,
   form,
   setForm,
@@ -211,7 +212,7 @@ function PaymentFields({
         />
         {t("splitPayment")}
       </label>
-      {form.paymentMethod === "GIFT_CARD" || (form.splitPayment && form.secondaryPaymentMethod === "GIFT_CARD") ? (
+      {needsGiftCard ? (
         <div className="space-y-1">
           <label className="block text-sm font-semibold text-foreground-secondary">
             {t("giftCardCode")}
