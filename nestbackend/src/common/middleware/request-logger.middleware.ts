@@ -14,7 +14,7 @@ import {
 export class RequestLoggerMiddleware implements NestMiddleware {
   private readonly logger = new Logger('HTTP');
   use(
-    req: Request & { requestId?: string },
+    req: Request & { requestId?: string; user?: CurrentUser },
     res: Response,
     next: NextFunction,
   ): void {
@@ -51,7 +51,7 @@ export class RequestLoggerMiddleware implements NestMiddleware {
           req.method,
           route,
           statusCode,
-          req.user as CurrentUser | undefined,
+          req.user,
           Object.hasOwn(req.body ?? {}, 'role'),
         ),
         requestId: id,
