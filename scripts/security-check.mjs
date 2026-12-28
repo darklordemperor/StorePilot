@@ -50,6 +50,8 @@ function run(bin, args) {
       /\b(?:TS\d{4}|P\d{4}|(?:Expected|Received): \d+|\d+ failed)\b/g,
     ))
       console.error(match[0]);
+    for (const match of text.matchAll(/\b[\w-]+\.e2e-spec\.ts:\d+:\d+|ECONNRESET/g))
+      console.error(match[0]);
     throw Error(phase);
   }
   return text;
