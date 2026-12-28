@@ -779,3 +779,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Use a single subtotal function in both editors and a single gift-card predicate for display and lookup. Cover invalid and pending splits.
 - Unit cases passed for cent rounding, zero and excessive splits, pending promotions and the secondary gift-card switch. [Change log](docs/performance/qual-03-10.md#qual-04)
+
+### [x] QUAL-05 — Validate authentication responses at runtime
+
+- Acceptance: Validate the session, registration and profile responses before storing them. Reject malformed roles and tokens, and discard extra fields.
+- Valid roles, profile projection, missing or invalid fields, credential rejection and confirmation cases passed. [Change log](docs/performance/qual-03-10.md#qual-05)

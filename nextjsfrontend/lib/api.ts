@@ -1,3 +1,4 @@
+import { parseAuthUser, parseRegistration, parseSession } from "./auth-response";
 import type { AuthResponse, LoginInput, RegisterInput } from "./auth";
 import { notifyResourceMutation, readResource } from "./resource-cache";
 
@@ -164,26 +165,26 @@ export const api = {
     );
   },
   register(input: RegisterInput) {
-    return request<AuthResponse | { confirmationRequired: true }>("/auth/register", {
+    return request<unknown>("/auth/register", {
       method: "POST",
       credentials: "include",
       body: JSON.stringify(input),
-    });
+    }).then(parseRegistration);
   },
   login(input: LoginInput) {
-    return request<AuthResponse>("/auth/login", {
+    return request<unknown>("/auth/login", {
       method: "POST",
       credentials: "include",
       body: JSON.stringify(input),
-    });
+    }).then(parseSession);
   },
   /** The refresh token is in a cookie that scripts cannot read. */
   refresh() {
-    return request<AuthResponse>("/auth/refresh", {
+    return request<unknown>("/auth/refresh", {
       method: "POST",
       credentials: "include",
       body: "{}",
-    });
+    }).then(parseSession);
   },
   logout() {
     return request<{ success: boolean }>("/auth/logout", {
@@ -227,32 +228,32 @@ export const api = {
     accessToken: string,
     input: { currentPassword: string; newPassword: string },
   ) {
-    return request<AuthResponse>("/auth/password", {
+    return request<unknown>("/auth/password", {
       method: "PATCH",
       accessToken,
       credentials: "include",
       body: JSON.stringify(input),
-    });
+    }).then(parseSession);
   },
   me(accessToken: string) {
-    return request<AuthResponse["user"]>("/auth/me", { accessToken, cacheRead: false });
+    return request<unknown>("/auth/me", { accessToken, cacheRead: false }).then(parseAuthUser);
   },
   updateProfile(
     accessToken: string,
     input: { name?: string; avatarUrl?: string | null },
   ) {
-    return request<AuthResponse["user"]>("/auth/profile", {
+    return request<unknown>("/auth/profile", {
       method: "PATCH",
       accessToken,
       body: JSON.stringify(input),
-    });
+    }).then(parseAuthUser);
   },
   uploadAvatar(accessToken: string, dataUrl: string) {
-    return request<AuthResponse["user"]>("/auth/avatar", {
+    return request<unknown>("/auth/avatar", {
       method: "POST",
       accessToken,
       body: JSON.stringify({ dataUrl }),
-    });
+    }).then(parseAuthUser);
   },
   /** One page, or every match without a limit. */
   products(accessToken: string, query?: ProductQuery, signal?: AbortSignal) {
