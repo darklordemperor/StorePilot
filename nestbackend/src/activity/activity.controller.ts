@@ -36,7 +36,10 @@ export class ActivityController {
   @ApiOperation({
     summary: 'Inspect recent server API error log entries by X-Error-Id',
   })
-  findApiErrors(@Query() query: ApiErrorLookupQueryDto) {
-    return this.activity.findApiErrors(query);
+  findApiErrors(
+    @Query() query: ApiErrorLookupQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.activity.findApiErrors(query, resolveTenantStoreId(user));
   }
 }

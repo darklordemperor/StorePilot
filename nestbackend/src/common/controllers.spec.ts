@@ -422,7 +422,7 @@ describe('Resource controllers delegation and tenant scoping', () => {
     const actSvc = stubService(['findAll', 'findApiErrors']);
     const act = new ActivityController(actSvc as unknown as ActivityService);
     await act.findAll({}, owner);
-    await act.findApiErrors({ errorId: 'e-1' });
+    await act.findApiErrors({ errorId: 'e-1' }, owner);
 
     const shiftSvc = stubService([
       'findAll',

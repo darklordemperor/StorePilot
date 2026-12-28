@@ -12,6 +12,7 @@ import { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { CurrentUser } from '../../auth/current-user.decorator';
 import { ApiErrorLog } from './api-error-log';
+import { routeName } from '../../metrics/tracing';
 
 type ErrorResponseBody = {
   error?: string;
@@ -39,7 +40,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const code =
       responseBody.code ?? this.toCode(responseBody.error, statusCode);
     const timestamp = new Date().toISOString();
-    const route = (request.route as { path?: unknown } | undefined)?.path;
+    const route = routeName(request);
     const id = randomUUID();
 
     await this.errorLog.write({
@@ -48,7 +49,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
       code,
       statusCode,
       method: request.method,
-      route: typeof route === 'string' ? route : null,
+      route: route === 'unmatched' ? null : route,
+      ...(request.user?.storeId ? { storeId: request.user.storeId } : {}),
+      ...(response.getHeader?.('X-Request-Id')
+        ? { requestId: String(response.getHeader('X-Request-Id')) }
+        : {}),
       userId: request.user?.userId ?? null,
     });
 
@@ -61,7 +66,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         responseBody.error ??
         mappedException.message ??
         'Request failed',
-      path: request.originalUrl ?? request.url,
+      path: route,
       timestamp,
     });
   }

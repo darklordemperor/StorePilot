@@ -1,12 +1,12 @@
+import { startTracing } from './metrics/tracing';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+
 import {
   ExpressAdapter,
   type NestExpressApplication,
 } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import * as classTransformer from 'class-transformer';
-import * as classValidator from 'class-validator';
+import { apiValidation } from './common/api-validation';
 import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
@@ -26,6 +26,7 @@ async function bootstrap() {
       bufferLogs: true,
     },
   );
+  startTracing();
   app.useLogger(app.get(Logger));
 
   app.enableShutdownHooks();
@@ -50,19 +51,12 @@ async function bootstrap() {
     }),
   );
   app.setGlobalPrefix('api');
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      validatorPackage: classValidator,
-      transformerPackage: classTransformer,
-    }),
-  );
+  app.useGlobalPipes(apiValidation);
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({
     origin: process.env.FRONTEND_ORIGIN ?? 'http://localhost:3000',
     credentials: true,
-    exposedHeaders: [API_ERROR_ID_HEADER],
+    exposedHeaders: [API_ERROR_ID_HEADER, 'X-Request-Id', 'X-Trace-Id'],
   });
 
   const swaggerEnabled =

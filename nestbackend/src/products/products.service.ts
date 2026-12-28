@@ -10,7 +10,7 @@ import type { CurrentUser } from '../auth/current-user.decorator';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import {
   deleteReplacedImage,
-  validateAndStoreImage,
+  saveImageReference,
 } from '../common/image-upload.util';
 import { assertStoreAccess } from '../common/tenant-scope';
 import {
@@ -194,17 +194,21 @@ export class ProductsService {
       throw new NotFoundException('Product not found');
     }
     if (user) assertStoreAccess(user, existing.storeId);
-    const storedUrl = await validateAndStoreImage({
-      id,
-      dataUrl,
-      subdir: 'products',
-      publicPrefix: '/api/products/images',
-      label: 'Product image',
-    });
-    const updated = await this.prisma.product.update({
-      where: { id, archivedAt: null },
-      data: { imageUrl: storedUrl },
-    });
+    const updated = await saveImageReference(
+      {
+        id,
+        dataUrl,
+        subdir: 'products',
+        publicPrefix: '/api/products/images',
+        label: 'Product image',
+      },
+      (storedUrl) =>
+        this.prisma.product.update({
+          where: { id, archivedAt: null },
+          data: { imageUrl: storedUrl },
+        }),
+      (imageUrl) => this.prisma.product.count({ where: { imageUrl } }),
+    );
     await deleteReplacedImage({
       id,
       previousUrl: existing.imageUrl,

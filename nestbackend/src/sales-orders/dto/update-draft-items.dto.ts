@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
+  ArrayMaxSize,
   IsArray,
   IsInt,
   IsISO8601,
@@ -39,7 +40,8 @@ export class UpdateDraftItemsDto {
   @IsISO8601({ strict: true })
   updatedAt: string;
 
-  @ApiProperty({ type: [DraftItemDto], minItems: 1 })
+  @ApiProperty({ type: [DraftItemDto], minItems: 1, maxItems: 100 })
+  @ArrayMaxSize(100)
   @IsArray()
   @ArrayNotEmpty()
   @IsObject({ each: true })

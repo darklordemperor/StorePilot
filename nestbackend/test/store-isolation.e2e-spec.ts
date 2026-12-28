@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Server } from 'node:http';
-import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import { type INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { GUARDS_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
+import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
+import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
+import { ROLES_KEY } from '../src/auth/roles.decorator';
+import { RolesGuard } from '../src/auth/roles.guard';
 import { Test } from '@nestjs/testing';
-import * as classTransformer from 'class-transformer';
-import * as classValidator from 'class-validator';
+import { apiValidation } from '../src/common/api-validation';
+import { ApiExceptionFilter } from '../src/common/filters/api-exception.filter';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { Role, StockMovementType } from '../src/generated/prisma/enums';
@@ -15,6 +23,8 @@ const describeWithDatabase = databaseUrl ? describe : describe.skip;
 
 describeWithDatabase('Store isolation (e2e)', () => {
   let app: INestApplication;
+  let logDir: string;
+  const originalLog = process.env.API_ERROR_LOG_FILE;
   let prisma: PrismaService;
   const storeIds: string[] = [];
   const userIds: string[] = [];
@@ -139,20 +149,16 @@ describeWithDatabase('Store isolation (e2e)', () => {
       throw new Error('Use a disposable PostgreSQL database named *_test');
     }
     process.env.DATABASE_URL = databaseUrl;
+    logDir = mkdtempSync(join(tmpdir(), 'pilot-audit-'));
+    process.env.API_ERROR_LOG_FILE = join(logDir, 'errors.jsonl');
     process.env.JWT_SECRET = randomUUID();
     process.env.THROTTLE_DISABLED = 'true';
     const module = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
     app = module.createNestApplication({ logger: false });
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        transform: true,
-        validatorPackage: classValidator,
-        transformerPackage: classTransformer,
-      }),
-    );
+    app.useGlobalPipes(apiValidation);
+    app.useGlobalFilters(new ApiExceptionFilter());
     await app.init();
     prisma = app.get(PrismaService);
     [mine, theirs] = await Promise.all([
@@ -162,6 +168,9 @@ describeWithDatabase('Store isolation (e2e)', () => {
   });
 
   afterAll(async () => {
+    if (originalLog === undefined) delete process.env.API_ERROR_LOG_FILE;
+    else process.env.API_ERROR_LOG_FILE = originalLog;
+    if (logDir) rmSync(logDir, { recursive: true, force: true });
     const inStores = { storeId: { in: storeIds } };
     const branch = inStores;
     await prisma?.user.deleteMany({ where: { id: { in: userIds } } });
@@ -192,6 +201,148 @@ describeWithDatabase('Store isolation (e2e)', () => {
     `/stock-counts/${store.count}`,
     `/purchase-orders/${store.purchase}`,
   ];
+
+  it('authenticates before enforcing every declared HTTP role policy', () => {
+    const reflector = app.get(Reflector);
+    const scanner = new MetadataScanner();
+    const checked = new Set<string>();
+    for (const module of app.get(ModulesContainer).values()) {
+      for (const { metatype: controller } of module.controllers.values()) {
+        if (!controller) continue;
+        const prototype = controller.prototype as Record<
+          string,
+          (...args: never[]) => unknown
+        >;
+        for (const name of scanner.getAllMethodNames(prototype)) {
+          const handler = prototype[name];
+          if (!Reflect.hasMetadata(METHOD_METADATA, handler)) continue;
+          const roles = reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
+            handler,
+            controller,
+          ]);
+          if (roles === undefined) continue;
+          const route = controller.name + '.' + name;
+          const guards = [controller, handler].flatMap(
+            (target) =>
+              (Reflect.getMetadata(GUARDS_METADATA, target) as
+                | unknown[]
+                | undefined) ?? [],
+          );
+          const auth = guards.indexOf(JwtAuthGuard);
+          const rbac = guards.indexOf(RolesGuard);
+          if (!roles.length || auth < 0 || rbac <= auth)
+            throw new Error('Missing role enforcement on ' + route);
+          checked.add(route);
+        }
+      }
+    }
+    expect([...checked]).toEqual(
+      expect.arrayContaining([
+        'ApiKeysController.rotate',
+        'UsersController.update',
+        'SalesOrdersController.update',
+      ]),
+    );
+  });
+
+  it('rejects invalid nested writes before changing stock or sales', async () => {
+    const manager = await createUser(Role.MANAGER, mine.id);
+    const snapshot = async () => ({
+      sales: await prisma.salesOrder.findMany({
+        where: { storeId: mine.id },
+        orderBy: { id: 'asc' },
+      }),
+      stock: await prisma.inventoryStock.findMany({
+        where: { branchId: mine.branch },
+        orderBy: { id: 'asc' },
+      }),
+      movements: await prisma.stockMovement.count({
+        where: { branchId: mine.branch },
+      }),
+    });
+    const before = await snapshot();
+    const line = { productId: mine.product, quantity: 1 };
+    for (const item of [
+      { ...line, unitPrice: 1.125 },
+      { ...line, unsupported: true },
+    ]) {
+      const rejected = await manager.send('POST', '/sales-orders', {
+        storeId: mine.id,
+        branchId: mine.branch,
+        items: [item],
+        orderNumber: 'regression',
+      });
+      expect(rejected.status).toBe(400);
+      expect(Object.keys(rejected.body as object).sort()).toEqual([
+        'code',
+        'message',
+        'path',
+        'statusCode',
+        'timestamp',
+      ]);
+    }
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('only shows a scoped owner their own audit records and denies staff mutations', async () => {
+    const owner = await createUser(Role.OWNER, mine.id);
+    const other = await createUser(Role.OWNER, theirs.id);
+    const staff = await createUser(Role.STAFF, mine.id);
+    const denied = await staff.send('GET', '/activity');
+    expect(denied.status).toBe(403);
+    const id = String(denied.headers['x-error-id']);
+    const lookup = '/activity/errors?errorId=' + id;
+    expect((await owner.send('GET', lookup)).body).toMatchObject({
+      entries: [{ id, statusCode: 403, storeId: mine.id }],
+    });
+    expect((await other.send('GET', lookup)).body).toEqual({ entries: [] });
+    expect((await staff.send('GET', lookup)).status).toBe(403);
+    expect(
+      (await staff.send('PATCH', '/activity/' + id, { note: 'changed' }))
+        .status,
+    ).toBe(404);
+    expect((await owner.send('GET', lookup)).body).toMatchObject({
+      entries: [{ id, statusCode: 403 }],
+    });
+  });
+
+  it('omits customer identity from staff CSV while retaining the authorized manager column', async () => {
+    const staff = await createUser(Role.STAFF, mine.id);
+    const manager = await createUser(Role.MANAGER, mine.id);
+    const canary = 'PRIVATE-CUSTOMER-' + randomUUID();
+    const date = new Date();
+    const day = (delta: number) =>
+      new Date(date.getTime() + delta * 86400000).toISOString().slice(0, 10);
+    const url =
+      '/sales-orders/report/stream?startDate=' + day(-1) + '&endDate=' + day(1);
+    const customer = await prisma.customer.update({
+      where: { id: mine.customer },
+      data: { name: canary },
+    });
+    const order = await prisma.salesOrder.update({
+      where: { id: mine.order },
+      data: { customerId: customer.id },
+    });
+    try {
+      const result = await staff.send('GET', url);
+      expect(result.status).toBe(200);
+      expect(result.text).toContain(order.orderNumber);
+      expect(result.text).not.toContain(canary);
+      expect(
+        (await staff.send('GET', url + '&search=' + canary)).text,
+      ).not.toContain(order.orderNumber);
+      expect((await manager.send('GET', url)).text).toContain(canary);
+    } finally {
+      await prisma.salesOrder.update({
+        where: { id: mine.order },
+        data: { customerId: null },
+      });
+      await prisma.customer.update({
+        where: { id: mine.customer },
+        data: { name: 'Customer' },
+      });
+    }
+  });
 
   it('opens records of your own store and refuses those of another', async () => {
     const [manager, newcomer, headOffice] = await Promise.all([
@@ -318,6 +469,40 @@ describeWithDatabase('Store isolation (e2e)', () => {
     expect(replies).toEqual(
       requests.map(([method, path]) => [method, path, 403]),
     );
+  });
+
+  it('scopes sales trends to one authorized store', async () => {
+    const manager = await createUser(Role.MANAGER, mine.id);
+    const owner = await createUser(Role.OWNER, null);
+    const staff = await createUser(Role.STAFF, mine.id);
+    const path =
+      '/statistics/sales-trends?startDate=2025-01-01&endDate=2025-01-02';
+    const day = '/statistics/refund-day?date=2025-01-01';
+    expect((await manager.send('GET', day)).status).toBe(200);
+    expect(
+      (await manager.send('GET', day + '&storeId=' + theirs.id)).status,
+    ).toBe(403);
+    expect((await staff.send('GET', day)).status).toBe(403);
+    expect((await owner.send('GET', day)).status).toBe(400);
+    expect(
+      (await manager.send('GET', '/statistics/refund-day?date=2025-02-30'))
+        .status,
+    ).toBe(400);
+    const result = await manager.send('GET', path);
+    expect(result.body).toMatchObject({ storeId: mine.id });
+    expect(result.text).not.toContain(theirs.branch);
+    expect(result.text).toContain(mine.branch);
+    expect(
+      (await manager.send('GET', path + '&storeId=' + theirs.id)).status,
+    ).toBe(403);
+    expect((await staff.send('GET', path)).status).toBe(403);
+    expect((await owner.send('GET', path)).status).toBe(400);
+    expect(
+      (await owner.send('GET', path + '&storeId=' + theirs.id)).status,
+    ).toBe(200);
+    expect(
+      (await owner.send('GET', path + '&storeId=' + randomUUID())).status,
+    ).toBe(404);
   });
 
   it('adds up only the sales of your own store', async () => {

@@ -126,10 +126,14 @@ export class SalesOrdersController {
     @Query() query: SalesOrderReportQueryDto,
     @CurrentUser() user: CurrentUserType,
   ): StreamableFile {
-    const stream = this.salesOrdersService.streamReportCsv({
-      ...query,
-      storeId: resolveTenantStoreId(user, query.storeId),
-    });
+    const stream = this.salesOrdersService.streamReportCsv(
+      {
+        ...query,
+        storeId: resolveTenantStoreId(user, query.storeId),
+        branchId: resolveTenantBranchId(user, query.branchId),
+      },
+      user.role === Role.OWNER || user.role === Role.MANAGER,
+    );
     return new StreamableFile(stream);
   }
 

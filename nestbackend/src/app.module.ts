@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { requestId } from './metrics/tracing';
+import { httpRedaction } from './common/security-logging';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -8,7 +9,10 @@ import { ActivityModule } from './activity/activity.module';
 import { ApiKeysModule } from './api-keys/api-keys.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { UserThrottlerGuard } from './common/user-throttler.guard';
+import {
+  requestLimit,
+  UserThrottlerGuard,
+} from './common/user-throttler.guard';
 import { AuthModule } from './auth/auth.module';
 import { BranchesModule } from './branches/branches.module';
 import { CashShiftsModule } from './cash-shifts/cash-shifts.module';
@@ -50,11 +54,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
             ? 'silent'
             : process.env.LOG_LEVEL || 'info',
         genReqId: (req, res) => {
-          const incoming = req.headers['x-request-id'];
-          const id =
-            typeof incoming === 'string' && incoming.trim().length > 0
-              ? incoming.trim().slice(0, 64)
-              : randomUUID();
+          const id = requestId(req.headers['x-request-id']);
           res.setHeader('X-Request-Id', id);
           return id;
         },
@@ -62,32 +62,21 @@ import { WebhooksModule } from './webhooks/webhooks.module';
           requestId: req.id,
           errorId: res.getHeader('x-error-id') ?? undefined,
         }),
-        redact: {
-          paths: [
-            'req.headers.authorization',
-            'req.headers.cookie',
-            'req.headers["x-api-key"]',
-            'req.body.password',
-            'req.body.currentPassword',
-            'req.body.newPassword',
-            'req.body.refreshToken',
-            'req.body.secret',
-            'req.body.token',
-            'req.body.totpCode',
-            'req.body.code',
-            'res.headers["set-cookie"]',
-          ],
-          censor: '[REDACTED]',
-        },
-        autoLogging: {
-          ignore: (req) => req.url?.includes('/events/stream') ?? false,
+        redact: httpRedaction,
+        autoLogging: false,
+        wrapSerializers: false,
+        serializers: {
+          req: (req: { id?: string }) => ({ id: req.id }),
+          res: (res: { statusCode: number }) => ({
+            statusCode: res.statusCode,
+          }),
         },
       },
     }),
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,
-        limit: Number(process.env.API_THROTTLE_LIMIT) || 120,
+        limit: () => requestLimit(process.env.API_THROTTLE_LIMIT, 120),
         skipIf: () => process.env.THROTTLE_DISABLED === 'true',
       },
     ]),

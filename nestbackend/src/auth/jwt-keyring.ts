@@ -11,6 +11,23 @@ export interface JwtKeyring {
   keys: Map<string, string>;
 }
 
+function parseKeys(value?: string): Map<string, string> {
+  const keys = new Map<string, string>();
+  if (!value?.trim()) return keys;
+  for (const entry of value.split(',')) {
+    const sep = entry.indexOf(':');
+    const kid = entry.slice(0, sep).trim();
+    const secret = entry.slice(sep + 1).trim();
+    if (sep < 1 || !kid || !secret || keys.has(kid)) {
+      throw new Error(
+        'JWT_KEYS must contain unique, non-empty kid:secret pairs',
+      );
+    }
+    keys.set(kid, secret);
+  }
+  return keys;
+}
+
 /**
  * Parses `JWT_KEYS` (format: "k2:secret2,k1:secret1" — first key is active for signing)
  * with backward-compatible fallback to single `JWT_SECRET`.
@@ -19,36 +36,12 @@ export function resolveJwtKeyring(
   jwtKeysEnv?: string,
   fallbackSecret?: string,
 ): JwtKeyring {
-  const keys = new Map<string, string>();
-  let active: JwtKeyEntry | null = null;
-
-  if (jwtKeysEnv && jwtKeysEnv.trim().length > 0) {
-    for (const rawEntry of jwtKeysEnv.split(',')) {
-      const trimmed = rawEntry.trim();
-      if (!trimmed) continue;
-      const sep = trimmed.indexOf(':');
-      if (sep <= 0 || sep === trimmed.length - 1) continue;
-      const kid = trimmed.slice(0, sep).trim();
-      const secret = trimmed.slice(sep + 1).trim();
-      if (!kid || !secret) continue;
-      keys.set(kid, secret);
-      if (!active) {
-        active = { kid, secret };
-      }
-    }
+  const keys = parseKeys(jwtKeysEnv);
+  if (fallbackSecret?.trim() && !keys.has('default')) {
+    keys.set('default', fallbackSecret.trim());
   }
-
-  if (fallbackSecret && fallbackSecret.trim().length > 0) {
-    const trimmedFallback = fallbackSecret.trim();
-    if (!keys.has('default')) {
-      keys.set('default', trimmedFallback);
-    }
-    if (!active) {
-      active = { kid: 'default', secret: trimmedFallback };
-    }
-  }
-
-  if (!active) {
+  const first = keys.entries().next();
+  if (first.done) {
     throw new Error('JWT_SECRET or JWT_KEYS is required');
   }
 
@@ -61,7 +54,16 @@ export function resolveJwtKeyring(
     );
   }
 
-  return { active, keys };
+  if (
+    process.env.NODE_ENV === 'production' &&
+    [...keys.values()].some((secret) => Buffer.byteLength(secret, 'utf8') < 32)
+  ) {
+    throw new Error(
+      'Every production JWT signing key must contain at least 32 bytes',
+    );
+  }
+  const [kid, secret] = first.value;
+  return { active: { kid, secret }, keys };
 }
 
 export function extractJwtKid(rawJwtToken: string): string | undefined {

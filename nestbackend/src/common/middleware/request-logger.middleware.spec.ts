@@ -25,7 +25,8 @@ describe('RequestLoggerMiddleware', () => {
     const req = {
       headers: {},
       method: 'GET',
-      originalUrl: '/api/health',
+      originalUrl: '/api/health?secret=sensitive',
+      route: { path: '/api/health' },
       user: { sub: 'u-1' },
     };
     const next = jest.fn();
@@ -36,16 +37,14 @@ describe('RequestLoggerMiddleware', () => {
 
     res.emit('finish');
     expect(logSpy).toHaveBeenCalledTimes(1);
-    const logged = JSON.parse(logSpy.mock.calls[0][0] as string) as Record<
-      string,
-      unknown
-    >;
+    const logged = logSpy.mock.calls[0][0] as unknown;
+    expect(JSON.stringify(logged)).not.toMatch(/sensitive|u-1/);
     expect(logged).toMatchObject({
       requestId: headers['X-Request-Id'],
       method: 'GET',
-      path: '/api/health',
+      route: '/api/health',
       statusCode: 200,
-      userId: 'u-1',
+      outcome: 'success',
     });
   });
 

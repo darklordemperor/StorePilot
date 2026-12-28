@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Injectable,
   SetMetadata,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { CurrentUser } from '../auth/current-user.decorator';
@@ -16,12 +17,19 @@ interface RecordScope {
 }
 
 const ownStore = { storeId: true } as const;
-const branchStore = { branch: { select: ownStore } } as const;
+const branchFields = { id: true, storeId: true } as const;
+const branchStore = { branch: { select: branchFields } } as const;
+function branchScope(branch?: { id: string; storeId: string } | null) {
+  return branch ? { storeId: branch.storeId, branchId: branch.id } : null;
+}
 const orderScope = { storeId: true, branchId: true } as const;
 
 /** How to find the store of each kind of record. */
 const findScope = {
-  branch: (db, id) => db.branch.findUnique({ where: { id }, select: ownStore }),
+  branch: async (db, id) =>
+    branchScope(
+      await db.branch.findUnique({ where: { id }, select: branchFields }),
+    ),
   category: (db, id) =>
     db.category.findUnique({ where: { id }, select: ownStore }),
   customer: (db, id) =>
@@ -33,17 +41,37 @@ const findScope = {
   supplier: (db, id) =>
     db.supplier.findUnique({ where: { id }, select: ownStore }),
   inventoryStock: async (db, id) =>
-    (await db.inventoryStock.findUnique({ where: { id }, select: branchStore }))
-      ?.branch,
+    branchScope(
+      (
+        await db.inventoryStock.findUnique({
+          where: { id },
+          select: branchStore,
+        })
+      )?.branch,
+    ),
   stockMovement: async (db, id) =>
-    (await db.stockMovement.findUnique({ where: { id }, select: branchStore }))
-      ?.branch,
+    branchScope(
+      (
+        await db.stockMovement.findUnique({
+          where: { id },
+          select: branchStore,
+        })
+      )?.branch,
+    ),
   stockCount: async (db, id) =>
-    (await db.stockCount.findUnique({ where: { id }, select: branchStore }))
-      ?.branch,
+    branchScope(
+      (await db.stockCount.findUnique({ where: { id }, select: branchStore }))
+        ?.branch,
+    ),
   purchaseOrder: async (db, id) =>
-    (await db.purchaseOrder.findUnique({ where: { id }, select: branchStore }))
-      ?.branch,
+    branchScope(
+      (
+        await db.purchaseOrder.findUnique({
+          where: { id },
+          select: branchStore,
+        })
+      )?.branch,
+    ),
   // Both branches of a transfer belong to the same store.
   stockTransfer: async (db, id) =>
     (
@@ -118,10 +146,11 @@ export class StoreRecordGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
     const { user, params, body } = context.switchToHttp().getRequest<{
-      user: CurrentUser;
+      user?: CurrentUser;
       params: Record<string, string>;
       body: unknown;
     }>();
+    if (!user) throw new UnauthorizedException('Authentication required');
     const records: Array<[StoreRecordKind, string]> = [];
     const kind = this.reflector.getAllAndOverride<StoreRecordKind | undefined>(
       ID_KEY,

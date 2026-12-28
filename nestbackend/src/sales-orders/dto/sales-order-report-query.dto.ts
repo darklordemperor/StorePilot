@@ -6,11 +6,13 @@ import {
   IsString,
   IsUUID,
   Matches,
+  MaxLength,
 } from 'class-validator';
 import { SalesOrderStatus } from '../../generated/prisma/enums';
 
 export class SalesOrderReportQueryDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ maxLength: 200 })
+  @MaxLength(200)
   @IsOptional()
   @IsString()
   search?: string;

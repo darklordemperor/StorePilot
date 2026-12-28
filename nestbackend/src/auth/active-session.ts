@@ -21,7 +21,12 @@ export async function isSessionActive(
       userId: user.userId,
       user: { isBanned: false },
     },
-    select: { id: true },
+    select: { user: { select: { role: true, storeId: true, branchId: true } } },
   });
-  return session !== null;
+  return (
+    session !== null &&
+    session.user.role === user.role &&
+    session.user.storeId === (user.storeId ?? null) &&
+    session.user.branchId === (user.branchId ?? null)
+  );
 }

@@ -1,3 +1,5 @@
+import { routeName } from './tracing';
+
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { MetricsService } from './metrics.service';
@@ -16,9 +18,7 @@ export class MetricsMiddleware implements NestMiddleware {
     res.on('finish', () => {
       const elapsedSec =
         Number(process.hrtime.bigint() - startedAt) / 1_000_000_000;
-      const routePath = (req.route as { path?: string } | undefined)?.path
-        ? `${req.baseUrl}${(req.route as { path: string }).path}`
-        : req.originalUrl || req.url;
+      const routePath = routeName(req);
       this.metricsService.recordHttpRequest(
         req.method,
         routePath,

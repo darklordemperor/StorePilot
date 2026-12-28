@@ -90,9 +90,10 @@ export class ActivityService {
     return { events: results.slice(0, limit), hasMore: results.length > limit };
   }
 
-  async findApiErrors(query: ApiErrorLookupQueryDto) {
+  async findApiErrors(query: ApiErrorLookupQueryDto, storeId?: string) {
     const log = new ApiErrorLog();
     const entries = await log.readRecent({
+      storeId,
       errorId: query.errorId,
       statusCode: query.statusCode,
       limit: query.limit ?? 50,

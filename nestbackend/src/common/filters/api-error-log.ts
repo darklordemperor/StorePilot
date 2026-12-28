@@ -10,6 +10,8 @@ import {
 import { dirname, join } from 'node:path';
 
 export type ApiErrorLogEntry = {
+  storeId?: string;
+  requestId?: string;
   id: string;
   timestamp: string;
   code: string;
@@ -20,6 +22,7 @@ export type ApiErrorLogEntry = {
 };
 
 export type ApiErrorLogQuery = {
+  storeId?: string;
   errorId?: string;
   statusCode?: number;
   limit?: number;
@@ -86,6 +89,7 @@ export class ApiErrorLog {
         if (!line) continue;
         try {
           const parsed = JSON.parse(line) as ApiErrorLogEntry;
+          if (query.storeId && parsed.storeId !== query.storeId) continue;
           if (errorId && !parsed.id.toLowerCase().includes(errorId)) continue;
           if (
             query.statusCode !== undefined &&

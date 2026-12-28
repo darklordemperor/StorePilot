@@ -16,6 +16,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
+import { requestLimit } from '../common/user-throttler.guard';
 import { Role } from '../generated/prisma/enums';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
@@ -91,20 +92,23 @@ function sendSession<T extends { refreshToken: string }>(
   return req.headers.origin ? { ...session, refreshToken: undefined } : session;
 }
 
-/** Each page load refreshes once, and a shop's devices share one address. */
-const refreshThrottle = {
-  default: {
-    ttl: 60_000,
-    limit: Number(process.env.REFRESH_THROTTLE_LIMIT) || 120,
-  },
-};
-
 const authThrottle = {
   default: {
     ttl: 60_000,
-    limit: Number(process.env.AUTH_THROTTLE_LIMIT) || 15,
+    limit: () => requestLimit(process.env.AUTH_THROTTLE_LIMIT, 15),
   },
 };
+
+// Public handlers do not authenticate the bearer. Use the proxy-aware client IP.
+function publicThrottle(limit = authThrottle.default.limit) {
+  return Throttle({
+    default: {
+      ttl: 60_000,
+      limit,
+      getTracker: (req) => (typeof req.ip === 'string' ? req.ip : 'unknown'),
+    },
+  });
+}
 
 @ApiTags('auth')
 @Controller('auth')
@@ -115,7 +119,7 @@ export class AuthController {
     private readonly emailConfirmation: EmailConfirmationService,
   ) {}
 
-  @Throttle(authThrottle)
+  @publicThrottle()
   @Post('register')
   async register(
     @Body() registerDto: RegisterDto,
@@ -127,7 +131,7 @@ export class AuthController {
     return sendSession(req, res, response);
   }
 
-  @Throttle(authThrottle)
+  @publicThrottle()
   @Post('login')
   async login(
     @Body() loginDto: LoginDto,
@@ -138,7 +142,7 @@ export class AuthController {
     return sendSession(req, res, response);
   }
 
-  @Throttle(refreshThrottle)
+  @publicThrottle(() => requestLimit(process.env.REFRESH_THROTTLE_LIMIT, 120))
   @Post('refresh')
   async refresh(
     @Body() refreshTokenDto: RefreshTokenDto,
@@ -150,34 +154,35 @@ export class AuthController {
     return sendSession(req, res, response);
   }
 
-  @Throttle(authThrottle)
+  @publicThrottle()
   @HttpCode(HttpStatus.ACCEPTED)
   @Post('forgot-password')
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.passwordResetService.requestReset(dto.email);
   }
 
-  @Throttle(authThrottle)
+  @publicThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.passwordResetService.resetPassword(dto);
   }
 
-  @Throttle(authThrottle)
+  @publicThrottle()
   @HttpCode(HttpStatus.ACCEPTED)
   @Post('resend-confirmation')
   resendConfirmation(@Body() dto: ResendConfirmationDto) {
     return this.emailConfirmation.request(dto.email);
   }
 
-  @Throttle(authThrottle)
+  @publicThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('confirm-email')
   confirmEmail(@Body() dto: ConfirmEmailDto) {
     return this.emailConfirmation.confirm(dto.token);
   }
 
+  @publicThrottle(() => requestLimit(process.env.API_THROTTLE_LIMIT, 120))
   @Post('logout')
   async logout(
     @Body() refreshTokenDto: RefreshTokenDto,

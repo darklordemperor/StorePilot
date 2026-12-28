@@ -2,6 +2,15 @@ groups:
   - name: storepilot-api
     interval: 15s
     rules:
+      - alert: StorePilotAccessDeniedBurst
+        expr: sum(increase(storepilot_http_requests_total{status_code=~"401|403"}[5m])) >= 20
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated StorePilot access denials"
+          description: "Review scoped audit events and request IDs before changing permissions."
+
       - alert: StorePilotBackendDown
         # The backend runs either in Docker or on the host, so one of the two is always down.
         expr: max(up{service="storepilot-backend"}) == 0

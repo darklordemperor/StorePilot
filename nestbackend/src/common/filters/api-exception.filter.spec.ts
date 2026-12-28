@@ -100,7 +100,7 @@ describe('ApiExceptionFilter', () => {
       statusCode: 400,
       code: 'BAD_REQUEST',
       message: ['email must be an email'],
-      path: '/api/auth/login?private=secret-query',
+      path: '/api/auth/login',
       timestamp: entries[0].timestamp,
     });
   });
@@ -120,7 +120,7 @@ describe('ApiExceptionFilter', () => {
         statusCode: 403,
         code: 'FORBIDDEN',
         message: 'Forbidden',
-        path: '/api/users/target-user',
+        path: '/api/users/:id',
       }),
     );
     expect(await readEntries()).toEqual([

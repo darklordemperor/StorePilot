@@ -1375,7 +1375,10 @@ export class SalesOrdersService {
     });
   }
 
-  streamReportCsv(query: SalesOrderReportQueryDto): Readable {
+  streamReportCsv(
+    query: SalesOrderReportQueryDto,
+    includeCustomer = false,
+  ): Readable {
     const prisma = this.prisma;
     const escapeCell = (raw: string | number | null | undefined): string => {
       const text = raw === null || raw === undefined ? '' : String(raw);
@@ -1398,11 +1401,18 @@ export class SalesOrdersService {
           ? {
               OR: [
                 { orderNumber: { contains: search, mode: 'insensitive' } },
-                {
-                  customer: {
-                    name: { contains: search, mode: 'insensitive' },
-                  },
-                },
+                ...(includeCustomer
+                  ? [
+                      {
+                        customer: {
+                          name: {
+                            contains: search,
+                            mode: 'insensitive' as const,
+                          },
+                        },
+                      },
+                    ]
+                  : []),
               ],
             }
           : {}),
@@ -1428,7 +1438,7 @@ export class SalesOrdersService {
             paymentMethod: true,
             createdAt: true,
             branch: { select: { name: true } },
-            customer: { select: { name: true } },
+            customer: includeCustomer ? { select: { name: true } } : false,
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           cursor: cursorId ? { id: cursorId } : undefined,
@@ -1446,7 +1456,7 @@ export class SalesOrdersService {
               escapeCell(row.orderNumber),
               escapeCell(row.status),
               escapeCell(row.branch?.name ?? ''),
-              escapeCell(row.customer?.name ?? ''),
+              escapeCell(includeCustomer ? (row.customer?.name ?? '') : ''),
               escapeCell(row.subtotal.toString()),
               escapeCell(row.discountAmount.toString()),
               escapeCell(row.taxAmount.toString()),

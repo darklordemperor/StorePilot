@@ -566,6 +566,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -576,6 +577,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -593,6 +595,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -891,6 +894,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -901,6 +905,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -918,6 +923,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -1064,6 +1070,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -1074,6 +1081,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -1091,6 +1099,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -1539,6 +1548,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -1549,6 +1559,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -1566,6 +1577,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -1820,6 +1832,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -1830,6 +1843,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -1847,6 +1861,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -2079,6 +2094,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -2089,6 +2105,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -2106,6 +2123,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -2364,6 +2382,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -2374,6 +2393,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -2391,6 +2411,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -3188,6 +3209,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -3198,6 +3220,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -3215,6 +3238,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -3365,6 +3389,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -3375,6 +3400,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -3392,6 +3418,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -3674,6 +3701,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -3684,6 +3712,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -3701,6 +3730,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -3757,6 +3787,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -3767,6 +3798,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -3784,6 +3816,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -3864,6 +3897,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -3874,6 +3908,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -3891,6 +3926,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -3971,6 +4007,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -3981,6 +4018,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -3998,6 +4036,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -4175,6 +4214,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -4185,6 +4225,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -4202,6 +4243,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -4418,6 +4460,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -4428,6 +4471,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -4445,6 +4489,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -4648,6 +4693,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -4658,6 +4704,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -4675,6 +4722,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -4878,6 +4926,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -4888,6 +4937,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -4905,6 +4955,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -5105,6 +5156,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -5115,6 +5167,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -5132,6 +5185,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -5309,6 +5363,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -5319,6 +5374,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -5336,6 +5392,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -5615,6 +5672,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -5625,6 +5683,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -5642,6 +5701,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -5727,6 +5787,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -5737,6 +5798,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -5754,6 +5816,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -5819,6 +5882,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -5829,6 +5893,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -5846,6 +5911,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -6001,6 +6067,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -6011,6 +6078,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -6028,6 +6096,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -6265,6 +6334,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -6275,6 +6345,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -6292,6 +6363,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -6389,6 +6461,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -6470,6 +6543,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -6891,6 +6965,7 @@
             "in": "query",
             "schema": {
               "minimum": 0,
+              "maximum": 2147483647,
               "default": 0,
               "type": "number"
             }
@@ -6901,6 +6976,7 @@
             "in": "query",
             "schema": {
               "minimum": 1,
+              "maximum": 21474837,
               "type": "number"
             }
           },
@@ -6918,6 +6994,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 200,
               "type": "string"
             }
           },
@@ -8109,7 +8186,9 @@
           },
           "quantity": {
             "type": "number",
-            "example": 25
+            "example": 25,
+            "minimum": 0,
+            "maximum": 2147483647
           }
         },
         "required": [
@@ -8154,7 +8233,9 @@
         "properties": {
           "quantity": {
             "type": "number",
-            "example": 30
+            "example": 30,
+            "minimum": 0,
+            "maximum": 2147483647
           }
         }
       },
@@ -8835,11 +8916,15 @@
           },
           "quantity": {
             "type": "number",
-            "example": 2
+            "example": 2,
+            "minimum": 1,
+            "maximum": 2147483647
           },
           "unitPrice": {
             "type": "number",
-            "example": 4.5
+            "example": 4.5,
+            "minimum": 0,
+            "multipleOf": 0.01
           }
         },
         "required": [
@@ -8857,7 +8942,9 @@
           },
           "orderNumber": {
             "type": "string",
-            "example": "SO-1001"
+            "example": "SO-1001",
+            "maxLength": 80,
+            "minLength": 1
           },
           "status": {
             "type": "string",
@@ -8904,6 +8991,7 @@
             "default": "CASH"
           },
           "payments": {
+            "maxItems": 100,
             "description": "Optional split-tender payment breakdown whose amounts must sum to the order total.",
             "type": "array",
             "items": {
@@ -8926,6 +9014,8 @@
             "example": "GC-VIP-100"
           },
           "items": {
+            "minItems": 1,
+            "maxItems": 100,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreateSalesOrderItemDto"
@@ -9019,6 +9109,7 @@
           },
           "items": {
             "minItems": 1,
+            "maxItems": 100,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DraftItemDto"
@@ -9061,11 +9152,15 @@
           },
           "quantity": {
             "type": "number",
-            "example": 2
+            "example": 2,
+            "minimum": 1,
+            "maximum": 2147483647
           },
           "unitPrice": {
             "type": "number",
-            "example": 4.5
+            "example": 4.5,
+            "minimum": 0,
+            "multipleOf": 0.01
           },
           "salesOrderId": {
             "type": "string"

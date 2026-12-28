@@ -6,6 +6,11 @@ import type { Request } from 'express';
 import type { JwtPayload } from '../auth/jwt.strategy';
 import { resolveJwtKeyring, resolveSecretForToken } from '../auth/jwt-keyring';
 
+export function requestLimit(value: string | undefined, fallback: number) {
+  const limit = Number(value);
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : fallback;
+}
+
 /**
  * Counts requests per signed-in user, and per address for everyone else. The
  * devices of a shop, and all visitors behind a proxy, can share one address.

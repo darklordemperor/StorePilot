@@ -83,10 +83,8 @@ class S3MediaStorage implements MediaStorageAdapter {
           options.buffer,
           options.contentType,
         );
-      } catch (err) {
-        this.logger.error(
-          `S3/R2 upload error for ${key}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      } catch {
+        this.logger.error('S3/R2 image upload failed');
         // The returned URL points at the bucket, so saving it would break the image.
         throw new ServiceUnavailableException({
           code: 'IMAGE_UPLOAD_FAILED',
@@ -172,6 +170,9 @@ export async function validateAndStoreImage(options: {
   }
 
   const buffer = Buffer.from(dataMatch[2], 'base64');
+  if (!buffer.length || buffer.toString('base64') !== dataMatch[2]) {
+    throw new BadRequestException(label + ' must be valid base64');
+  }
   if (buffer.length > MAX_IMAGE_BYTES) {
     throw new BadRequestException(`${label} must not exceed 2 MB`);
   }
@@ -219,13 +220,14 @@ export async function validateAndStoreImage(options: {
   let url = '';
   try {
     for (const file of files) {
+      // Include the current key if a remote write succeeded before a local failure.
+      saved.push(file.filename);
       url = await storage.save({
         subdir,
         ...file,
         contentType: 'image/webp',
         publicPrefix,
       });
-      saved.push(file.filename);
     }
     return url;
   } catch (error) {
@@ -272,10 +274,25 @@ export async function deleteReplacedImage(options: {
           )
         : [filename];
     await Promise.all(names.map((name) => storage.delete(subdir, name)));
-  } catch (error) {
-    new Logger('MediaStorage').warn(
-      `Could not delete the replaced image ${subdir}/${filename}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+  } catch {
+    new Logger('MediaStorage').warn('Could not clean up an unreferenced image');
+  }
+}
+
+/** Recheck usage after a failed DB write, including an ambiguous commit. */
+export async function saveImageReference<T>(
+  options: Parameters<typeof validateAndStoreImage>[0],
+  save: (url:string)=>Promise<T>,
+  countUses: (url:string)=>Promise<number>,
+):Promise<T>{
+  const url=await validateAndStoreImage(options);
+  try {
+    return await save(url);
+  } catch(error) {
+    if(options.dataUrl.trim().startsWith('data:')){
+      await deleteReplacedImage({id:options.id,subdir:options.subdir,publicPrefix:options.publicPrefix,previousUrl:url,currentUrl:null,countUses});
+    }
+    throw error;
   }
 }
 

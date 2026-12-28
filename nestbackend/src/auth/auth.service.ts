@@ -12,7 +12,7 @@ import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import {
   deleteReplacedImage,
-  validateAndStoreImage,
+  saveImageReference,
 } from '../common/image-upload.util';
 import type { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
@@ -437,15 +437,17 @@ export class AuthService {
   }
 
   async uploadAvatar(userId: string, dataUrl: string) {
-    const storedUrl = await validateAndStoreImage({
-      id: userId,
-      dataUrl,
-      subdir: 'avatars',
-      publicPrefix: '/api/auth/avatars',
-      label: 'Profile image',
-    });
-
-    return this.saveProfile(userId, { avatarUrl: storedUrl });
+    return saveImageReference(
+      {
+        id: userId,
+        dataUrl,
+        subdir: 'avatars',
+        publicPrefix: '/api/auth/avatars',
+        label: 'Profile image',
+      },
+      (avatarUrl) => this.saveProfile(userId, { avatarUrl }),
+      (avatarUrl) => this.prisma.user.count({ where: { avatarUrl } }),
+    );
   }
 
   private async saveProfile(

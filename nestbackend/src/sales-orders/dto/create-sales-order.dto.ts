@@ -1,7 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  ArrayNotEmpty,
+  ArrayMaxSize,
+  IsObject,
+  IsNotEmpty,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -50,7 +54,12 @@ export class CreateSalesOrderDto {
   @IsUUID()
   idempotencyKey?: string;
 
-  @ApiProperty({ example: 'SO-1001' })
+  @ApiProperty({ example: 'SO-1001', maxLength: 80, minLength: 1 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsNotEmpty()
+  @MaxLength(80)
   @IsString()
   orderNumber: string;
 
@@ -111,11 +120,14 @@ export class CreateSalesOrderDto {
 
   @ApiPropertyOptional({
     type: [SalesOrderPaymentInputDto],
+    maxItems: 100,
     description:
       'Optional split-tender payment breakdown whose amounts must sum to the order total.',
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => SalesOrderPaymentInputDto)
   payments?: SalesOrderPaymentInputDto[];
@@ -139,8 +151,11 @@ export class CreateSalesOrderDto {
   @MaxLength(60)
   giftCardCode?: string;
 
-  @ApiProperty({ type: [CreateSalesOrderItemDto] })
+  @ApiProperty({ type: [CreateSalesOrderItemDto], minItems: 1, maxItems: 100 })
   @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(100)
+  @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CreateSalesOrderItemDto)
   items: CreateSalesOrderItemDto[];

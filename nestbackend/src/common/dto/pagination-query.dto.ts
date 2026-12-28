@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, IsUUID, Max, Min, MaxLength } from 'class-validator';
 
 export class PaginationQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 50 })
@@ -11,14 +11,16 @@ export class PaginationQueryDto {
   @Max(100)
   limit?: number;
 
-  @ApiPropertyOptional({ minimum: 0, default: 0 })
+  @ApiPropertyOptional({ minimum: 0, default: 0, maximum:2147483647 })
+  @Max(2147483647)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   offset?: number;
 
-  @ApiPropertyOptional({ minimum: 1 })
+  @ApiPropertyOptional({ minimum: 1, maximum:21474837 })
+  @Max(21474837)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -32,7 +34,8 @@ export class PaginationQueryDto {
   @IsUUID()
   cursor?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({maxLength:200})
+  @MaxLength(200)
   @IsOptional()
   @IsString()
   search?: string;

@@ -42,8 +42,8 @@ export class EventsController {
     const scopedStoreId = resolveTenantStoreId(user, storeId);
     const signedOut = interval(SESSION_CHECK_MS).pipe(
       concatMap(() =>
-        // A short database problem must not end everyone's stream.
-        isSessionActive(this.prisma, user).catch(() => true),
+        // Reconnect through authentication if access can no longer be confirmed.
+        isSessionActive(this.prisma, user).catch(() => false),
       ),
       filter((isActive) => !isActive),
     );

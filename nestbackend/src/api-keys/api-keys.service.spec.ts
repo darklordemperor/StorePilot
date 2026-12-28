@@ -49,7 +49,14 @@ describe('Automated Key Rotation & API Keys', () => {
       expect(() => resolveJwtKeyring(`k1:real,k0:${example}`)).toThrow(
         'example',
       );
-      expect(resolveJwtKeyring(undefined, 'real').active.secret).toBe('real');
+      const key = 'test-only-material'.repeat(2);
+      expect(resolveJwtKeyring(undefined, key).active.secret).toBe(key);
+      expect(() => resolveJwtKeyring(undefined, 'real')).toThrow('32');
+      expect(() => resolveJwtKeyring(`k1:${key},k0:short`)).toThrow('32');
+      expect(() => resolveJwtKeyring(`k1:${key},k1:${key}`)).toThrow(
+        'JWT_KEYS',
+      );
+      expect(() => resolveJwtKeyring('broken', key)).toThrow('JWT_KEYS');
     } finally {
       process.env.NODE_ENV = originalEnv;
     }

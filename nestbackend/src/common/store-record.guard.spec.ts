@@ -18,18 +18,26 @@ class Orders {
 
   @StoreRecordBody({ 'lines.productId': 'product' })
   write() {}
+
+  @StoreRecordId('inventoryStock')
+  @StoreRecordBody({ branchId: 'branch' })
+  stock() {}
 }
 
 describe('StoreRecordGuard', () => {
   const salesOrder = { findUnique: jest.fn() };
   const product = { findUnique: jest.fn() };
+  const inventoryStock = { findUnique: jest.fn() };
+  const branch = { findUnique: jest.fn() };
   const guard = new StoreRecordGuard(new Reflector(), {
     salesOrder,
     product,
+    inventoryStock,
+    branch,
   } as unknown as PrismaService);
   const staff = { role: Role.STAFF, storeId: 'store-1', branchId: 'branch-1' };
 
-  const check = (request: object, handler: 'read' | 'write' = 'read') =>
+  const check = (request: object, handler: keyof Orders = 'read') =>
     guard.canActivate({
       getHandler: () => Reflect.get(Orders.prototype, handler) as unknown,
       getClass: () => Orders,
@@ -68,6 +76,31 @@ describe('StoreRecordGuard', () => {
   it('lets the route answer for ids that do not exist', async () => {
     salesOrder.findUnique.mockResolvedValue(null);
     await expect(check({ params: { id: 'missing' } })).resolves.toBe(true);
+  });
+
+  it('requires identity even when a guarded body names no record', async () => {
+    await expect(check({ user: undefined })).rejects.toThrow(
+      'Authentication required',
+    );
+  });
+
+  it('checks both stock records and branch references when staff isolation is enabled', async () => {
+    inventoryStock.findUnique.mockResolvedValue({
+      branch: { id: 'branch-2', storeId: 'store-1' },
+    });
+    branch.findUnique.mockResolvedValue({ id: 'branch-2', storeId: 'store-1' });
+    const read = { params: { id: 'stock' } };
+    const write = { body: { branchId: 'branch-2' } };
+    await expect(check(read, 'stock')).resolves.toBe(true);
+    process.env.ENFORCE_STAFF_BRANCH_ISOLATION = 'true';
+    for (const request of [read, write]) {
+      await expect(check(request, 'stock')).rejects.toThrow(
+        'restricted to their assigned',
+      );
+      await expect(
+        check({ ...request, user: { ...staff, role: Role.MANAGER } }, 'stock'),
+      ).resolves.toBe(true);
+    }
   });
 
   it('keeps staff to their branch when that is switched on', async () => {

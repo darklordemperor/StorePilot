@@ -31,11 +31,11 @@ describe('RolesGuard', () => {
     expect(guard.canActivate(context)).toBe(true);
   });
 
-  it('allows access when required roles list is empty', () => {
+  it('denies an explicitly empty role policy', () => {
     reflector.getAllAndOverride.mockReturnValue([]);
     const context = createMockExecutionContext({ role: Role.STAFF });
 
-    expect(guard.canActivate(context)).toBe(true);
+    expect(guard.canActivate(context)).toBe(false);
   });
 
   it('allows access when user has an exact required role', () => {

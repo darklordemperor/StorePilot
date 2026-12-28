@@ -7,6 +7,23 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
+      - series: 'storepilot_http_requests_total{method="GET",route="/api/activity",status_code="403"}'
+        values: '0+10x5 50+0x8'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: StorePilotAccessDeniedBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Repeated StorePilot access denials"
+              description: "Review scoped audit events and request IDs before changing permissions."
+      - eval_time: 12m
+        alertname: StorePilotAccessDeniedBurst
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
       # The worker stops after 10 minutes. The backup service never ran.
       - series: 'up{service="storepilot-worker"}'
         values: "1x10 0x60"
