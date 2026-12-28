@@ -1,6 +1,6 @@
 import { ensureSuccess, ApiError } from "../lib/api-error.ts";
 import { parseSession, parseRegistration, parseAuthUser } from "../lib/auth-response.ts";
-import { orderSubtotal } from "../app/dashboard/sales-orders/order-line-data.ts";
+import { priceOrderLines, orderSubtotal, maxOrderQuantity } from "../app/dashboard/sales-orders/order-line-data.ts";
 import { splitAmounts, usesGiftCard } from "../app/dashboard/sales-orders/order-payment.ts";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -66,4 +66,38 @@ test("checking a successful response does not consume JSON or CSV", async () => 
     await ensureSuccess(response);
     assert.equal(await response.text(), body);
   }
+});
+
+test("stock, quantity bounds and saved prices are preserved when repricing drafts", () => {
+  const products = new Map([["tea", { price: 2.5, quantity: 2 }]]);
+  const line = { key: "new", productId: "tea", quantity: "3" };
+  const [sale] = priceOrderLines([line], products, true);
+  assert.equal(sale.insufficient, true);
+  assert.equal(sale.cents, 750);
+  const [saved] = priceOrderLines([{ ...line, savedItem: { unitPrice: 3.3333 } }], products);
+  assert.equal(saved.cents, 1000);
+  assert.equal(saved.insufficient, false);
+  for (const quantity of ["0", "1.5", String(maxOrderQuantity + 1)]) {
+    assert.equal(priceOrderLines([{ ...line, quantity }], products)[0].valid, false);
+  }
+  assert.equal(priceOrderLines([{ ...line, productId: "missing" }], products)[0].cents, 0);
+});
+
+test("optional profile values and empty errors are validated", async () => {
+  const profile = { ...user, storeId: null, name: "Test", branchId: "b", totpEnabled: true };
+  assert.equal(parseRegistration({ accessToken: "fixture", user: profile }).user.branchId, "b");
+  assert.equal(parseAuthUser(profile).totpEnabled, true);
+  for (const body of [null, { message: [] }, { message: "  " }]) {
+    await assert.rejects(ensureSuccess(Response.json(body, { status: 409 })), { message: "Request failed" });
+  }
+});
+
+test("cost, identifiers and size are mapped independently of a price change", () => {
+  const fields = { name: "shirt", sku: "S", barcode: "0123", preferredSupplierId: "s", categoryId: "c" };
+  const form = { ...emptyForm, ...fields, imageUrl: " /shirt.jpg ", cost: "2.50", variantSize: " M " };
+  assert.deepEqual(JSON.parse(JSON.stringify(productChanges(form, emptyForm, " restocked "))), {
+    ...fields, imageUrl: "/shirt.jpg", cost: 2.5, priceChangeReason: "restocked", variantAttributes: { size: "M" },
+  });
+  const cleared = { ...form, barcode: "", preferredSupplierId: "", categoryId: "", imageUrl: " " };
+  assert.equal(JSON.stringify(productChanges(cleared, form, "")), "{}");
 });

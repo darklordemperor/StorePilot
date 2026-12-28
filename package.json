@@ -17,7 +17,7 @@
     "typecheck": "npm --workspace nestbackend run typecheck",
     "test": "npm --workspace nestbackend run test -- --runInBand",
     "test:frontend": "node --experimental-strip-types --test --test-concurrency=1 nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs",
-    "test:frontend:cov": "node -e \"require('fs').mkdirSync('nextjsfrontend/coverage',{recursive:true})\" && node --experimental-strip-types --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=nextjsfrontend/coverage/lcov.info --test --test-concurrency=1 nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs",
+    "test:frontend:cov": "node -e \"require('fs').mkdirSync('nextjsfrontend/coverage',{recursive:true})\" && node --experimental-strip-types --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=nextjsfrontend/coverage/lcov.info --test --test-concurrency=1 nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs nextjsfrontend/test/quality.test.mjs",
     "test:browser": "node --test --test-concurrency=1 nextjsfrontend/test/storepilot.browser.test.mjs",
     "setup:env": "node scripts/setup-env.mjs",
     "db:generate": "npm --workspace nestbackend run prisma:generate",
@@ -32,7 +32,9 @@
     "verify": "npm run db:generate && npm run typecheck && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
-    "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs && node scripts/check-boundaries.mjs"
+    "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs && node scripts/check-boundaries.mjs",
+    "quality:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-lines=90 --test-coverage-functions=90 --test-coverage-branches=90 --test-coverage-exclude=\"**/*.test.mjs\" --test --test-concurrency=1 nextjsfrontend/test/quality.test.mjs",
+    "quality:mutations": "node scripts/quality-mutations.mjs"
   },
   "devDependencies": {
     "@types/passport-jwt": "^4.0.1",

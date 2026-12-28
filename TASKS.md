@@ -799,3 +799,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Reject cross-application imports and dependency reversals with file and line diagnostics. Test valid imports, invalid imports and syntax errors.
 - Nine fixtures passed. The scanner checked 340 production files and reported zero violations. [Change log](docs/performance/qual-03-10.md#qual-08)
+
+### [x] QUAL-09 — Test product, payment, session and error rules with mutations
+
+- Acceptance: Enforce 90% lines, functions and branches for the focused suite. Detect all ten intentional changes without touching source files. Include focused tests in LCOV.
+- All 11 focused tests passed with 100% lines, functions and branches across five exercised modules. All 10 mutations were detected. The combined LCOV run passed 36 tests, with 99.40% lines, 92.52% branches and 93.75% functions in loaded files. [Change log](docs/performance/qual-03-10.md#qual-09)
