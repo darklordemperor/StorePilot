@@ -767,3 +767,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Compare identical unit and disposable PostgreSQL suites before and after, including overlapping submissions, refunds, role changes and sessions. Run repository verification serially and record CPU and memory readings.
 - Verified locally 2026-12-29. Backend peak 46 → 19, units above 20 fell from 3 to 0. SalesOrdersService shrank from 1,531 to 481 lines. The eight extracted files each have 304 lines or fewer. Both rounds passed 47/47 focused tests and 58/58 PostgreSQL tests. Full verify passed 375 backend and 31 frontend tests with one lint warning. OpenAPI passed. No hosted CI run for QUAL-02.
 - [Detailed changes, test results and file list](docs/performance/qual-02.md) · [Measured complexity and resource summaries](docs/performance/qual-02.json)
+
+## Code Quality & Maintainability · QUAL-03–10
+
+### [x] QUAL-03 — Split the product, checkout, customer and settings screens
+
+- Acceptance: Reduce the four largest function scores below 40, separate panel rendering from page state and preserve form payloads.
+- TypeScript passed after sharing the customer pagination constant. Two product update cases passed. Frontend lint reported three unused bindings, removed before commit. [Change log](docs/performance/qual-03-10.md#qual-03)
