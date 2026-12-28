@@ -8924,7 +8924,7 @@
             "type": "number",
             "example": 4.5,
             "minimum": 0,
-            "multipleOf": 0.01
+            "multipleOf": 0.0001
           }
         },
         "required": [
@@ -9160,7 +9160,7 @@
             "type": "number",
             "example": 4.5,
             "minimum": 0,
-            "multipleOf": 0.01
+            "multipleOf": 0.0001
           },
           "salesOrderId": {
             "type": "string"

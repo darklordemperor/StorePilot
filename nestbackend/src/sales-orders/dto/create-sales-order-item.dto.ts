@@ -14,10 +14,10 @@ export class CreateSalesOrderItemDto {
   @Min(1)
   quantity: number;
 
-  @ApiPropertyOptional({ example: 4.5, minimum: 0, multipleOf: 0.01 })
+  @ApiPropertyOptional({ example: 4.5, minimum: 0, multipleOf: 0.0001 })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsNumber({ maxDecimalPlaces: 4 })
   @Min(0)
   unitPrice?: number;
 }

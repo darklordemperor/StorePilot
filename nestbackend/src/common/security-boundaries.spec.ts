@@ -26,6 +26,11 @@ const purchase = {
 const report = { startDate: '2026-01-01', endDate: '2026-01-31' };
 const cases: [new () => object, object, boolean][] = [
   [CreateSalesOrderDto, sale, true],
+  [
+    CreateSalesOrderDto,
+    { ...sale, items: [{ ...item, unitPrice: 3.3333 }] },
+    true,
+  ],
   [CreateSalesOrderDto, { ...sale, items: undefined }, false],
   [CreateSalesOrderDto, { ...sale, items: [] }, false],
   [CreateSalesOrderDto, { ...sale, items: Array(101).fill(item) }, false],
@@ -33,7 +38,7 @@ const cases: [new () => object, object, boolean][] = [
   [CreateSalesOrderDto, { ...sale, orderNumber: 'a'.repeat(81) }, false],
   [
     CreateSalesOrderDto,
-    { ...sale, items: [{ ...item, unitPrice: 1.125 }] },
+    { ...sale, items: [{ ...item, unitPrice: 1.12501 }] },
     false,
   ],
   [CreateSalesOrderDto, { ...sale, items: [{ ...item, extra: true }] }, false],

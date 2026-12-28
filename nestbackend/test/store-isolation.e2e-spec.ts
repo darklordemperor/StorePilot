@@ -263,7 +263,7 @@ describeWithDatabase('Store isolation (e2e)', () => {
     const before = await snapshot();
     const line = { productId: mine.product, quantity: 1 };
     for (const item of [
-      { ...line, unitPrice: 1.125 },
+      { ...line, unitPrice: 1.12501 },
       { ...line, unsupported: true },
     ]) {
       const rejected = await manager.send('POST', '/sales-orders', {
