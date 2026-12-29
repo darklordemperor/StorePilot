@@ -288,3 +288,14 @@ test("planning projects actual units without rounding the daily mean", () => {
   assert.equal(demand({ ...kpi, sold: 0 }, 7), 0);
   assert.equal(demand({ sold: null, observedDays: 0 }, 7), null);
 });
+
+import { exposure } from "../lib/supply-insights.ts";
+
+test("delivery stress reserves outbound but never credits unreceived supply", () => {
+  const line = { quantity: 10, flow: { outbound: 3, inbound: 10, ordered: 20, late: 5 },
+    kpi: { sold: 14, observedDays: 7 }, policy: { leadDays: 3 } };
+  const scenario = { horizon: 30, delay: 3, change: 50 };
+  assert.deepEqual(exposure(line, scenario), { available: 7, days: 6, gap: 11 });
+  assert.equal(exposure(line, { ...scenario, delay: 0, change: 0 }).gap, 0);
+  assert.equal(exposure({ ...line, kpi: { sold: null, observedDays: 0 } }, scenario).gap, null);
+});

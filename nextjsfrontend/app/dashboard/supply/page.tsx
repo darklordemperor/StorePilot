@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
-import { demand, type Line, type Scenario } from "@/lib/supply-insights";
+import { demand, exposure, type Line, type Scenario } from "@/lib/supply-insights";
 import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -23,7 +23,13 @@ function Item({ line, scenario }: { line: Line; scenario: Scenario }) {
   const { supplier, kpi, policy, issue } = line;
   const { timezone } = useStoreContext();
   const arrival = line.flow?.eta ?? (supplier ? line.projectedArrival : null);
+  const stress = exposure(line, scenario);
   const metrics = [
+    [t("scOutQty"), line.flow?.outbound ?? 0],
+    [t("scInQty"), line.flow?.inbound ?? 0],
+    [t("scLateQty"), line.flow?.late ?? 0],
+    [t("scWait"), stress.days],
+    [t("scGap"), stress.gap],
     [t("scBase"), demand(kpi, scenario.horizon)],
     [t("scAdjusted"), demand(kpi, scenario.horizon, scenario.change)],
     [t("scBalance"), kpi.ledgerBalance],
@@ -103,7 +109,7 @@ function Quote({ params }: { params: string }) {
   const { t } = usePreferences();
   const { currency } = useStoreContext();
   const [page, setPage] = useState(1);
-  const [scenario, setScenario] = useState<Scenario>({ horizon: 14, change: 0 });
+  const [scenario, setScenario] = useState<Scenario>({ horizon: 14, change: 0, delay: 0 });
   const [review, setReview] = useState<{ quote: string; id: string } | null>(
     null,
   );
@@ -178,6 +184,11 @@ function Quote({ params }: { params: string }) {
           <label>{t("scChange")}
             <select className={control} value={scenario.change} onChange={e => setScenario({ ...scenario, change: Number(e.target.value) })}>
               {[-50, 0, 25, 50].map(n => <option value={n} key={n}>{n > 0 ? "+" : ""}{n}%</option>)}
+            </select>
+          </label>
+          <label>{t("scDelay")}
+            <select className={control} value={scenario.delay} onChange={e => setScenario({ ...scenario, delay: Number(e.target.value) })}>
+              {[0, 3, 7].map(n => <option key={n}>{n}</option>)}
             </select>
           </label>
         </div>

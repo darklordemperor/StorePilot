@@ -940,7 +940,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Show 7/14/30 day baseline and adjusted demand with -50%, flat, +25% or +50% demand, rounded up per SKU. Preserve unknown and observed zero. Never alter approvals.
 
-### [ ] SCM-07 — Inbound exposure
+### [x] SCM-07 — Inbound exposure
 
 - Acceptance: Show committed outbound, pending transfers, overdue orders and the unit gap before a new delivery under 0/3/7 days of delay. Do not credit uncertain receipts.
 
