@@ -957,3 +957,25 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 ### [x] SCM-10 — Planning export and regression
 
 - Acceptance: Download the current page with scenario, branch, dates, actionable quantities, exceptions and currency in formula-safe CSV. Check manager, staff, mobile layout and approval on PostgreSQL.
+
+## Customer intelligence and CRM optimization
+
+### [x] CRM-01 — Customer 360 profile
+
+- Acceptance: Store-scoped owner and manager profile for 30/90/180/365 days, retained sales, profit, order frequency, top products and categories, points, purchases and refunds. Reconcile against PostgreSQL and measure authenticated profile P95 below 300 ms on the documented fixture.
+
+### [ ] CRM-02 — Customer lifetime value
+
+- Acceptance: Separate actual lifetime revenue and gross profit from a 90-day profit projection. Rank eligible buyers, show lifespan, gate short histories and compare against a recent run-rate baseline on held-out sales.
+
+### [ ] CRM-03 — Churn risk
+
+- Acceptance: Score 0–100 using personal purchase cadence, explain inactivity, distinguish insufficient evidence and backtest 30-day inactivity with precision and recall.
+
+### [ ] CRM-04 — Retention cohorts
+
+- Acceptance: Weekly and monthly customer and revenue retention heatmaps with cell drill-down, CSV, closed-period boundaries and unknown versus zero.
+
+### [ ] CRM-05 — Segment migration
+
+- Acceptance: Reuse BI2 RFM defaults, offer custom thresholds, reconstruct historical segments from dated purchases and refunds, show migration counts and individual paths. Verify permissions, UI and CSV.
