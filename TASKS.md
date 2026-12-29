@@ -964,7 +964,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Store-scoped owner and manager profile for 30/90/180/365 days, retained sales, profit, order frequency, top products and categories, points, purchases and refunds. Reconcile against PostgreSQL and measure authenticated profile P95 below 300 ms on the documented fixture.
 
-### [ ] CRM-02 — Customer lifetime value
+### [x] CRM-02 — Customer lifetime value
 
 - Acceptance: Separate actual lifetime revenue and gross profit from a 90-day profit projection. Rank eligible buyers, show lifespan, gate short histories and compare against a recent run-rate baseline on held-out sales.
 

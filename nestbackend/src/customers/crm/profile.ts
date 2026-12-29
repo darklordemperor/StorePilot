@@ -121,14 +121,12 @@ export async function profile(
     _sum: { points: true },
   });
   const events = [
-    ...orders
-      .slice(0, 30)
-      .map((o) => ({
-        at: o.completedAt!,
-        kind: 'sale',
-        reference: o.orderNumber,
-        value: o.totalAmount.toFixed(2),
-      })),
+    ...orders.slice(0, 30).map((o) => ({
+      at: o.completedAt!,
+      kind: 'sale',
+      reference: o.orderNumber,
+      value: o.totalAmount.toFixed(2),
+    })),
     ...refunds.map((r) => ({
       at: r.createdAt,
       kind: 'refund',
