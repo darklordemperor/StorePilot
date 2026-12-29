@@ -1,0 +1,153 @@
+{
+  "images": {
+    "PILOT_API_IMAGE": "storepilot-infra-api@sha256:74c13b5e6747c3e2d8a06d22f60a11e4b78e9b0cbdce760e8c39c7cf6b773416",
+    "PILOT_WEB_IMAGE": "storepilot-infra-web@sha256:575e98dd62685daeddd65a7b847c62544e5953348653ff5c94b50e859a901a8b",
+    "PILOT_POSTGRES_IMAGE": "postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93",
+    "PILOT_GATEWAY_IMAGE": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+    "PILOT_BACKUP_IMAGE": "storepilot-infra-backup@sha256:c0e5591c70a4c24f19472b0efcd8d7741f5d275349b495ea236d9152695061d8",
+    "PILOT_REDIS_IMAGE": "redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+  },
+  "pitr": {
+    "base": "base-20261228T004058Z",
+    "target": "2026-12-28T00:41:00.038Z",
+    "wal": "000000010000000000000003",
+    "archiveLagMs": 410,
+    "storageKiB": 96248,
+    "missingWalExit": "1",
+    "markers": "1",
+    "rpoMs": 322,
+    "replayMs": 1856,
+    "exerciseMs": 3707
+  },
+  "scale": {
+    "one": {
+      "requests": 40,
+      "p95": 82,
+      "rps": 104
+    },
+    "two": {
+      "requests": 40,
+      "p95": 49,
+      "rps": 136
+    },
+    "budget": {
+      "pools": 10,
+      "reserve": 20,
+      "headroom": 70
+    },
+    "cooldown": 2,
+    "jobs": "1|1|COMPLETED",
+    "peers": 2,
+    "connections": 10
+  },
+  "checkout": {
+    "ledger": "1|2",
+    "stock": [
+      10,
+      8
+    ],
+    "peerEvent": true,
+    "statisticsChanged": true,
+    "writes": [
+      {
+        "slot": "1",
+        "ms": 3091
+      },
+      {
+        "slot": "2",
+        "ms": 1746
+      }
+    ]
+  },
+  "rollout": {
+    "unhealthyRejected": true,
+    "sse": [
+      "1",
+      "2",
+      "1"
+    ],
+    "timeline": [
+      {
+        "stage": "switch",
+        "elapsedMs": 637,
+        "slots": [
+          "1",
+          "2"
+        ],
+        "requests": 12,
+        "errors": 0,
+        "p95": 9,
+        "max": 9
+      },
+      {
+        "stage": "rollback",
+        "elapsedMs": 640,
+        "slots": [
+          "2",
+          "1"
+        ],
+        "requests": 13,
+        "errors": 0,
+        "p95": 13,
+        "max": 13
+      }
+    ]
+  },
+  "replication": {
+    "pairs": [
+      {
+        "id": "auto-pilot-20261228-004149",
+        "bytes": 209443
+      }
+    ],
+    "disconnected": true,
+    "capacityRejected": true,
+    "retryVerified": true
+  },
+  "drTraffic": {
+    "unhealthyRejected": true,
+    "sse": [
+      "1",
+      "2",
+      "1"
+    ],
+    "timeline": [
+      {
+        "stage": "cutover",
+        "elapsedMs": 692,
+        "slots": [
+          "1",
+          "2"
+        ],
+        "requests": 13,
+        "errors": 0,
+        "p95": 11,
+        "max": 11
+      },
+      {
+        "stage": "rollback",
+        "elapsedMs": 619,
+        "slots": [
+          "2",
+          "1"
+        ],
+        "requests": 12,
+        "errors": 0,
+        "p95": 9,
+        "max": 9
+      }
+    ]
+  },
+  "recovery": {
+    "sourceVolumesRemoved": true,
+    "rotatedCredentials": true,
+    "wrongKeyRejected": true,
+    "upload": true,
+    "before": "2|46.55\n6|179|54d6e560c3ea449b4e09920daba5348e\n4|41",
+    "after": "2|46.55\n6|179|54d6e560c3ea449b4e09920daba5348e\n4|41",
+    "restoreMs": 2181,
+    "rpoMs": 4232,
+    "rtoMs": 46193
+  },
+  "cleanup": true
+}

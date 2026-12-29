@@ -1,0 +1,58 @@
+services:
+  prepare:
+    image: ${PILOT_POSTGRES_IMAGE:?required}
+    pull_policy: never
+    network_mode: none
+    volumes: [wal:/archive]
+    command: ["sh", "-ec", "chown postgres:postgres /archive && chmod 700 /archive"]
+  postgres:
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    volumes:
+      - wal:/archive
+      - ./scripts/pitr.sh:/pitr.sh:ro
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=60s
+      - -c
+      - archive_command=sh /pitr.sh archive %p %f
+  redis:
+    image: ${PILOT_REDIS_IMAGE:?required}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 256m
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 10
+  backend:
+    depends_on:
+      redis: { condition: service_healthy }
+    environment:
+      REDIS_URL: redis://redis:6379
+      DB_POOL_MAX: "5"
+      JOB_QUEUE_CONCURRENCY: "2"
+  gateway:
+    volumes: !override
+      - ./nginx/storepilot.conf:/initial.conf:ro
+      - routes:/etc/nginx/conf.d
+    command:
+      - sh
+      - -ec
+      - |
+        cd /etc/nginx/conf.d
+        if ! test -f .initialized; then
+          cp /initial.conf default.conf
+          touch .initialized
+        fi
+        grep -q '^worker_shutdown_timeout' /etc/nginx/nginx.conf || sed -i '1iworker_shutdown_timeout 30s;' /etc/nginx/nginx.conf
+        nginx -t
+        exec nginx -g 'daemon off;'
+volumes:
+  wal: {}
+  routes: {}

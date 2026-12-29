@@ -10,3 +10,5 @@ logs
 .gitignore
 Dockerfile
 src/generated
+uploads
+backups

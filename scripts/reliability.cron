@@ -1,0 +1,8 @@
+# Linux crontab for the deployment account. Use a UTC host, configure the
+# notification alias and provision the mounts described in the runbook first.
+MAILTO=storepilot-oncall
+PATH=/usr/local/bin:/usr/bin:/bin
+15 1 * * * flock -n /var/lock/pilot-base docker exec -u postgres storepilot-production-postgres-1 sh /pitr.sh base >/dev/null || echo 'ALERT storepilot_base_failed' >&2
+*/15 * * * * flock -n /var/lock/pilot-copy node /opt/storepilot/scripts/replicate.mjs copy /mnt/pilot-archives /mnt/pilot-vault >/dev/null || echo 'ALERT storepilot_replication_gap' >&2
+# Install separately on the destination as its retention owner
+# 45 2 * * * node /opt/storepilot/scripts/replicate.mjs retain /mnt/pilot-vault

@@ -1,0 +1,34 @@
+{
+  "images": {
+    "PILOT_API_IMAGE": "storepilot-infra-api@sha256:74c13b5e6747c3e2d8a06d22f60a11e4b78e9b0cbdce760e8c39c7cf6b773416",
+    "PILOT_WEB_IMAGE": "storepilot-infra-web@sha256:575e98dd62685daeddd65a7b847c62544e5953348653ff5c94b50e859a901a8b",
+    "PILOT_POSTGRES_IMAGE": "postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93",
+    "PILOT_GATEWAY_IMAGE": "nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8",
+    "PILOT_BACKUP_IMAGE": "storepilot-infra-backup@sha256:c0e5591c70a4c24f19472b0efcd8d7741f5d275349b495ea236d9152695061d8"
+  },
+  "preflight": true,
+  "blockedMigration": true,
+  "schedulerStarted": true,
+  "migrations": [
+    43,
+    43
+  ],
+  "runtimeGrants": true,
+  "gatewayAndLimits": true,
+  "uploadSurvives": true,
+  "outage": {
+    "live": 200,
+    "ready": 503,
+    "recoveredMs": 1870
+  },
+  "backupMs": 2995,
+  "restore": {
+    "ms": 2577,
+    "recovered": "1/125.75",
+    "source": "2/146.25",
+    "wrongKeyRejected": true,
+    "uploadMatched": true
+  },
+  "cleanup": true,
+  "totalMs": 60667
+}

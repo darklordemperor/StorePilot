@@ -624,6 +624,71 @@ Local gate passed, including 162/162 checks across six users, two stores and thr
 - Capture stable light and dark analytics baselines and track client bundle, requests and interaction latency.
 - Acceptance: Document thresholds and fixtures. Fail on horizontal overflow, duplicate requests, missing accessible labels or budget regressions and retain diagnostic artifacts.
 
+## Production Infrastructure & Reliability
+
+[INFRA-01 through INFRA-05 before/after, deployment notes and drill](docs/performance/infra-01-05.md) · [Local evidence](docs/performance/measurements-infra-01-05.json). Verified locally in an isolated Compose project. Database readiness recovered in 1,870 ms, encrypted backup took 2,995 ms and scratch restore took 2,577 ms. Live rollout and off-host failover remain unverified.
+
+### [x] INFRA-01 — Release preflight and immutable images (P1)
+
+- Create an isolated single-host production stack with prebuilt image digests, independent credentials and explicit HTTPS origin. Keep development and staging independent.
+- Acceptance: Reject missing, reused or weak secrets, mutable images, unavailable local images, invalid origins and invalid ports before starting services. Never print resolved secrets. Verify both a valid configuration and negative cases.
+
+### [x] INFRA-02 — Migration barrier and runtime database permissions (P1)
+
+- Move Prisma deploy into a one-shot job before API startup. Separate migration and runtime credentials and keep migrations out of the request-serving container.
+- Acceptance: Prove repeat deployment adds no migrations. Block API startup on failed migration, then recover. Verify the runtime account can read and write business records but cannot create tables or read migration history.
+
+### [x] INFRA-03 — Liveness and readiness (P1)
+
+- Separate process liveness from bounded database readiness while preserving the existing diagnostics endpoint and error envelope. Point production health checks at readiness.
+- Acceptance: Prove healthy responses, coalescing and timeout handling. Stop only the disposable database and confirm live stays 200 while ready returns 503. Require recovery within 30 seconds of restart.
+
+### [x] INFRA-04 — Runtime isolation and resource limits (P1)
+
+- Expose a loopback gateway only, separate database traffic, cap service resources and log growth, drop application capabilities and persist uploads across replacement.
+- Acceptance: Inspect live limits, user IDs, read-only roots and published ports. Exercise login, API and blocked metrics through the gateway and verify a marker survives API replacement.
+
+### [x] INFRA-05 — Encrypted recovery rehearsal (P1)
+
+- Reuse the existing GPG backup tooling with isolated database and upload volumes. Verify a known snapshot rather than just a readable archive.
+- Acceptance: Restore an order total and upload marker into a scratch destination, check that later data remains untouched, reject a wrong key and prove cleanup. Record local dump and restore times and snapshot boundary.
+
+[INFRA-06 through INFRA-10 change log and recovery commands](docs/performance/infra-06-10.md) · [Measured results](docs/performance/measurements-infra-06-10.json). The drill uses two isolated Compose projects on one Docker engine. The two outstanding checks require an independently controlled host.
+
+### [ ] INFRA-06 — Off-host backup replication (P2)
+
+- Replicate only encrypted archive pairs to a separately controlled destination with retention, capacity checks and alerts for gaps.
+- Acceptance: Exercise a disconnected target, retry and verify byte equality and independent recovery after source loss. Record retention and key recovery ownership.
+
+- Local pass. Disconnect, low capacity, retry, byte verification, retention and post-loss recovery tested with a 209,443-byte encrypted pair. Pending separate host, vault permissions and notification delivery.
+
+### [x] INFRA-07 — PostgreSQL point-in-time recovery (P2)
+
+- Archive WAL and schedule base backups. Restore into a fresh cluster to a timestamp between two transactions.
+- Acceptance: Recover the first marker while excluding the second. Measure replay lag and RPO, detect missing WAL and document storage costs and recovery commands.
+
+- Local pass. Missing WAL prevented promotion. Restored marker 1 only, archive lag 410 ms, replay to verified promotion 1,856 ms, target-to-marker gap 322 ms. Daily base job supplied in scripts/reliability.cron.
+
+### [x] INFRA-08 — Horizontal scaling and autoscaling (P2)
+
+- Budget pooled connections across replicas and workers. Configure shared sessions, cache invalidation, job coordination and scale thresholds.
+- Acceptance: Run the same mixed workload at one and multiple replicas. Verify scale-out and cooldown, no double checkout or duplicate jobs, and record p95 and connection headroom.
+
+- Local pass. Same 40 requests per run, p95 82 → 49 ms. Two subscribers, 70 connections unallocated after reserve, one job attempt and one sale movement. Cooldown tested with simulated elapsed times.
+
+### [x] INFRA-09 — Zero-downtime rollout and rollback (P2)
+
+- Introduce two application slots behind a health-aware gateway with graceful drain and backward-compatible schema changes.
+- Acceptance: Drive requests during switch and rollback, reject an unhealthy candidate, verify in-flight writes and SSE reconnect and publish an error and latency timeline.
+
+- Local pass. Rejected a stopped frontend. 25/25 readiness requests during switch and rollback, write survived reload, SSE reconnected 1 → 2 → 1. Both slots used the same pinned release.
+
+### [ ] INFRA-10 — Disaster recovery exercise (P2)
+
+- Rebuild on a clean host from pinned releases, off-host backups and separately recovered secrets. Define incident roles, abort criteria and service objectives.
+- Acceptance: Demonstrate restoration without the original volumes, reconcile sales and stock, exercise traffic cutover and rollback, and record measured RPO, RTO and follow-up actions.
+- Local pass. RPO bound 4,232 ms, RTO 46,193 ms. Sales 46.55 and stock 179 matched, 25/25 traffic probes passed. Pending clean independent host, real key escrow and external ingress drill.
+
 ## Security Hardening & Access Control
 
 ### [x] SEC-06 — Input validation and data sanitization (P1)
