@@ -713,7 +713,7 @@ test('staff submits a physical count and a manager reconciles differences or req
 });
 
 test('completed sales have a printable receipt with the saved prices and Thai labels', { timeout: 90_000 }, async () => {
-  const number = `RECEIPT-${randomUUID().slice(0, 8)}`;
+  const number = `RECEIPT-${randomUUID().slice(0, 8).toUpperCase()}`;
   let completed, draft, branch, coffee, pastry, managerToken, saleMovement;
   const receiptPath = (id) => `${ordersRoute}/${id}/receipt`;
   const printOptions = { format: 'A4', printBackground: true, margin: { top: '12mm', right: '12mm', bottom: '12mm', left: '12mm' } };
@@ -757,7 +757,9 @@ test('completed sales have a printable receipt with the saved prices and Thai la
       await sheet.getByRole('heading', { name: 'Sales receipt', exact: true }).waitFor();
       await sheet.getByText(branch.store.name, { exact: true }).waitFor();
       await sheet.getByText(branch.name, { exact: true }).waitFor();
-      await sheet.getByText(number, { exact: true }).waitFor();
+      // The Code 39 caption repeats the order number outside the receipt details.
+      await sheet.locator('dl').getByText(number, { exact: true }).waitFor();
+      await sheet.getByRole('img', { name: `Order barcode: ${number}`, exact: true }).waitFor();
       await sheet.getByText(customer.name, { exact: true }).waitFor();
       assert.equal(await sheet.locator('time').getAttribute('datetime'), saleMovement.createdAt);
       const coffeeRow = sheet.getByRole('row').filter({ hasText: coffee.name });
