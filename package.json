@@ -29,6 +29,7 @@
     "openapi:export": "npm --workspace nestbackend run openapi:export",
     "openapi:check": "npm --workspace nestbackend run openapi:check",
     "security:check": "node scripts/security-check.mjs",
+    "finance:ci": "node scripts/finance-ci.mjs",
     "finance:scan": "node scripts/finance-scan.mjs",
     "finance:audit": "node scripts/finance-audit.mjs",
     "finance:test": "node --test --test-concurrency=1 scripts/finance-audit.test.mjs scripts/finance-scan.test.mjs",

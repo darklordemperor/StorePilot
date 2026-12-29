@@ -857,6 +857,7 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Give permitted managers a localized discrepancy list with branch and date filters, drill-downs and an audited resolution history.
 - Store isolation HTTP suite 10/10. Chromium passed 1/1 using a real scanned shift, English review, date and branch filters, Thai mobile history and denied staff access. TypeScript and targeted lint passed. [Evidence](docs/performance/fin-06-10.md#fin-09)
 
-### [ ] FIN-10 — Financial failure simulations
+### [x] FIN-10 — Financial failure simulations
 
 - Acceptance: Exercise retries, interruptions and concurrent transactions against disposable PostgreSQL and publish sanitized CI evidence.
+- Finance CI passed 13/13 (9 reconciliation, 4 worker). Sale lifecycle HTTP passed 16/16. Quality mutations passed 10/10. Measurements cover the local focused runs. [Evidence](docs/performance/fin-06-10.md#fin-10)

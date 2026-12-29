@@ -1,0 +1,176 @@
+{
+  "baseline": "e0d0162",
+  "environment": "Local PostgreSQL 18 on a fresh loopback-only cluster. Sequential commands with one logical CPU for Node. Peak is system CPU percent. minFree is host GiB. Null means no full one-second sample. red6, red6api, red7 and seedDrift are expected non-zero baseline results.",
+  "runs": [
+    {
+      "name": "base",
+      "code": 0,
+      "peak": 27.5,
+      "minFree": 30.66,
+      "seconds": 1
+    },
+    {
+      "name": "red6",
+      "code": 1,
+      "peak": 21.8,
+      "minFree": 30.44,
+      "seconds": 1
+    },
+    {
+      "name": "red6api",
+      "code": 1,
+      "peak": 22.6,
+      "minFree": 30.19,
+      "seconds": 6
+    },
+    {
+      "name": "green6",
+      "code": 0,
+      "peak": 31.1,
+      "minFree": 30.33,
+      "seconds": 1
+    },
+    {
+      "name": "api6",
+      "code": 0,
+      "peak": 31.3,
+      "minFree": 30.35,
+      "seconds": 7
+    },
+    {
+      "name": "red7",
+      "code": 1,
+      "peak": 17,
+      "minFree": 30.37,
+      "seconds": 1
+    },
+    {
+      "name": "sql7v2",
+      "code": 0,
+      "peak": 18.9,
+      "minFree": 30.67,
+      "seconds": 1
+    },
+    {
+      "name": "seedDrift",
+      "code": 1,
+      "peak": null,
+      "minFree": null,
+      "seconds": 0
+    },
+    {
+      "name": "seed7",
+      "code": 0,
+      "peak": 17.6,
+      "minFree": 30.45,
+      "seconds": 3
+    },
+    {
+      "name": "check7",
+      "code": 0,
+      "peak": null,
+      "minFree": null,
+      "seconds": 0
+    },
+    {
+      "name": "cash7",
+      "code": 0,
+      "peak": 28.2,
+      "minFree": 30.51,
+      "seconds": 3
+    },
+    {
+      "name": "migration8",
+      "code": 0,
+      "peak": 17.9,
+      "minFree": 30.39,
+      "seconds": 2
+    },
+    {
+      "name": "scan8",
+      "code": 0,
+      "peak": 85.8,
+      "minFree": 30.6,
+      "seconds": 1
+    },
+    {
+      "name": "scanCases",
+      "code": 0,
+      "peak": 18,
+      "minFree": 30.26,
+      "seconds": 1
+    },
+    {
+      "name": "api9",
+      "code": 0,
+      "peak": 33.9,
+      "minFree": 30.23,
+      "seconds": 8
+    },
+    {
+      "name": "types9",
+      "code": 0,
+      "peak": 23.5,
+      "minFree": 29.85,
+      "seconds": 10
+    },
+    {
+      "name": "lint9",
+      "code": 0,
+      "peak": 19.9,
+      "minFree": 30.19,
+      "seconds": 5
+    },
+    {
+      "name": "next9",
+      "code": 0,
+      "peak": 39.6,
+      "minFree": 29.46,
+      "seconds": 16
+    },
+    {
+      "name": "browser9c",
+      "code": 0,
+      "peak": 22.2,
+      "minFree": 29.26,
+      "seconds": 11
+    },
+    {
+      "name": "finance10",
+      "code": 0,
+      "peak": 24.7,
+      "minFree": 29.84,
+      "seconds": 2
+    },
+    {
+      "name": "lifecycle10",
+      "code": 0,
+      "peak": 27.3,
+      "minFree": 29.4,
+      "seconds": 9
+    },
+    {
+      "name": "gate10",
+      "code": 0,
+      "peak": 24.7,
+      "minFree": 29.62,
+      "seconds": 10
+    }
+  ],
+  "finance": {
+    "suites": [
+      {
+        "suite": "finance-audit",
+        "tests": 9,
+        "passed": 9,
+        "ok": true
+      },
+      {
+        "suite": "finance-scan",
+        "tests": 4,
+        "passed": 4,
+        "ok": true
+      }
+    ]
+  }
+}

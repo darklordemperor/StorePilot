@@ -583,3 +583,9 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 Deploy the Prisma migration first. Run `npm.cmd run finance:scan` from the installed workspace with DATABASE_URL on a trusted host. [The sample cron](scripts/reliability.cron) uses Node 22, a protected environment file and a 15-minute interval. Install only on the application host with database access. Each invocation scans up to ten stores, oldest successful check first, with a 60-second statement timeout and one transaction per store. New alerts emit counts on stderr for cron mail. The dashboard reports the latest success and full drift count, including when only the first 500 findings were saved. A truncated scan cannot clear unseen findings. Increase frequency for larger installations and investigate stale timestamps. A review records a decision, never a financial adjustment.
 
 Gift card redemption clients may send a new UUID v4 `redemptionId` and reuse it on retries of the same operation. Replays return the current card balance. Issuing a new ID begins another redemption.
+
+### Finance investigations and failure drills
+
+Use **Reconciliation** at `/dashboard/finance` as a manager or owner. The total is store-wide. Branch and date filters apply to the list, including cleared history, using the last observed date in the store timezone. Branch filters exclude shared cards. Open a row to compare values and record a review. A concurrent decision or changed version requires a refresh.
+
+After applying migrations to a disposable database named with the `_test` suffix, set STOREPILOT_TEST_DATABASE_URL and run `npm.cmd run finance:ci`. The job deliberately aborts an in-progress publication and simulates a lost acknowledgement after commit. Only numeric test counts, fixed suite names and pass flags go into the `finance-summary` artifact. Run `npm.cmd run finance:test` locally for detailed diagnostics. [Results and deployment scope](docs/performance/fin-06-10.md).
