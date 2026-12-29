@@ -291,6 +291,42 @@ describeWithDatabase('Phase 4 & 5 operations (e2e)', () => {
     expect(afterCancel.quantity).toBe(20);
   });
 
+  it('replays a concurrent redemption once, rejects changed intent, overspend and expiry', async () => {
+    const code = randomUUID().toUpperCase();
+    const post = (route: string, body: object) =>
+      http
+        .post('/api/gift-cards' + route)
+        .auth(ownerToken, { type: 'bearer' })
+        .send({ storeId, code, ...body });
+    const issued = await post('', { initialBalance: 20 }).expect(201);
+    const giftCardId = (issued.body as { id: string }).id;
+    const redemptionId = randomUUID();
+    const redeem = (id: string, amount = 8) =>
+      post('/redeem', { redemptionId: id, amount });
+    await Promise.all([
+      redeem(redemptionId).expect(201),
+      redeem(redemptionId).expect(201),
+    ]);
+    await redeem(redemptionId, 7).expect(409);
+    const race = await Promise.all([
+      redeem(randomUUID()),
+      redeem(randomUUID()),
+    ]);
+    expect(race.map((r) => r.status).sort()).toEqual([201, 400]);
+    const card = await prisma.giftCard.update({
+      where: { id: giftCardId },
+      data: { expiresAt: new Date(0) },
+    });
+    expect(card.balance.toNumber()).toBe(4);
+    await redeem(randomUUID(), 1).expect(400);
+    await redeem(redemptionId).expect(201);
+    expect(
+      await prisma.giftCardTransaction.count({
+        where: { giftCardId, type: 'REDEEM' },
+      }),
+    ).toBe(2);
+  });
+
   it('issues/redeems/adjusts gift cards and manages webhook endpoints', async () => {
     const suffix = randomUUID().slice(0, 6);
     const gcRes = await http

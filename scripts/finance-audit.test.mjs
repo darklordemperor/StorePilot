@@ -12,7 +12,7 @@ function scenario(name, check) {
     try {
       await db.query('BEGIN');
       for (const table of ['Branch','SalesOrder','SalesOrderItem','SalesOrderPayment',
-        'SalesRefund','SalesRefundLine','InventoryStock','StockMovement']) {
+        'SalesRefund','SalesRefundLine','InventoryStock','StockMovement','GiftCard','GiftCardTransaction','CashShift','CashShiftMovement']) {
         await db.query(`CREATE TEMP TABLE "${table}" ON COMMIT DROP AS TABLE public."${table}" WITH NO DATA`);
       }
       await db.query(`
@@ -99,4 +99,19 @@ scenario('negative ledger and positive unexplained balance are flagged, empty ze
       VALUES ('a','p',-2),('a','q',2),('a','z',0);
   `);
   assert.deepEqual((await audit(db,scope)).findings.map(f=>f.subject), ['p','q']);
+});
+
+scenario('signed card ledger includes top-ups and expiry leaves unspent credit intact', async db => {
+  await db.query(`
+    INSERT INTO "GiftCard" (id,"storeId",balance,"initialBalance","expiresAt")
+      VALUES ('gc','s',8,10,'2025-01-02'),('other','other',3,3,NULL);
+    INSERT INTO "GiftCardTransaction" ("giftCardId",type,amount,"createdAt") VALUES
+      ('gc','ISSUE',10,'2025-01-01'),('gc','REDEEM',-6,'2025-01-01'),
+      ('gc','REFUND_CREDIT',2,'2025-01-03'),('gc','ISSUE',3,'2025-01-01'),('gc','ADJUSTMENT',-1,'2025-01-01');
+  `);
+  assert.equal((await audit(db,{store:'s'})).count,0);
+  await db.query(`UPDATE "GiftCardTransaction" SET "createdAt"='2025-02-01' WHERE type='REDEEM';
+    UPDATE "GiftCard" SET balance=9`);
+  assert.deepEqual((await audit(db,{store:'s'})).findings.map(x=>x.code),['CARD_BALANCE','CARD_EXPIRED_USE']);
+  assert.equal((await audit(db,scope)).count,0);
 });

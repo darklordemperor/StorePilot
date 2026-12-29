@@ -7965,6 +7965,11 @@
       "RedeemGiftCardDto": {
         "type": "object",
         "properties": {
+          "redemptionId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Reuse the same UUID for retries of one redemption."
+          },
           "storeId": {
             "type": "string"
           },

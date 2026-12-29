@@ -76,6 +76,20 @@ WITH branches AS (
          "branchId", "productId", CASE WHEN NOT coalesce(l.ambiguous,false) THEN coalesce(l.balance,0) END, s.quantity
   FROM ledger l FULL JOIN stock s USING ("branchId","productId")
   WHERE l.ambiguous OR s.quantity IS DISTINCT FROM coalesce(l.balance,0) OR s.quantity < 0
+  UNION ALL
+  -- Cards belong to a store, not to any one of its branches. ISSUE also covers top-ups.
+  SELECT 'CARD_BALANCE', NULL, c.id, coalesce(sum(t.amount),0), c.balance
+  FROM "GiftCard" c LEFT JOIN "GiftCardTransaction" t ON t."giftCardId" = c.id
+  WHERE c."storeId" = $1 AND $2 IS NULL
+  GROUP BY c.id, c.balance
+  HAVING coalesce(sum(t.amount),0) <> c.balance OR c.balance < 0
+      OR bool_or(CASE WHEN t.type = 'REDEEM' THEN t.amount >= 0
+                      WHEN t.type IN ('ISSUE','REFUND_CREDIT') THEN t.amount < 0 ELSE false END)
+  UNION ALL
+  SELECT 'CARD_EXPIRED_USE', NULL, c.id, 0, -sum(t.amount)
+  FROM "GiftCard" c JOIN "GiftCardTransaction" t ON t."giftCardId" = c.id
+  WHERE c."storeId" = $1 AND $2 IS NULL AND t.type = 'REDEEM' AND t."createdAt" > c."expiresAt"
+  GROUP BY c.id
 ), sample AS (
   SELECT code, branch, subject, expected::text, actual::text
   FROM findings ORDER BY code, branch, subject LIMIT $3

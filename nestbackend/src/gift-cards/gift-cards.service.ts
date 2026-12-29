@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -117,6 +118,29 @@ export class GiftCardsService {
       if (!card) {
         throw new NotFoundException(`Gift card ${code} not found`);
       }
+      const id = dto.redemptionId?.toLowerCase();
+      if (id) {
+        const prior = await tx.giftCardTransaction.findUnique({
+          where: { id },
+        });
+        if (prior) {
+          if (
+            prior.giftCardId !== card.id ||
+            prior.type !== GiftCardTransactionType.REDEEM ||
+            !prior.amount.equals(amount.neg()) ||
+            prior.salesOrderId !== (dto.salesOrderId ?? null)
+          ) {
+            throw new ConflictException('Redemption reference already used');
+          }
+          return card;
+        }
+      }
+      if (dto.salesOrderId) {
+        await tx.salesOrder.findFirstOrThrow({
+          where: { id: dto.salesOrderId, storeId: dto.storeId },
+          select: { id: true },
+        });
+      }
       if (!card.isActive) {
         throw new BadRequestException('Gift card is inactive');
       }
@@ -134,15 +158,23 @@ export class GiftCardsService {
         where: { id: card.id },
         data: { balance: nextBalance },
       });
-      await tx.giftCardTransaction.create({
-        data: {
-          giftCardId: card.id,
-          salesOrderId: dto.salesOrderId ?? null,
-          type: GiftCardTransactionType.REDEEM,
-          amount: amount.neg(),
-          note: dto.note?.trim() || 'POS redemption',
-        },
-      });
+      const entry = {
+        giftCardId: card.id,
+        salesOrderId: dto.salesOrderId ?? null,
+        type: GiftCardTransactionType.REDEEM,
+        amount: amount.neg(),
+        note: dto.note?.trim() || 'POS redemption',
+      };
+      if (id) {
+        const claim = await tx.giftCardTransaction.createMany({
+          data: { ...entry, id },
+          skipDuplicates: true,
+        });
+        if (!claim.count)
+          throw new ConflictException('Redemption reference already used');
+      } else {
+        await tx.giftCardTransaction.create({ data: entry });
+      }
       return updated;
     });
   }

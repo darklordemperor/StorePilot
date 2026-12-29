@@ -837,9 +837,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Reconstruct product balances per branch from the latest absolute adjustment and subsequent signed movements. Flag ambiguous ordering and missing or negative balances. Never rewrite the ledger. Exercise discrepancies and clean seeds on PostgreSQL.
 - PostgreSQL passed 6/6 scenarios. Fresh demo stock discrepancies fell from 5 to 0 across two branches. The real CLI exited 1 on drift and 0 after reseeding. Resource evidence includes failed baseline runs and omits secrets. [Evidence](docs/performance/fin-01-05.md#fin-05)
 
-### [ ] FIN-06 — Gift card balance reconciliation
+### [x] FIN-06 — Gift card balance reconciliation
 
 - Acceptance: Compare issued, redeemed and returned credits with current balances. Cover expiry, retries and concurrent use.
+- PostgreSQL 7/7 and HTTP 4/4 passed, including simultaneous replay, two competing debits, refusal after expiry and retry after expiry. [Evidence](docs/performance/fin-06-10.md#fin-06)
 
 ### [ ] FIN-07 — Cash shift and revenue reconciliation
 

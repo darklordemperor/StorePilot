@@ -39,6 +39,14 @@ export class CreateGiftCardDto {
 }
 
 export class RedeemGiftCardDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Reuse the same UUID for retries of one redemption.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  redemptionId?: string;
+
   @ApiProperty()
   @IsUUID()
   storeId: string;
