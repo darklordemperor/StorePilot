@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
-import { demand, exposure, type Line, type Scenario } from "@/lib/supply-insights";
+import { backtest, demand, exposure, type Line, type Scenario } from "@/lib/supply-insights";
 import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -24,7 +24,12 @@ function Item({ line, scenario }: { line: Line; scenario: Scenario }) {
   const { timezone } = useStoreContext();
   const arrival = line.flow?.eta ?? (supplier ? line.projectedArrival : null);
   const stress = exposure(line, scenario);
+  const sample = line.comparison?.folds ? line.comparison : null;
   const metrics = [
+    [t("scHistoryTest"), t(backtest(sample))],
+    [t("scWeeks"), sample?.folds ?? 0],
+    [t("scDynamicLost"), sample?.dynamicShort],
+    [t("scFixedLost"), sample?.fixedShort],
     [t("scOutQty"), line.flow?.outbound ?? 0],
     [t("scInQty"), line.flow?.inbound ?? 0],
     [t("scLateQty"), line.flow?.late ?? 0],

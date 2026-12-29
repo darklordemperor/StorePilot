@@ -299,3 +299,14 @@ test("delivery stress reserves outbound but never credits unreceived supply", ()
   assert.equal(exposure(line, { ...scenario, delay: 0, change: 0 }).gap, 0);
   assert.equal(exposure({ ...line, kpi: { sold: null, observedDays: 0 } }, scenario).gap, null);
 });
+
+import { backtest } from "../lib/supply-insights.ts";
+
+test("weekly shortfalls preserve unknown, ties and both policy outcomes", () => {
+  const result = { folds: 1, dynamicShort: 7, fixedShort: 1 };
+  assert.equal(backtest(null), "scNoSample");
+  assert.equal(backtest({ ...result, folds: 0 }), "scNoSample");
+  assert.equal(backtest(result), "scFixedWins");
+  assert.equal(backtest({ ...result, dynamicShort: 0 }), "scDynamicWins");
+  assert.equal(backtest({ ...result, dynamicShort: 1 }), "scTie");
+});

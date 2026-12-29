@@ -15,3 +15,9 @@ export function exposure(line: Pick<Line, "quantity" | "flow" | "policy" | "kpi"
   const needed = demand(line.kpi, days, scenario.change);
   return { available, days, gap: needed === null ? null : Math.max(0, needed - available) };
 }
+
+export function backtest(result: Line["comparison"]) {
+  if (!result?.folds) return "scNoSample";
+  if (result.dynamicShort === result.fixedShort) return "scTie";
+  return result.dynamicShort < result.fixedShort ? "scDynamicWins" : "scFixedWins";
+}

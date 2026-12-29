@@ -1205,6 +1205,7 @@ export type SupplyPlan = {
     policy: { mode: string; buffer: number; fixed: number; leadDays: number };
     transfer: { quantity: number; floor: number; fee: string };
     purchase: { quantity: number; eoq: number };
+    comparison: { folds: number; dynamicShort: number; fixedShort: number } | null;
     atRisk: boolean; projectedArrival: string; unitCost: string; estimatedCost: string;
     issue: "BUDGET" | "LEDGER_MISMATCH" | "CHECK_SUPPLIER_COST_OR_LIMIT" | null;
   }[];

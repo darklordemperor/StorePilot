@@ -944,7 +944,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Show committed outbound, pending transfers, overdue orders and the unit gap before a new delivery under 0/3/7 days of delay. Do not credit uncertain receipts.
 
-### [ ] SCM-08 — Safety stock backtest
+### [x] SCM-08 — Safety stock backtest
 
 - Acceptance: Show comparable weekly holdouts, units short and the lower-shortfall policy per SKU. Preserve ties and insufficient data.
 
