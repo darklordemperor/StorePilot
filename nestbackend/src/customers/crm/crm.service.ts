@@ -8,6 +8,7 @@ import { loyalty, expire } from './loyalty';
 import { planCampaign } from './campaign';
 import type { CampaignDto } from './market.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { outcomes } from './outcome';
 import { rfmDefaults } from '../../statistics/segments';
 import { profile } from './profile';
 import { readReport } from './reader';
@@ -16,6 +17,11 @@ import type { Options } from './report';
 @Injectable()
 export class CrmService {
   constructor(private readonly db: PrismaService) {}
+  outcomes(storeId: string, offset: number, limit: number) {
+    return this.db.$transaction((tx) => outcomes(tx, storeId, offset, limit), {
+      isolationLevel: 'RepeatableRead',
+    });
+  }
   benefits(storeId: string, customerId: string) {
     return this.db.$transaction(
       async (tx) => {

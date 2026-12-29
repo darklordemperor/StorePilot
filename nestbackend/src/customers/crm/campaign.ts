@@ -47,12 +47,10 @@ export function allocate(ids: string[], size: number) {
     const j = randomInt(i, pool.length);
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return pool
-    .slice(0, size * 2)
-    .map((customerId, index) => ({
-      customerId,
-      promoId: index < size ? randomUUID() : null,
-    }));
+  return pool.slice(0, size * 2).map((customerId, index) => ({
+    customerId,
+    promoId: index < size ? randomUUID() : null,
+  }));
 }
 async function audience(tx: TransactionClient, q: CampaignDto) {
   const w = observationWindow(

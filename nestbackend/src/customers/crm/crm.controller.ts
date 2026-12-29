@@ -112,6 +112,16 @@ function scope(user: Actor, id?: string) {
 @Controller('crm')
 export class CrmController {
   constructor(private readonly service: CrmService) {}
+  @Get('campaigns')
+  @Header('Cache-Control', 'private, no-store')
+  campaigns(@Query() q: ReportQuery, @CurrentUser() actor: Actor) {
+    const limit = q.limit ?? 10;
+    return this.service.outcomes(
+      scope(actor, q.storeId),
+      q.offset ?? ((q.page ?? 1) - 1) * limit,
+      limit,
+    );
+  }
   @Get('benefits')
   @Header('Cache-Control', 'private, no-store')
   benefits(@Query() q: ContactDto, @CurrentUser() actor: Actor) {

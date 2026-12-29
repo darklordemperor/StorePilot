@@ -994,7 +994,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Opt-in only, RFM targeting, scheduled fixed personal codes, budget caps and explicit preview before creation. Recheck consent, block wrong-customer redemption and never send messages.
 
-### [ ] CRM-09 — Campaign ROI and A/B
+### [x] CRM-09 — Campaign ROI and A/B
 
 - Acceptance: Freeze randomized treatment and holdout groups. Compare conversion, retained revenue and tax-exclusive gross profit. Distinguish actual discounts and spend, incremental profit, ROI and uncertainty.
 
