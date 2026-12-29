@@ -78,3 +78,31 @@ export function forecastSales(
       : null,
   };
 }
+
+export function demand(
+  row: { stocked: string; units: number; invalidUnits: number },
+  until: string,
+  audit: ReturnType<typeof auditSales>,
+) {
+  const days = Math.max(
+    0,
+    Math.min(
+      audit.historyDays,
+      (Date.parse(until) - Date.parse(row.stocked)) / DAY,
+    ),
+  );
+  const valid =
+    audit.ready &&
+    days >= 14 &&
+    !row.invalidUnits &&
+    Number.isSafeInteger(row.units) &&
+    row.units >= 0;
+  const unitsFor = (n: number) => Math.ceil((row.units * n) / days);
+  return {
+    observedDays: days,
+    units: row.units,
+    projected: valid
+      ? { days7: unitsFor(7), days30: unitsFor(30), days90: unitsFor(90) }
+      : null,
+  };
+}

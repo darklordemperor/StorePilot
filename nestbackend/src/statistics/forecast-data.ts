@@ -21,3 +21,52 @@ export function dailySales(
         OR ("completedAt" IS NULL AND "createdAt">=${window.from} AND "createdAt"<${window.end}))
     GROUP BY 1`;
 }
+
+export interface StockRow {
+  productId: string;
+  sku: string;
+  quantity: number;
+  cost: string;
+  stocked: string;
+  lastSale: string | null;
+  units: number;
+  invalidUnits: number;
+  minimum: number;
+  target: number;
+}
+
+export function stockHistory(
+  db: Reader,
+  storeId: string,
+  branchId: string,
+  window: Window,
+  limit: number,
+  skip: number,
+) {
+  return db.$queryRaw<StockRow[]>`
+ WITH page AS (
+  SELECT p.id AS "productId",p.sku,p.cost::text AS cost,s.quantity,
+   ((s."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${window.timezone})::date::text AS stocked,
+   COALESCE(r.minimum,10) AS minimum,COALESCE(r.target,11) AS target
+  FROM "InventoryStock" s JOIN "Product" p ON p.id=s."productId"
+  LEFT JOIN "InventoryReorderRule" r ON r."branchId"=s."branchId" AND r."productId"=p.id
+  WHERE s."branchId"=${branchId} AND p."storeId"=${storeId} AND p."isActive"
+    AND p."archivedAt" IS NULL AND NOT p."isBundle"
+  ORDER BY p.sku,p.id LIMIT ${limit + 1} OFFSET ${skip}
+ ), history AS (
+  SELECT i."productId",
+   MAX((o."completedAt" AT TIME ZONE ${window.timezone})::date)
+     FILTER (WHERE i.quantity>i."refundedQuantity")::text AS "lastSale",
+   SUM(i.quantity-i."refundedQuantity") FILTER (WHERE o."completedAt">=${window.from}) AS units,
+   COUNT(*) FILTER (WHERE o."completedAt">=${window.from} AND
+    (i.quantity<1 OR i."refundedQuantity" NOT BETWEEN 0 AND i.quantity))::int AS invalid
+  FROM page JOIN "SalesOrderItem" i USING ("productId")
+  JOIN "SalesOrder" o ON o.id=i."salesOrderId"
+  WHERE o."branchId"=${branchId} AND o."storeId"=${storeId}
+   AND o.status='COMPLETED' AND o."completedAt"<${window.end}
+  GROUP BY i."productId"
+ )
+ SELECT page.*,h."lastSale",COALESCE(h.units,0)::float8 AS units,COALESCE(h.invalid,0) AS "invalidUnits"
+ FROM page LEFT JOIN history h USING ("productId")
+ ORDER BY sku,"productId"`;
+}

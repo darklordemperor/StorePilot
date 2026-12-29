@@ -874,7 +874,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Return 7/30/90-day net sales estimates with a named baseline, timezone, observation window and exact cent rounding.
 
-### [ ] BI2-03 — Demand forecasting
+### [x] BI2-03 — Demand forecasting
 
 - Acceptance: Return a stable page of branch SKUs with retained units, observed days and projected units. Distinguish no demand from limited history.
 

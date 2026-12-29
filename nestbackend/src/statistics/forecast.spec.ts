@@ -1,4 +1,9 @@
-import { auditSales, observationWindow, forecastSales } from './forecast';
+import {
+  auditSales,
+  observationWindow,
+  forecastSales,
+  demand,
+} from './forecast';
 
 const until = '2026-03-10';
 const day = (ago: number) =>
@@ -53,4 +58,20 @@ describe('weekday sales', () => {
   it('does not suggest zero for an unknown series', () => {
     expect(forecastSales([], window).sales).toBeNull();
   });
+});
+
+it('distinguishes sparse SKU history and invalid returns from zero sales', () => {
+  const audit = auditSales(rows, until);
+  const item = { stocked: day(40), units: 7, invalidUnits: 0 };
+  expect(demand(item, until, audit)).toMatchObject({
+    observedDays: 28,
+    projected: { days7: 2, days30: 8, days90: 23 },
+  });
+  expect(demand({ ...item, units: 0 }, until, audit).projected?.days7).toBe(0);
+  expect(
+    demand({ ...item, stocked: day(13) }, until, audit).projected,
+  ).toBeNull();
+  expect(
+    demand({ ...item, invalidUnits: 1 }, until, audit).projected,
+  ).toBeNull();
 });
