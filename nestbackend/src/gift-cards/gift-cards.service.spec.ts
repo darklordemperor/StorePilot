@@ -2,7 +2,12 @@ jest.mock('../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
 
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/client';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Role } from '../generated/prisma/enums';
 import { GiftCardsService } from './gift-cards.service';
 
@@ -24,6 +29,8 @@ describe('GiftCardsService', () => {
         update: jest.fn(),
       },
       giftCardTransaction: {
+        createMany: jest.fn(),
+        findUnique: jest.fn(),
         create: jest.fn(),
       },
     };
@@ -33,6 +40,43 @@ describe('GiftCardsService', () => {
     };
     return { service: new GiftCardsService(prisma as never), tx };
   }
+
+  it('replays a matching redemption without debiting twice and rejects a changed amount', async () => {
+    const { service, tx } = makeService();
+    const dto = {
+      storeId: 's-1',
+      code: 'GC-1',
+      amount: 5,
+      redemptionId: 'CAFFEE00-0000-4000-8000-000000000000',
+    };
+    const card = { id: 'c', isActive: true, balance: 20 };
+    tx.giftCard.findUnique.mockResolvedValue(card);
+    tx.giftCardTransaction.createMany.mockResolvedValue({ count: 1 });
+    await service.redeem(dto, manager);
+    expect(tx.giftCardTransaction.createMany).toHaveBeenCalledWith({
+      data: {
+        type: 'REDEEM',
+        note: 'POS redemption',
+        salesOrderId: null,
+        id: dto.redemptionId.toLowerCase(),
+        giftCardId: 'c',
+        amount: new Decimal(-5),
+      },
+      skipDuplicates: true,
+    });
+    tx.giftCardTransaction.findUnique.mockResolvedValue({
+      giftCardId: 'c',
+      type: 'REDEEM',
+      amount: new Decimal(-5),
+      salesOrderId: null,
+    });
+    await expect(service.redeem(dto, manager)).resolves.toBe(card);
+    await expect(
+      service.redeem({ ...dto, amount: 6 }, manager),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.giftCard.update).toHaveBeenCalledTimes(1);
+    expect(tx.giftCardTransaction.createMany).toHaveBeenCalledTimes(1);
+  });
 
   it('issues, redeems, and adjusts gift cards while enforcing balance and expiry rules', async () => {
     const { service, tx } = makeService();
