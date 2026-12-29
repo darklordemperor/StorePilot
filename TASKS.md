@@ -972,7 +972,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Score 0–100 using personal purchase cadence, explain inactivity, distinguish insufficient evidence and backtest 30-day inactivity with precision and recall.
 
-### [ ] CRM-04 — Retention cohorts
+### [x] CRM-04 — Retention cohorts
 
 - Acceptance: Weekly and monthly customer and revenue retention heatmaps with cell drill-down, CSV, closed-period boundaries and unknown versus zero.
 
