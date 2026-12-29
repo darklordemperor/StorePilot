@@ -17,7 +17,8 @@ const updates = typeof window !== "undefined" && typeof window.BroadcastChannel 
   ? new window.BroadcastChannel("storepilot-resource-invalidations") : null;
 if (updates) updates.onmessage = () => entries.clear();
 
-export function notifyResourceMutation() {
+export function notifyResourceMutation(path: string) {
+  if (/^\/sales-orders(?:\/|$)/.test(path)) clearResourceCache("/statistics/sales-trends");
   updates?.postMessage("invalidate");
 }
 const maxEntries = 150;

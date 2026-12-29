@@ -1,6 +1,7 @@
+import { buyerMix, direction, percentage, plotPoints, recentDates, reportUrl, validReport } from "../lib/trend-visuals.ts";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { clearResourceCache, readResource } from "../lib/resource-cache.ts";
+import { clearResourceCache, notifyResourceMutation, readResource } from "../lib/resource-cache.ts";
 import { maxOrderQuantity, priceOrderLines } from "../app/dashboard/sales-orders/order-line-data.ts";
 import { downloadCsv, encodeCsv } from "../lib/csv.ts";
 import {
@@ -13,6 +14,46 @@ import {
 } from "../lib/dashboard-data.ts";
 import { salesOrderStatusLabels, translations } from "../lib/i18n.ts";
 import { canAdminUsers, canCreateSales, canDeleteOwnerOnly, canManage } from "../lib/roles.ts";
+
+test("buyer shares exclude guests even for an all-guest or empty period", () => {
+  for (const guests of [0, 10]) {
+    const period = { newBuyers: 0, returningBuyers: 0, guestOrders: guests };
+    assert.deepEqual(buyerMix(period.newBuyers, period.returningBuyers), { total: 0, fresh: 0, returning: 0 });
+  }
+  assert.deepEqual(buyerMix(5, 0), { total: 5, fresh: 100, returning: 0 });
+  assert.deepEqual(buyerMix(1, 2), { total: 3, fresh: 33.3, returning: 66.7 });
+});
+
+test("report history revalidates stores on session changes and rejects malformed ranges", () => {
+  const url = reportUrl({ startDate: "2024-02-29", endDate: "2024-03-01", storeId: "a", customerId: "private" }, "refunds");
+  assert(!url.includes("private"));
+  const check = (value, stores = ["a"]) => validReport(new URLSearchParams(value), stores, "2025-01-01");
+  assert(check(url));
+  assert(!check(url, ["b"]));
+  for (const invalid of [url + "&metric=orders", url.replace("refunds", "email"), url.replace("02-29", "02-30"), url.replace("03-01", "01-31"), "startDate=2024-01-01", url.replace("2024-03", "2030-03")]) {
+    assert(!check(invalid));
+  }
+});
+
+test("inclusive presets cross leap days and calendar years", () => {
+  assert.equal(recentDates("2024-03-06", 7).startDate, "2024-02-29");
+  assert.equal(recentDates("2025-01-01", 30).startDate, "2024-12-03");
+  assert.equal(recentDates("2025-03-31", 90).startDate, "2025-01-01");
+});
+
+test("trend labels and bar scales handle declines, ties and missing baselines", () => {
+  assert.deepEqual(["0.00", "-2.10", "0.01"].map(direction), ["trendFlat", "trendDown", "trendUp"]);
+  assert.deepEqual([0, 25, 50, 50].map(n => percentage(n, 50)), [0, 50, 100, 100]);
+  assert.equal(percentage(0, 0), 0);
+});
+
+test("daily chart centers a single date and covers 90 empty days without invalid points", () => {
+  assert.deepEqual(plotPoints([5]), [{ x: 50, y: 0 }]);
+  const empty = plotPoints(Array(90).fill(0));
+  assert(empty.every(p => p.y === 100 && Number.isFinite(p.x)));
+  assert.equal(empty.at(-1).x, 100);
+  assert.deepEqual(plotPoints([0, 2, 4])[1], { x: 50, y: 50 });
+});
 
 test("encodes Thai CSV text, preserves delimiters and neutralizes spreadsheet formulas", () => {
   const csv = encodeCsv([["สินค้า", "ยอดคืนเงิน"], ['Coffee, "iced"', "12.50"], [" =SUM(1)", 3]]);
@@ -33,6 +74,21 @@ test("shares an in-flight read, isolates sessions, and fetches again when data e
   assert.equal(await readResource("staff", "/sales-orders?limit=21", load), 2);
   time += 30_000;
   assert.equal(await readResource("owner", "/sales-orders?limit=21", load), 3);
+});
+
+test("sale creation, status changes and refunds evict every sales trend window", async () => {
+  clearResourceCache();
+  let count = 0;
+  const load = async () => ++count;
+  const read = () => Promise.all(["a", "b"].map(store => readResource("owner", "/statistics/sales-trends?storeId=" + store, load)));
+  assert.deepEqual(await read(), [1, 2]);
+  notifyResourceMutation("/sales-orders-export");
+  assert.deepEqual(await read(), [1, 2]);
+  for (const path of ["/sales-orders", "/sales-orders/1", "/sales-orders/1/refunds"]) {
+    notifyResourceMutation(path);
+    const expected = [count + 1, count + 2];
+    assert.deepEqual(await read(), expected);
+  }
 });
 
 test("invalidates matching paths without resurrecting earlier requests or caching errors", async () => {

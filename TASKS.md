@@ -568,6 +568,62 @@ Local gate passed, including 162/162 checks across six users, two stores and thr
 - Acceptance: fail on unexplained cent differences or tenant leaks. Record cold and warm measurements for 1, 30 and 90 days and investigate p95 above 300 ms before rollout.
 - Local authenticated HTTP p95 (cold / warm) for 1, 30 and 90 days was 164.50 / 54.01, 110.42 / 115.05 and 210.23 / 99.49 ms. [Workload and results](docs/performance/bi-06-10.md) · [Samples and plans](docs/performance/measurements-bi-10.json)
 
+## Frontend UX & Data Visualization
+
+[UX-01 through UX-05 changes and local verification](docs/performance/ux-01-05.md)
+
+[UX-06 through UX-10 before/after and reproduction](docs/performance/ux-06-10.md) · [Raw samples](docs/performance/measurements-ux-06-10.json). Local Chromium gate passed with 1,376,273 JS bytes, no repeated trend reads during metric changes and p95 of 102.14 ms (Thai mobile) and 100.42 ms (English desktop).
+
+### [x] UX-01 — Store-local quick ranges (P1)
+
+- Add 7, 30 and 90 day shortcuts to the branch report alongside the custom dates. Use the selected store clock.
+- Acceptance: Include today, cross leap days and year boundaries, preserve store selection and keep custom Apply behavior.
+
+### [x] UX-02 — Sales KPI hierarchy (P1)
+
+- Prioritize net sales, previous period, change and refunds. Show currency, dates and supporting buyer metrics.
+- Acceptance: Show direction in text and symbols for up, down and flat. Distinguish zero from unavailable percentages and keep exact amounts.
+
+### [x] UX-03 — Interactive daily explorer (P1)
+
+- Switch daily net, refunds and order volume in place. Inspect dates by touch, pointer or keyboard and retain a text alternative.
+- Acceptance: Exercise one day, zero series and 90 days. Show the precise selected value, support arrow keys and never fetch on local inspection.
+
+### [x] UX-04 — Product contribution bars (P1)
+
+- Turn both top-ten lists into labeled horizontal bars scaled to the leader of the selected metric.
+- Acceptance: Switch retained units and net without new requests. Show rank, share, units and exact net, handle ties and zero safely.
+
+### [x] UX-05 — Branch period comparison (P1)
+
+- Put current and previous branch amounts on a shared scale with an explicit legend. Keep per-branch disclosure for dates and order counts.
+- Acceptance: Include inactive branches and zero baselines. Verify Thai mobile, English desktop, keyboard disclosure and no STAFF access.
+
+### [x] UX-06 — Customer mix and retention (P2)
+
+- Visualize new and returning unique buyers separately from guest orders. Explain the definition near the figures.
+- Acceptance: Exclude guests from the buyer denominator. Test all-guest, all-new, mixed and empty periods with text equivalents.
+
+### [x] UX-07 — Refund investigation (P2)
+
+- Compare full and partial refunds and let managers inspect the selected day with scoped order links.
+- Acceptance: Reconcile counts to original sale dates, preserve store and role checks, and cover a fully refunded day and a later partial return.
+
+### [x] UX-08 — Accessible overview charts (P2)
+
+- Improve dashboard activity and donut charts with keyboard navigation, exact values and equivalent tables.
+- Acceptance: Check focus order, color-independent labels, reduced motion, Thai and English and empty data at mobile and desktop widths.
+
+### [x] UX-09 — Restorable report filters (P2)
+
+- Preserve applied dates, metric and permitted store across reload and back/forward navigation without persisting buyer data.
+- Acceptance: Validate malformed parameters, denied stores and session changes. Restore the same report without showing stale figures.
+
+### [x] UX-10 — Visual and performance regression gate (P2)
+
+- Capture stable light and dark analytics baselines and track client bundle, requests and interaction latency.
+- Acceptance: Document thresholds and fixtures. Fail on horizontal overflow, duplicate requests, missing accessible labels or budget regressions and retain diagnostic artifacts.
+
 ## Security Hardening & Access Control
 
 ### [x] SEC-06 — Input validation and data sanitization (P1)

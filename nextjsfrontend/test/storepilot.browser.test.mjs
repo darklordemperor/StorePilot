@@ -983,6 +983,53 @@ test('manager saves a repeat-customer segment and staff opens the itemized purch
   });
 });
 
+test('sales trends remove old figures while switching stores on Thai mobile', { timeout: 60000 }, async () => {
+  await withPage(mobile, async page => {
+    const other = randomUUID();
+    let hold = false;
+    let release;
+    const ready = new Promise(resolve => { release = resolve; });
+    await page.route('**/statistics/sales-trends?*', async route => {
+      if (hold) await ready;
+      await route.continue();
+    });
+    await signIn(page, 'owner', 'th');
+    await page.goto(site + '/dashboard/branch-performance');
+    const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'แนวโน้มตามวันขาย' }) });
+    await panel.getByText('USD · Asia/Bangkok').waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const form = page.locator('form:has(input[type=date])').first();
+    await form.getByRole('button', { name: '7 วันล่าสุด' }).tap();
+    const apply = form.getByRole('button', { name: 'ใช้ช่วงเวลา' });
+    if (await apply.isEnabled()) await apply.tap();
+    const slider = panel.getByRole('slider', { name: 'เลือกวันบนกราฟ' });
+    await panel.locator('input[type=range][max="6"]').waitFor();
+    await panel.getByRole('button', { name: 'วันก่อนหน้า' }).tap();
+    assert.equal(await slider.inputValue(), '5');
+    await slider.tap();
+    assert.equal(await slider.inputValue(), '3');
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await screenshot(panel, 'ux-trends-mobile', { style: 'header.sticky { position: static !important; }' });
+    hold = true;
+    await form.getByRole('button', { name: '90 วันล่าสุด' }).tap();
+    await form.getByRole('button', { name: 'ใช้ช่วงเวลา' }).click();
+    try {
+      await panel.getByText('กำลังโหลดข้อมูล...').waitFor();
+      assert.equal(await panel.locator('dl').count(), 0);
+    } finally { release(); }
+    await panel.locator('input[type=range][max="89"]').waitFor();
+    await page.evaluate(id => {
+      const url = new URL(location.href);
+      url.searchParams.set('storeId', id);
+      history.pushState(null, '', url);
+    }, other);
+    await page.getByText('ตัวกรองไม่ถูกต้องหรือไม่มีสิทธิ์เข้าถึงร้านนี้').waitFor();
+    assert.equal(await panel.count(), 0);
+    await page.goBack();
+    await panel.locator('input[type=range][max="89"]').waitFor();
+  });
+});
+
 test('branch performance changes with Bangkok dates and compares branch sales and stock on desktop and mobile', { timeout: 90_000 }, async () => {
   const route = '/dashboard/branch-performance';
   const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -1020,6 +1067,8 @@ test('branch performance changes with Bangkok dates and compares branch sales an
     const past = responseFor('2001-01-01');
     await period.getByRole('button', { name: 'Apply dates' }).click();
     const pastResult = await (await past).json();
+    await page.getByText('No sales in this period', { exact: true }).waitFor();
+    await page.getByText('No change · No baseline').waitFor();
     assert(pastResult.branches.length > 1);
     assert(pastResult.branches.every((row) => row.completedOrders === 0 && Number(row.netSales) === 0 && row.knownStockUnits === 0));
 
@@ -1039,6 +1088,49 @@ test('branch performance changes with Bangkok dates and compares branch sales an
     await branchRow.getByText(amount(result.netSales), { exact: true }).first().waitFor();
     await branchRow.getByText(onHand.toLocaleString(), { exact: true }).first().waitFor();
     await page.getByRole('heading', { name: 'Net sales by branch' }).waitFor();
+    const trends = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Sales by sale date' }) });
+    await trends.locator('dt').filter({ hasText: 'Previous period' }).waitFor();
+    await trends.locator('summary').filter({ hasText: branch.name }).first().press('Enter');
+    await trends.locator('details[open]').getByText(/Orders/).first().waitFor();
+    await period.getByRole('button', { name: 'Last 90 days' }).click();
+    assert.equal(await formStore.inputValue(), branch.storeId);
+    await period.getByRole('button', { name: 'Apply dates' }).click();
+    const slider = trends.locator('input[type=range][max="89"]');
+    await slider.waitFor();
+    let reloads = 0;
+    page.on('request', req => { if (req.url().includes('/statistics/sales-trends?')) reloads++; });
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    assert.equal(await slider.inputValue(), '1');
+    await trends.getByRole('button', { name: 'Orders', exact: true }).click();
+    await trends.getByRole('button', { name: 'Orders', exact: true, pressed: true }).waitFor();
+    assert(!(await slider.getAttribute('aria-valuetext')).includes('USD'));
+    await trends.getByRole('button', { name: 'Refunds', exact: true }).click();
+    await trends.getByRole('button', { name: 'Refunds', exact: true, pressed: true }).waitFor();
+    assert((await slider.getAttribute('aria-valuetext')).includes('USD'));
+    await trends.getByRole('combobox').selectOption('units');
+    assert.equal(await trends.locator('ol li').first().locator('[aria-hidden] > span').evaluate(el => el.style.width), '100%');
+    await trends.getByRole('combobox').selectOption('net');
+    await trends.getByRole('button', { name: 'Net sales', exact: true }).click();
+    await trends.getByRole('button', { name: 'Net sales', exact: true, pressed: true }).waitFor();
+    await slider.press('End');
+    await screenshot(trends, 'ux-trends-desktop', { style: 'header.sticky { position: static !important; }' });
+    assert.equal(reloads, 0);
+    await page.goBack();
+    await trends.getByRole('button', { name: 'Refunds', pressed: true }).waitFor();
+    await page.goForward();
+    await trends.getByRole('button', { name: 'Net sales', pressed: true }).waitFor();
+    await trends.getByRole('button', { name: 'Refunds', exact: true }).click();
+    await trends.getByText('Inspect refunds by sale date').click();
+    await trends.locator('a[href="/dashboard/sales-orders?orderId=' + order.body.id + '"]').click();
+    await page.getByRole('dialog', {name:'Order details'}).getByText(order.body.orderNumber, {exact:true}).first().waitFor();
+    await page.goBack();
+    await page.reload();
+    await trends.getByRole('button', { name: 'Refunds', pressed: true }).waitFor();
+    await slider.waitFor();
+    assert.equal(await formStore.inputValue(), branch.storeId);
+    assert.equal(await endInput.inputValue(), today);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await screenshot(page, 'branch-performance-desktop');
   });
 
@@ -1046,6 +1138,7 @@ test('branch performance changes with Bangkok dates and compares branch sales an
     await signIn(page, 'staff');
     await openDashboardPage(page, route);
     await comparison(page).getByRole('row').filter({ hasText: branch.name }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Sales by sale date' }).count(), 0);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await screenshot(page, 'branch-performance-mobile', { fullPage: true });
   });

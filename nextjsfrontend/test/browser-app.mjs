@@ -9,7 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const site = 'http://localhost:3100';
+const sitePort = Number(process.env.STOREPILOT_BROWSER_PORT ?? 3100);
+assert(Number.isInteger(sitePort) && sitePort > 0 && sitePort <= 65535 && sitePort !== 3001, 'Invalid browser test port');
+const site = 'http://localhost:' + sitePort;
 const api = 'http://localhost:3001/api';
 const artifactDirectory = process.env.STOREPILOT_BROWSER_ARTIFACTS;
 const password = 'password123';
@@ -52,7 +54,7 @@ async function startMailServer() {
 async function startBrowserApp() {
   const database = process.env.STOREPILOT_BROWSER_DATABASE_URL;
   assert(database && new URL(database).pathname.endsWith('_test'), 'Set STOREPILOT_BROWSER_DATABASE_URL to the migrated, seeded disposable test database.');
-  await Promise.all([3001, 3100].map(ensurePortAvailable));
+  await Promise.all([3001, sitePort].map(ensurePortAvailable));
   const root = path.join(import.meta.dirname, '..', '..');
   const backendDirectory = path.join(root, 'nestbackend');
   const frontendDirectory = path.join(root, 'nextjsfrontend');
@@ -101,7 +103,7 @@ async function startBrowserApp() {
       SMTP_PORT: String(mail.port),
       SMTP_FROM: 'storepilot@example.com',
     });
-    start('Next', [next, 'start', '--hostname', 'localhost', '--port', '3100'], frontendDirectory);
+    start('Next', [next, 'start', '--hostname', 'localhost', '--port', String(sitePort)], frontendDirectory);
 
     // A busy computer can need most of a minute to load the API.
     const deadline = Date.now() + 120_000;
@@ -142,6 +144,8 @@ async function signIn(page, role, language = 'en') {
   const result = page.waitForResponse((response) => response.url() === `${api}/auth/login` && response.request().method() === 'POST');
   await page.locator('form button').click();
   const response = await result;
+  const parent = await response.request().headerValue('traceparent');
+  assert.match(parent ?? '', /^00-[a-f0-9]{32}-[a-f0-9]{16}-00$/);
   assert.equal(response.status(), 201);
   const auth = await response.json();
   assert.equal(auth.user.role, role.toUpperCase());
