@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { InventoryDomainService } from '../src/inventory/inventory-domain.service';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
 import { recordSaleActivity } from '../src/activity/record-activity';
@@ -176,16 +177,6 @@ async function main() {
     },
   });
 
-  await prisma.inventoryStock.createMany({
-    data: [
-      { productId: coldBrew.id, branchId: central.id, quantity: 54 },
-      { productId: coldBrew.id, branchId: riverside.id, quantity: 36 },
-      { productId: croissant.id, branchId: central.id, quantity: 22 },
-      { productId: croissant.id, branchId: riverside.id, quantity: 18 },
-      { productId: jasmineTea.id, branchId: central.id, quantity: 41 },
-    ],
-  });
-
   const lina = await prisma.customer.create({
     data: {
       name: 'Lina Wholesale',
@@ -263,26 +254,34 @@ async function main() {
   await recordSaleActivity(prisma, 'SALE_COMPLETED', manager.id, order, order.createdAt);
   await recordSaleActivity(prisma, 'SALE_CREATED', staff.id, draft, draft.createdAt);
 
-  await prisma.stockMovement.createMany({
-    data: [
-      {
-        type: StockMovementType.SALE,
-        quantity: 5,
-        note: 'Seed sale SO-1001',
-        productId: coldBrew.id,
-        branchId: central.id,
-        salesOrderId: order.id,
-        userId: manager.id,
-      },
-      {
+  // Rebuild the opening ledger and both sold lines together. Demo balances stay unchanged.
+  const inventory = new InventoryDomainService();
+  await prisma.$transaction(async (tx) => {
+    for (const opening of [
+      { productId: coldBrew.id, branchId: central.id, quantity: 59 },
+      { productId: coldBrew.id, branchId: riverside.id, quantity: 36 },
+      { productId: croissant.id, branchId: central.id, quantity: 25 },
+      { productId: croissant.id, branchId: riverside.id, quantity: 18 },
+      { productId: jasmineTea.id, branchId: central.id, quantity: 41 },
+    ]) {
+      await inventory.recordMovement(tx, {
+        ...opening,
         type: StockMovementType.IN,
-        quantity: 24,
         note: 'Opening stock replenishment',
-        productId: croissant.id,
-        branchId: riverside.id,
         userId: owner.id,
-      },
-    ],
+      });
+    }
+    await inventory.deductStockBatch(
+      tx,
+      [
+        { productId: coldBrew.id, quantity: 5 },
+        { productId: croissant.id, quantity: 3 },
+      ],
+      central.id,
+      order.id,
+      manager.id,
+      'Seed sale SO-1001',
+    );
   });
 
   await prisma.promoCode.createMany({

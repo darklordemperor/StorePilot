@@ -1,0 +1,161 @@
+{
+  "baseline": "6582df9",
+  "host": "Windows / PostgreSQL 18 / Asia/Bangkok",
+  "note": "Local serial run summaries only. CPU is host percent, memory is free GiB. Null denotes no full one-second interval. Exit 1 in initial, stockBefore, redbe, redfe and e2e records pre-fix evidence.",
+  "results": [
+    {
+      "name": "generate",
+      "code": 0,
+      "peak": 16.3,
+      "minFree": 30.18,
+      "seconds": 4
+    },
+    {
+      "name": "deploy",
+      "code": 0,
+      "peak": 91.2,
+      "minFree": 28.65,
+      "seconds": 6
+    },
+    {
+      "name": "seed",
+      "code": 0,
+      "peak": 62.2,
+      "minFree": 29,
+      "seconds": 3
+    },
+    {
+      "name": "before",
+      "code": 0,
+      "peak": 21.9,
+      "minFree": 29.73,
+      "seconds": 9
+    },
+    {
+      "name": "initial",
+      "code": 1,
+      "peak": null,
+      "minFree": null,
+      "seconds": 0
+    },
+    {
+      "name": "reseed",
+      "code": 0,
+      "peak": 17.8,
+      "minFree": 30.63,
+      "seconds": 2
+    },
+    {
+      "name": "audit1",
+      "code": 0,
+      "peak": 26,
+      "minFree": 30.91,
+      "seconds": 1
+    },
+    {
+      "name": "sql1",
+      "code": 0,
+      "peak": 26.3,
+      "minFree": 30.85,
+      "seconds": 1
+    },
+    {
+      "name": "redbe",
+      "code": 1,
+      "peak": 15.9,
+      "minFree": 30.58,
+      "seconds": 5
+    },
+    {
+      "name": "redfe",
+      "code": 1,
+      "peak": null,
+      "minFree": null,
+      "seconds": 0
+    },
+    {
+      "name": "money",
+      "code": 0,
+      "peak": 23,
+      "minFree": 30.51,
+      "seconds": 3
+    },
+    {
+      "name": "frontend",
+      "code": 0,
+      "peak": 13.5,
+      "minFree": 30.59,
+      "seconds": 1
+    },
+    {
+      "name": "payments",
+      "code": 0,
+      "peak": 22.6,
+      "minFree": 30.35,
+      "seconds": 3
+    },
+    {
+      "name": "sql3",
+      "code": 0,
+      "peak": 15.4,
+      "minFree": 30.5,
+      "seconds": 1
+    },
+    {
+      "name": "refund",
+      "code": 0,
+      "peak": 25.1,
+      "minFree": 30.32,
+      "seconds": 5
+    },
+    {
+      "name": "sql4",
+      "code": 0,
+      "peak": 20.8,
+      "minFree": 30.49,
+      "seconds": 1
+    },
+    {
+      "name": "sql5",
+      "code": 0,
+      "peak": 17.9,
+      "minFree": 30.47,
+      "seconds": 1
+    },
+    {
+      "name": "stockBefore",
+      "code": 1,
+      "peak": null,
+      "minFree": null,
+      "seconds": 0
+    },
+    {
+      "name": "newseed",
+      "code": 0,
+      "peak": 16.4,
+      "minFree": 30.26,
+      "seconds": 3
+    },
+    {
+      "name": "stockAfter",
+      "code": 0,
+      "peak": null,
+      "minFree": null,
+      "seconds": 0
+    },
+    {
+      "name": "e2e",
+      "code": 1,
+      "peak": 22.1,
+      "minFree": 30.06,
+      "seconds": 24
+    },
+    {
+      "name": "e2eUtc",
+      "code": 0,
+      "peak": 15.4,
+      "minFree": 30.13,
+      "seconds": 20
+    }
+  ]
+}

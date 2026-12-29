@@ -832,9 +832,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Reject duplicate and invalid requested units before side effects. Compare refund headers, amounts and line quantities against original sales and identify over-refunds. Preserve zero-value returns and idempotent retries.
 - Focused backend passed 67/67. PostgreSQL passed 4/4 including a valid partial return and five simultaneous discrepancies. Bangkok boundary and concurrency suite improved from 23/24 to 24/24. [Evidence](docs/performance/fin-01-05.md#fin-04)
 
-### [ ] FIN-05 — Inventory ledger reconciliation
+### [x] FIN-05 — Inventory ledger reconciliation
 
 - Acceptance: Reconstruct product balances per branch from the latest absolute adjustment and subsequent signed movements. Flag ambiguous ordering and missing or negative balances. Never rewrite the ledger. Exercise discrepancies and clean seeds on PostgreSQL.
+- PostgreSQL passed 6/6 scenarios. Fresh demo stock discrepancies fell from 5 to 0 across two branches. The real CLI exited 1 on drift and 0 after reseeding. Resource evidence includes failed baseline runs and omits secrets. [Evidence](docs/performance/fin-01-05.md#fin-05)
 
 ### [ ] FIN-06 — Gift card balance reconciliation
 

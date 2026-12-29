@@ -12,6 +12,20 @@ WITH branches AS (
 ), returned AS (
   SELECT l.*, r."salesOrderId", r.sale_branch FROM "SalesRefundLine" l
   JOIN refunds r ON r.id = l."salesRefundId"
+), movements AS (
+  SELECT m."branchId", m."productId", m."createdAt", m.type, m.quantity,
+    max(m."createdAt") FILTER (WHERE m.type = 'ADJUSTMENT')
+      OVER (PARTITION BY m."branchId", m."productId") AS reset_at
+  FROM "StockMovement" m JOIN branches b ON b.id = m."branchId"
+), ledger AS (
+  SELECT "branchId", "productId",
+    count(*) FILTER (WHERE "createdAt" = reset_at) > 1 AS ambiguous,
+    sum(CASE WHEN type IN ('SALE','OUT') THEN -quantity::bigint ELSE quantity END) AS balance
+  FROM movements WHERE reset_at IS NULL OR "createdAt" >= reset_at
+  GROUP BY "branchId", "productId"
+), stock AS (
+  SELECT s."branchId", s."productId", s.quantity
+  FROM "InventoryStock" s JOIN branches b ON b.id = s."branchId"
 ), findings(code, branch, subject, expected, actual) AS (
   SELECT 'LINE_AMOUNT', "branchId", id, round("unitPrice" * quantity, 2), "lineTotal"
   FROM items WHERE round("unitPrice" * quantity, 2) <> "lineTotal"
@@ -56,6 +70,12 @@ WITH branches AS (
   GROUP BY i.id, i."branchId", i.quantity, i."refundedQuantity"
   HAVING coalesce(sum(l.quantity),0) <> i."refundedQuantity"
      OR i."refundedQuantity" NOT BETWEEN 0 AND i.quantity
+  UNION ALL
+  SELECT CASE WHEN l.ambiguous THEN 'STOCK_AMBIGUOUS'
+              WHEN s.quantity IS NULL THEN 'STOCK_MISSING' ELSE 'STOCK_BALANCE' END,
+         "branchId", "productId", CASE WHEN NOT coalesce(l.ambiguous,false) THEN coalesce(l.balance,0) END, s.quantity
+  FROM ledger l FULL JOIN stock s USING ("branchId","productId")
+  WHERE l.ambiguous OR s.quantity IS DISTINCT FROM coalesce(l.balance,0) OR s.quantity < 0
 ), sample AS (
   SELECT code, branch, subject, expected::text, actual::text
   FROM findings ORDER BY code, branch, subject LIMIT $3

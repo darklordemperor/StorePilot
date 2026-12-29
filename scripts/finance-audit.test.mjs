@@ -72,3 +72,31 @@ scenario('partial returns reconcile, then detect header, unit and amount drift i
   assert.deepEqual((await audit(db,scope)).findings.map(f=>f.code),
     ['OVER_REFUND','REFUND_LINES','REFUND_LINK','REFUND_TOTAL','REFUND_UNITS']);
 });
+
+scenario('absolute adjustments reset history and branches stay isolated', async db => {
+  await db.query(`
+    INSERT INTO "StockMovement" ("branchId","productId",type,quantity,"createdAt") VALUES
+      ('a','p','IN',100,'2025-01-01'),('a','p','ADJUSTMENT',8,'2025-01-02'),
+      ('a','p','SALE',3,'2025-01-03'),('a','p','RETURN',1,'2025-01-03'),
+      ('a','p','OUT',2,'2025-01-04'),('a','p','IN',1,'2025-01-05'),
+      ('b','p','IN',20,'2025-01-01'),('x','p','IN',7,'2025-01-01');
+    INSERT INTO "InventoryStock" ("branchId","productId",quantity) VALUES ('a','p',5);
+  `);
+  assert.equal((await audit(db,scope)).count, 0);
+  assert.deepEqual((await audit(db,{store:'s'})).findings.map(f=>f.code), ['STOCK_MISSING']);
+  await db.query(`UPDATE "InventoryStock" SET quantity=4`);
+  const [issue] = (await audit(db,scope)).findings;
+  assert.deepEqual([issue.code,issue.expected,issue.actual],['STOCK_BALANCE','5','4']);
+  await db.query(`UPDATE "StockMovement" SET "createdAt"='2025-01-02' WHERE type='SALE'`);
+  assert.equal((await audit(db,scope)).findings[0].code, 'STOCK_AMBIGUOUS');
+});
+
+scenario('negative ledger and positive unexplained balance are flagged, empty zero is valid', async db => {
+  await db.query(`
+    INSERT INTO "StockMovement" ("branchId","productId",type,quantity,"createdAt")
+      VALUES ('a','p','OUT',2,'2025-01-01');
+    INSERT INTO "InventoryStock" ("branchId","productId",quantity)
+      VALUES ('a','p',-2),('a','q',2),('a','z',0);
+  `);
+  assert.deepEqual((await audit(db,scope)).findings.map(f=>f.subject), ['p','q']);
+});
