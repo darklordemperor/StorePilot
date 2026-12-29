@@ -1,5 +1,6 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
+import { ForecastQuery } from './dto/forecast-query.dto';
 import { RequireApiKeyScopes } from '../api-keys/api-key-scopes.decorator';
 import {
   CurrentUser,
@@ -22,6 +23,22 @@ import { RefundDayQueryDto } from './dto/refund-day-query.dto';
 @Controller('statistics')
 export class StatisticsController {
   constructor(private readonly statisticsService: StatisticsService) {}
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @ApiOperation({
+    summary: 'Branch sales and SKU forecasts with reorder and aging evidence',
+  })
+  @Get('forecast')
+  forecast(
+    @Query() query: ForecastQuery,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.forecast({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)

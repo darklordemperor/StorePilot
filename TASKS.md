@@ -866,6 +866,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number maps to the new forecasting plan.
 
+[BI2-01 to BI2-05 definitions, before and after results, tests and resource measurements](docs/performance/bi2-01-05.md). Forecast unit tests passed 10/10 and PostgreSQL store isolation passed 12/12.
+
 ### [x] BI2-01 — Data readiness audit
 
 - Acceptance: Measure complete local days, missing completion dates, invalid totals and recent activity. Block insufficient history and exclude today.
@@ -882,7 +884,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Combine lead time, safety days, open purchase balances, available stock and configured minimum/target. Never create a purchase.
 
-### [ ] BI2-05 — Dead stock detection
+### [x] BI2-05 — Dead stock detection
 
 - Acceptance: Distinguish new stock and empty shelves from aged stock. Expose last retained sale, idle days and cost tied up. Verify branch isolation and access via PostgreSQL HTTP.
 

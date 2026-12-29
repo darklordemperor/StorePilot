@@ -1,8 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, IsUUID, Max, Min, MaxLength } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+  MaxLength,
+} from 'class-validator';
 
-export class PaginationQueryDto {
+export class PageQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 50 })
   @IsOptional()
   @Type(() => Number)
@@ -11,7 +19,7 @@ export class PaginationQueryDto {
   @Max(100)
   limit?: number;
 
-  @ApiPropertyOptional({ minimum: 0, default: 0, maximum:2147483647 })
+  @ApiPropertyOptional({ minimum: 0, default: 0, maximum: 2147483647 })
   @Max(2147483647)
   @IsOptional()
   @Type(() => Number)
@@ -19,14 +27,16 @@ export class PaginationQueryDto {
   @Min(0)
   offset?: number;
 
-  @ApiPropertyOptional({ minimum: 1, maximum:21474837 })
+  @ApiPropertyOptional({ minimum: 1, maximum: 21474837 })
   @Max(21474837)
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   page?: number;
+}
 
+export class PaginationQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description: 'UUID cursor of the last record for O(1) keyset pagination',
   })
@@ -34,7 +44,7 @@ export class PaginationQueryDto {
   @IsUUID()
   cursor?: string;
 
-  @ApiPropertyOptional({maxLength:200})
+  @ApiPropertyOptional({ maxLength: 200 })
   @MaxLength(200)
   @IsOptional()
   @IsString()

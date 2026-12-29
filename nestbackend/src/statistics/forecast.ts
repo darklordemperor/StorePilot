@@ -132,3 +132,37 @@ export function reorder(
     suggested: position <= trigger ? Math.max(0, target - position) : 0,
   };
 }
+
+export function aging(
+  row: {
+    quantity: number;
+    cost: string;
+    stocked: string;
+    lastSale: string | null;
+  },
+  until: string,
+  threshold: number,
+) {
+  const idleDays = Math.max(
+    0,
+    (Date.parse(until) -
+      Math.max(
+        Date.parse(row.stocked),
+        Date.parse(row.lastSale ?? row.stocked),
+      )) /
+      DAY,
+  );
+  let status = 'ACTIVE';
+  if (row.quantity === 0) status = 'EMPTY';
+  else if (idleDays >= threshold) status = 'DEAD';
+  else if (!row.lastSale) status = 'NEW';
+  return {
+    status,
+    idleDays,
+    lastSale: row.lastSale,
+    tiedCost:
+      status === 'DEAD'
+        ? new Decimal(row.cost).mul(row.quantity).toFixed(2)
+        : '0.00',
+  };
+}

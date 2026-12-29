@@ -4,6 +4,7 @@ import {
   forecastSales,
   demand,
   reorder,
+  aging,
 } from './forecast';
 
 const until = '2026-03-10';
@@ -88,4 +89,15 @@ it('credits open receipts and respects rule and demand thresholds', () => {
   expect(reorder(stock, d, 7)?.suggested).toBe(9);
   expect(reorder({ ...stock, incoming: 14 }, d, 7)?.suggested).toBe(0);
   expect(reorder(stock, { ...d, projected: null }, 7)).toBeNull();
+});
+
+it('separates aged inventory from new, empty and recently sold inventory', () => {
+  const item = { quantity: 3, cost: '1.235', stocked: day(90), lastSale: null };
+  expect(aging(item, until, 90)).toMatchObject({
+    status: 'DEAD',
+    tiedCost: '3.71',
+  });
+  expect(aging({ ...item, quantity: 0 }, until, 90).status).toBe('EMPTY');
+  expect(aging({ ...item, stocked: day(2) }, until, 90).status).toBe('NEW');
+  expect(aging({ ...item, lastSale: day(2) }, until, 90).status).toBe('ACTIVE');
 });

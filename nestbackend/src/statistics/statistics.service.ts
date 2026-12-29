@@ -25,6 +25,8 @@ import { getBranchPerformance, writtenOffReasons } from './branch-performance';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 import { getTaxReport } from './tax-report';
 import { getSalesTrends } from './sales-trends';
+import { forecastReport } from './forecast-report';
+import type { ForecastQuery } from './dto/forecast-query.dto';
 import { withoutTax } from './tax-share';
 
 export type StatisticsPeriod = 'week' | 'month' | 'year';
@@ -99,6 +101,10 @@ export class StatisticsService {
         ).toFixed(2),
       })),
     };
+  }
+
+  forecast(query: ForecastQuery) {
+    return forecastReport(this.prisma, query);
   }
 
   salesTrends(query: BranchPerformanceQueryDto) {

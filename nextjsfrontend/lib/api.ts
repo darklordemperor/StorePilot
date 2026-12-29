@@ -438,6 +438,13 @@ export const api = {
       `/statistics/refund-day?${params}`, { accessToken, cacheRead: false },
     );
   },
+  forecast(accessToken: string, input: ForecastQuery) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(input)) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    return request<ForecastReport>(`/statistics/forecast?${params}`, { accessToken, cacheRead: false });
+  },
   salesTrends(accessToken: string, input: Required<BranchPerformanceQuery>) {
     const params = new URLSearchParams(input);
     return request<SalesTrends>(`/statistics/sales-trends?${params}`, { accessToken });
@@ -1456,6 +1463,54 @@ type SalesPoint = {
   partialRefunds: number; netPerOrder: string | null; refundPct: string | null;
 };
 type ProductRank = { id: string; name: string; units: number; net: string; sharePct: string | null };
+export type ForecastQuery = {
+  storeId?: string;
+  branchId: string;
+  limit?: number;
+  page?: number;
+  offset?: number;
+  leadDays?: number;
+  safetyDays?: number;
+  idleDays?: number;
+};
+
+type Horizons<T> = { days7: T; days30: T; days90: T };
+
+export type ForecastReport = {
+  storeId: string;
+  branchId: string;
+  timezone: string;
+  start: string;
+  until: string;
+  leadDays: number;
+  safetyDays: number;
+  idleDays: number;
+  model: "weekday-mean";
+  weeks: number;
+  audit: {
+    ready: boolean;
+    issues: string[];
+    historyDays: number;
+    activeDays: number;
+    zeroFilledDays: number;
+    recentDays: number;
+    invalidOrders: number;
+  };
+  sales: Horizons<string> | null;
+  hasNext: boolean;
+  items: Array<{
+    productId: string;
+    sku: string;
+    quantity: number;
+    incoming: number;
+    minimum: number;
+    target: number;
+    forecast: { observedDays: number; units: number; projected: Horizons<number> | null };
+    age: { status: "DEAD" | "ACTIVE" | "EMPTY" | "NEW"; idleDays: number; lastSale: string | null; tiedCost: string };
+    reorder: { position: number; coverage: number; trigger: number; target: number; suggested: number } | null;
+  }>;
+};
+
 export type SalesTrends = {
   storeId: string; currency: string; timezone: string;
   current: SalesPoint & BranchPerformanceQuery; previous: SalesPoint & BranchPerformanceQuery;

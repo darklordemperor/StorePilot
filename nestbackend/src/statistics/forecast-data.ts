@@ -18,7 +18,8 @@ export function dailySales(
     FROM "SalesOrder" WHERE "storeId"=${storeId} AND "branchId"=${branchId}
       AND status='COMPLETED'
       AND (("completedAt">=${window.from} AND "completedAt"<${window.end})
-        OR ("completedAt" IS NULL AND "createdAt">=${window.from} AND "createdAt"<${window.end}))
+        OR ("completedAt" IS NULL AND "createdAt">=(${window.from}::timestamptz AT TIME ZONE 'UTC')
+          AND "createdAt"<(${window.end}::timestamptz AT TIME ZONE 'UTC')))
     GROUP BY 1`;
 }
 

@@ -1,0 +1,118 @@
+{
+  "baseline": "11a9301",
+  "units": "Host CPU percent, minimum free RAM GiB, one-second samples. Exit codes are recorded including initial failures.",
+  "runs": [
+    {
+      "name": "unit1",
+      "code": 0,
+      "peak": 35,
+      "minFree": 29.94,
+      "seconds": 1,
+      "avgCPU": 35
+    },
+    {
+      "name": "unit2",
+      "code": 0,
+      "peak": 32.5,
+      "minFree": 29.74,
+      "seconds": 2,
+      "avgCPU": 27.9
+    },
+    {
+      "name": "unit3",
+      "code": 0,
+      "peak": 32.6,
+      "minFree": 29.53,
+      "seconds": 2,
+      "avgCPU": 25.4
+    },
+    {
+      "name": "unit4",
+      "code": 0,
+      "peak": 25.3,
+      "minFree": 29.88,
+      "seconds": 2,
+      "avgCPU": 19.4
+    },
+    {
+      "name": "http",
+      "code": 1,
+      "peak": 29.6,
+      "minFree": 29.05,
+      "seconds": 8,
+      "avgCPU": 19.5
+    },
+    {
+      "name": "http2",
+      "code": 0,
+      "peak": 18.9,
+      "minFree": 29.63,
+      "seconds": 7,
+      "avgCPU": 15.8
+    },
+    {
+      "name": "unit5",
+      "code": 0,
+      "peak": 27.6,
+      "minFree": 29.28,
+      "seconds": 3,
+      "avgCPU": 18
+    },
+    {
+      "name": "http3",
+      "code": 0,
+      "peak": 23.5,
+      "minFree": 29.1,
+      "seconds": 8,
+      "avgCPU": 16.2
+    },
+    {
+      "name": "cov",
+      "code": 1,
+      "peak": 35.1,
+      "minFree": 29.47,
+      "seconds": 87,
+      "avgCPU": 14.5
+    },
+    {
+      "name": "cov2",
+      "code": 0,
+      "peak": 30.2,
+      "minFree": 29.32,
+      "seconds": 88,
+      "avgCPU": 14.2
+    },
+    {
+      "name": "verify",
+      "code": 0,
+      "peak": 93.1,
+      "minFree": 26.73,
+      "seconds": 220,
+      "avgCPU": 18
+    },
+    {
+      "name": "contract",
+      "code": 0,
+      "peak": 24.1,
+      "minFree": 29.47,
+      "seconds": 4,
+      "avgCPU": 18.4
+    },
+    {
+      "name": "cpd",
+      "code": 0,
+      "peak": 23.5,
+      "minFree": 29.93,
+      "seconds": 3,
+      "avgCPU": 20
+    },
+    {
+      "name": "seedData",
+      "code": 0,
+      "peak": 15.9,
+      "minFree": 30.04,
+      "seconds": 1,
+      "avgCPU": 15.9
+    }
+  ]
+}

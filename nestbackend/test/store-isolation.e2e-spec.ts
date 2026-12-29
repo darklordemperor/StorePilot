@@ -187,6 +187,110 @@ describeWithDatabase('Store isolation (e2e)', () => {
     await app?.close();
   });
 
+  it('scopes forecasting to authorized stores and validates branch and policy', async () => {
+    const manager = await createUser(Role.MANAGER, mine.id);
+    const staff = await createUser(Role.STAFF, mine.id);
+    const url = '/statistics/forecast?branchId=' + mine.branch;
+    await staff.send('GET', url).expect(403);
+    await manager.send('GET', url + '&storeId=' + theirs.id).expect(403);
+    await manager
+      .send('GET', '/statistics/forecast?branchId=' + theirs.branch)
+      .expect(404);
+    await manager.send('GET', url + '&leadDays=0').expect(400);
+    await manager.send('GET', url + '&limit=101').expect(400);
+    const empty = await manager.send('GET', url).expect(200);
+    expect(empty.body).toMatchObject({
+      sales: null,
+      audit: { ready: false },
+      items: [{ reorder: null }],
+    });
+  });
+
+  it('forecasts retained sales and units and deducts only outstanding purchases', async () => {
+    const shop = await createStore('Forecast');
+    await prisma.product.update({
+      where: { id: shop.product },
+      data: { sku: 'TEA' },
+    });
+    const manager = await createUser(Role.MANAGER, shop.id);
+    const storeId = shop.id,
+      branchId = shop.branch,
+      productId = shop.product;
+    await prisma.store.update({
+      where: { id: storeId },
+      data: { timezone: 'UTC' },
+    });
+    const midnight = new Date();
+    midnight.setUTCHours(0, 0, 0, 0);
+    const ago = (days: number) =>
+      new Date(midnight.getTime() - 86400000 * days);
+    await prisma.inventoryStock.update({
+      where: { id: shop.stock },
+      data: { createdAt: ago(100), quantity: 2 },
+    });
+    await prisma.purchaseOrder.update({
+      where: { id: shop.purchase },
+      data: {
+        status: 'PARTIALLY_RECEIVED',
+        items: {
+          create: { productId, quantity: 8, receivedQuantity: 3, unitCost: 1 },
+        },
+      },
+    });
+    const orders = Array.from({ length: 29 }, (_, i) => ({
+      id: randomUUID(),
+      storeId,
+      branchId,
+      orderNumber: randomUUID(),
+      completedAt: ago(i),
+      totalAmount: i === 0 ? 999 : 10,
+      refundedAmount: 5,
+    }));
+    await prisma.salesOrder.createMany({ data: orders });
+    await prisma.salesOrderItem.createMany({
+      data: orders.map((o) => ({
+        salesOrderId: o.id,
+        productId,
+        quantity: 2,
+        refundedQuantity: 1,
+        unitPrice: 5,
+        lineTotal: 10,
+      })),
+    });
+    const old = await prisma.product.create({
+      data: { storeId, name: 'Old', sku: '000', cost: 2.55 },
+    });
+    await prisma.inventoryStock.create({
+      data: { productId: old.id, branchId, quantity: 3, createdAt: ago(90) },
+    });
+    const url = '/statistics/forecast?branchId=' + branchId + '&limit=1';
+    const first = await manager.send('GET', url).expect(200);
+    expect(first.body).toMatchObject({
+      sales: { days7: '35.00', days30: '150.00', days90: '450.00' },
+      audit: { ready: true, activeDays: 28 },
+      hasNext: true,
+      items: [
+        {
+          sku: '000',
+          age: { status: 'DEAD', tiedCost: '7.65' },
+          reorder: null,
+        },
+      ],
+    });
+    const second = await manager.send('GET', url + '&page=2').expect(200);
+    expect(second.body).toMatchObject({
+      hasNext: false,
+      items: [
+        {
+          productId,
+          incoming: 5,
+          forecast: { units: 28, projected: { days7: 7 } },
+          reorder: { suggested: 4 },
+        },
+      ],
+    });
+  });
+
   const reads = (store: StoreRecords) => [
     `/sales-orders/${store.order}`,
     `/sales-order-items/${store.item}`,
