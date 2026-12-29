@@ -1,0 +1,150 @@
+{
+  "baseline": "bcec6aa",
+  "units": "Windows host CPU percent, min free GiB, one-second samples of selected serial runs.",
+  "runs": [
+    {
+      "name": "unit1b",
+      "code": 0,
+      "peak": 17.9,
+      "minFree": 15.73,
+      "seconds": 1,
+      "avgCPU": 17.9
+    },
+    {
+      "name": "unit3",
+      "code": 0,
+      "peak": 25.9,
+      "minFree": 15.75,
+      "seconds": 2,
+      "avgCPU": 21.9
+    },
+    {
+      "name": "unit2",
+      "code": 0,
+      "peak": 29.4,
+      "minFree": 15.69,
+      "seconds": 2,
+      "avgCPU": 26.4
+    },
+    {
+      "name": "unit5",
+      "code": 0,
+      "peak": 46.9,
+      "minFree": 15.77,
+      "seconds": 7,
+      "avgCPU": 31.5
+    },
+    {
+      "name": "transfer",
+      "code": 0,
+      "peak": 28.8,
+      "minFree": 15.72,
+      "seconds": 13,
+      "avgCPU": 21.6
+    },
+    {
+      "name": "migrate4",
+      "code": 0,
+      "peak": 40,
+      "minFree": 15.51,
+      "seconds": 6,
+      "avgCPU": 28.3
+    },
+    {
+      "name": "seed",
+      "code": 0,
+      "peak": 93.5,
+      "minFree": 13.81,
+      "seconds": 7,
+      "avgCPU": 57.2
+    },
+    {
+      "name": "unit4",
+      "code": 0,
+      "peak": 42.7,
+      "minFree": 12.98,
+      "seconds": 3,
+      "avgCPU": 36.7
+    },
+    {
+      "name": "lint",
+      "code": 0,
+      "peak": 49.5,
+      "minFree": 12.34,
+      "seconds": 15,
+      "avgCPU": 32.2
+    },
+    {
+      "name": "cov",
+      "code": 0,
+      "peak": 83.4,
+      "minFree": 12.86,
+      "seconds": 138,
+      "avgCPU": 42.7
+    },
+    {
+      "name": "http2",
+      "code": 0,
+      "peak": 29.1,
+      "minFree": 15.51,
+      "seconds": 9,
+      "avgCPU": 21.3
+    },
+    {
+      "name": "uibuild",
+      "code": 0,
+      "peak": 35.7,
+      "minFree": 15.14,
+      "seconds": 21,
+      "avgCPU": 20.3
+    },
+    {
+      "name": "browser",
+      "code": 0,
+      "peak": 27.2,
+      "minFree": 15.19,
+      "seconds": 11,
+      "avgCPU": 21.2
+    },
+    {
+      "name": "perf",
+      "code": 0,
+      "peak": 26,
+      "minFree": 15.64,
+      "seconds": 5,
+      "avgCPU": 18.7
+    },
+    {
+      "name": "cpd",
+      "code": 0,
+      "peak": 28.6,
+      "minFree": 15.63,
+      "seconds": 10,
+      "avgCPU": 22
+    },
+    {
+      "name": "openapi",
+      "code": 0,
+      "peak": 22.7,
+      "minFree": 15.71,
+      "seconds": 3,
+      "avgCPU": 19.3
+    },
+    {
+      "name": "verify",
+      "code": 0,
+      "peak": 98.5,
+      "minFree": 12.93,
+      "seconds": 235,
+      "avgCPU": 22.5
+    },
+    {
+      "name": "browserFinal",
+      "code": 0,
+      "peak": 32.8,
+      "minFree": 15.4,
+      "seconds": 10,
+      "avgCPU": 20.8
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import { apiValidation } from '../src/common/api-validation';
 import { ApiExceptionFilter } from '../src/common/filters/api-exception.filter';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { InventoryDomainService } from '../src/inventory/inventory-domain.service';
 import { Role, StockMovementType } from '../src/generated/prisma/enums';
 import { PrismaService } from '../src/prisma/prisma.service';
 
@@ -186,6 +187,212 @@ describeWithDatabase('Store isolation (e2e)', () => {
     await prisma?.inventoryStock.deleteMany({ where: { branch } });
     await prisma?.store.deleteMany({ where: { id: { in: storeIds } } });
     await app?.close();
+  });
+
+  async function supplyFixture() {
+    const shop = await createStore('Supply');
+    const manager = await createUser(Role.MANAGER, shop.id);
+    const inventory = app.get(InventoryDomainService);
+    await prisma.supplier.update({
+      where: { id: shop.supplier },
+      data: { minimumOrderUnits: 11, packSize: 4 },
+    });
+    const product = await prisma.product.create({
+      data: {
+        storeId: shop.id,
+        sku: randomUUID(),
+        name: 'Plan',
+        cost: 5,
+        preferredSupplierId: shop.supplier,
+      },
+    });
+    const stock = await prisma.$transaction((tx) =>
+      inventory.createBalance(
+        tx,
+        { branchId: shop.branch, productId: product.id, quantity: 1 },
+        manager.id,
+      ),
+    );
+    const params = '?branchId=' + shop.branch + '&productId=' + product.id;
+    return { shop, manager, inventory, product, stock, params };
+  }
+
+  it('checks supply permissions, pack and budget and serializes confirmations and retries', async () => {
+    const { shop, manager, params, product } = await supplyFixture();
+    const staff = await createUser(Role.STAFF, shop.id);
+    const read = '/supply/plan' + params;
+    const write = '/supply/confirm' + params;
+    await staff.send('GET', read).expect(403);
+    await manager
+      .send('GET', read + '&sourceBranchId=' + theirs.branch)
+      .expect(404);
+    await manager.send('GET', read + '&storeId=' + theirs.id).expect(403);
+    await manager.send('GET', read + '&days=31').expect(400);
+    const budget = await manager.send('GET', read + '&budget=59').expect(200);
+    expect(budget.body).toMatchObject({
+      total: '0.00',
+      orders: [],
+      items: [{ issue: 'BUDGET' }],
+    });
+    const preview = await manager.send('GET', read).expect(200);
+    expect(preview.body).toMatchObject({
+      total: '60.00',
+      items: [
+        {
+          shortage: 10,
+          kpi: { ledgerMatches: true, sold: null },
+          purchase: { quantity: 12 },
+        },
+      ],
+    });
+    const { quote } = preview.body as { quote: string };
+    const input = { quote, requestId: randomUUID(), confirmed: true };
+    await staff.send('POST', write, input).expect(403);
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { cost: 6 },
+    });
+    await manager.send('POST', write, input).expect(409);
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { cost: 5 },
+    });
+    await manager
+      .send('POST', write, { ...input, confirmed: false })
+      .expect(400);
+    const results = await Promise.all([
+      manager.send('POST', write, input),
+      manager.send('POST', write, input),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([201, 201]);
+    expect(results[0].body).toEqual(results[1].body);
+    await manager
+      .send('POST', write, { ...input, requestId: randomUUID() })
+      .expect(409);
+    await manager.send('POST', write + '&days=90', input).expect(409);
+    const orders = await prisma.purchaseOrder.findMany({
+      where: { items: { some: { productId: product.id } } },
+    });
+    expect(orders).toHaveLength(1);
+    await prisma.supplier.update({
+      where: { id: shop.supplier },
+      data: { leadTimeDays: 12 },
+    });
+    expect(
+      (
+        await prisma.purchaseOrder.findUniqueOrThrow({
+          where: { id: orders[0].id },
+        })
+      ).promisedDays,
+    ).toBe(3);
+    const after = await manager.send('GET', read).expect(200);
+    expect(after.body).toMatchObject({
+      orders: [],
+      items: [{ position: 13, flow: { ordered: 12 } }],
+    });
+    const receipt = (quantity: number) =>
+      manager
+        .send('POST', '/purchase-orders/' + orders[0].id + '/receipts', {
+          receiptId: randomUUID(),
+          items: [{ productId: product.id, quantity }],
+        })
+        .expect(201);
+    await receipt(5);
+    const partial = await manager.send('GET', read).expect(200);
+    expect(partial.body).toMatchObject({
+      orders: [],
+      items: [{ quantity: 6, position: 13, flow: { ordered: 7 } }],
+    });
+    await receipt(7);
+    const complete = await manager.send('GET', read).expect(200);
+    expect(complete.body).toMatchObject({
+      orders: [],
+      items: [
+        {
+          quantity: 13,
+          position: 13,
+          supplier: { samples: 1, partialPct: 50, otifPct: 100 },
+        },
+      ],
+    });
+  });
+
+  it('protects planned transfers under contention and rolls back stale donor balances', async () => {
+    const { shop, manager, inventory, product, params } = await supplyFixture();
+    const donor = await prisma.$transaction((tx) =>
+      inventory.createBalance(
+        tx,
+        { branchId: shop.otherBranch, productId: product.id, quantity: 21 },
+        manager.id,
+      ),
+    );
+    const query =
+      params + '&sourceBranchId=' + shop.otherBranch + '&transferUnitCost=1';
+    const preview = await manager
+      .send('GET', '/supply/plan' + query)
+      .expect(200);
+    expect(preview.body).toMatchObject({
+      orders: [],
+      total: '10.00',
+      transfers: [{ reserveFloor: 11, quantity: 10 }],
+    });
+    const { quote } = preview.body as { quote: string };
+    const post = () =>
+      manager.send('POST', '/supply/confirm' + query, {
+        quote,
+        confirmed: true,
+        requestId: randomUUID(),
+      });
+    const both = await Promise.all([post(), post()]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    const { transferId } = both.find((r) => r.status === 201)!.body as {
+      transferId: string;
+    };
+    const route = '/stock-transfers/' + transferId;
+    await manager.send('PATCH', route + '/approve').expect(200);
+    const update = (quantity: number) =>
+      prisma.$transaction((tx) =>
+        inventory.updateBalance(tx, donor.id, quantity, manager.id),
+      );
+    await update(20);
+    await manager.send('PATCH', route + '/receive').expect(400);
+    expect(
+      await prisma.stockMovement.count({
+        where: { stockTransferId: transferId },
+      }),
+    ).toBe(0);
+    expect(
+      (
+        await prisma.inventoryStock.findUniqueOrThrow({
+          where: { id: donor.id },
+        })
+      ).quantity,
+    ).toBe(20);
+    await update(21);
+    await Promise.all([
+      manager.send('PATCH', route + '/receive').expect(200),
+      manager.send('PATCH', route + '/receive').expect(200),
+    ]);
+    expect(
+      await prisma.stockMovement.count({
+        where: { stockTransferId: transferId },
+      }),
+    ).toBe(2);
+    const end = await manager.send('GET', '/supply/plan' + query).expect(200);
+    expect(end.body).toMatchObject({
+      items: [
+        { quantity: 11, kpi: { ledgerBalance: 11, ledgerMatches: true } },
+      ],
+      orders: [],
+      transfers: [],
+    });
+    expect(
+      (
+        await prisma.inventoryStock.findUniqueOrThrow({
+          where: { id: donor.id },
+        })
+      ).quantity,
+    ).toBe(11);
   });
 
   it('scopes forecasting to authorized stores and validates branch and policy', async () => {

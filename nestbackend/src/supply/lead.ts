@@ -12,6 +12,8 @@ export interface Source {
   id: string;
   name: string;
   lead: number;
+  minimumOrderUnits?: number;
+  packSize?: number;
   history: Delivery[];
 }
 
@@ -48,6 +50,8 @@ export function leadProfile(source: Source) {
   return {
     id: source.id,
     name: source.name,
+    minimumOrderUnits: source.minimumOrderUnits ?? 1,
+    packSize: source.packSize ?? 1,
     promisedDays: source.lead,
     samples: n,
     evaluated: evaluated.length,
@@ -87,7 +91,7 @@ export async function suppliers(tx: TransactionClient, storeId: string) {
  WHERE b."storeId"=${storeId} AND o.status<>'CANCELLED' AND o."createdAt">=now()-interval '180 days'
  GROUP BY o.id
  )
- SELECT s.id,s.name,s."leadTimeDays" AS lead,
+ SELECT s.id,s.name,s."leadTimeDays" AS lead,s."packSize",s."minimumOrderUnits",
  coalesce(jsonb_agg(jsonb_build_object(
  'promised',r."promisedDays",'first',extract(epoch from r.first-r."createdAt")/86400,
  'complete',CASE WHEN r.status='RECEIVED' THEN extract(epoch from r.last-r."createdAt")/86400 END,

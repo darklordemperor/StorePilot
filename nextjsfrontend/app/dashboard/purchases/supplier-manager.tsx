@@ -70,6 +70,8 @@ export function SupplierManager() {
           email: String(fields.get("email") ?? "").trim() || null,
           phone: String(fields.get("phone") ?? "").trim() || null,
           leadTimeDays: Number(fields.get("leadTimeDays") ?? 3),
+          minimumOrderUnits: Number(fields.get("minimumOrderUnits") ?? 1),
+          packSize: Number(fields.get("packSize") ?? 1),
         },
         editing?.id,
       );
@@ -222,6 +224,13 @@ export function SupplierManager() {
                   defaultValue={editing?.leadTimeDays ?? 3}
                 />
               </label>
+              {(["minimumOrderUnits", "packSize"] as const).map((key, i) => (
+                <label key={key} className="block text-sm font-semibold">
+                  {t(i === 0 ? "scMoq" : "scPack")}
+                  <input type="number" name={key} required min={1} max={1000000} step={1}
+                    className={purchaseFieldClass} defaultValue={editing?.[key] ?? 1} />
+                </label>
+              ))}
             </fieldset>
             <RequestErrorNotice error={error} />
             {saved ? (

@@ -259,6 +259,7 @@ model PasswordResetToken {
 }
 
 model Store {
+  supplyApprovals SupplyApproval[]
   financeScan FinanceScan?
   financeFindings FinanceFinding[]
   id               String            @id @default(uuid())
@@ -547,6 +548,8 @@ model StockTransferLine {
 }
 
 model Supplier {
+  minimumOrderUnits Int @default(1)
+  packSize Int @default(1)
   id                String          @id @default(uuid())
   storeId           String
   name              String
@@ -1107,6 +1110,17 @@ model FinanceFinding {
 
   @@unique([storeId, branchId, code, subject])
   @@index([storeId, lastSeen, id])
+}
+
+model SupplyApproval {
+  storeId String
+  requestId String
+  actorId String
+  fingerprint String
+  result Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  store Store @relation(fields: [storeId],references:[id],onDelete:Cascade)
+  @@id([storeId,requestId])
 }
 
 model FinanceReview {

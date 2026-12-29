@@ -385,7 +385,10 @@ export const api = {
     return request<Supplier[]>(`/suppliers${toQueryString(query)}`, { accessToken });
   },
   saveSupplier(accessToken: string, input: SupplierInput, id?: string) {
-    const body = id ? { name: input.name, email: input.email, phone: input.phone } : input;
+    const body = id ? {
+      name: input.name, email: input.email, phone: input.phone, leadTimeDays: input.leadTimeDays,
+      minimumOrderUnits: input.minimumOrderUnits, packSize: input.packSize,
+    } : input;
     return request<Supplier>(id ? `/suppliers/${id}` : "/suppliers", { method: id ? "PATCH" : "POST", accessToken, body: JSON.stringify(body) });
   },
   archiveSupplier(accessToken: string, id: string) {
@@ -437,6 +440,14 @@ export const api = {
     return request<{ hasMore: boolean; items: { id: string; orderNumber: string; full: boolean; amount: string }[] }>(
       `/statistics/refund-day?${params}`, { accessToken, cacheRead: false },
     );
+  },
+  supplyPlan(accessToken: string, params: string) {
+    return request<SupplyPlan>(`/supply/plan?${params}`, { accessToken, cacheRead: false });
+  },
+  confirmSupply(accessToken: string, params: string, quote: string, requestId: string) {
+    return request<{ orderIds: string[]; transferId: string | null; total: string }>(`/supply/confirm?${params}`, {
+      accessToken, method: "POST", body: JSON.stringify({ requestId, quote, confirmed: true }),
+    });
   },
   forecast(accessToken: string, input: ForecastQuery) {
     const params = new URLSearchParams();
@@ -1179,7 +1190,25 @@ export type StockCountDetail = StockCount & {
   }[];
 };
 
-export type SupplierInput = { storeId: string; name: string; email: string | null; phone: string | null; leadTimeDays?: number };
+export type SupplierInput = { storeId: string; name: string; email: string | null; phone: string | null; leadTimeDays?: number; minimumOrderUnits?: number; packSize?: number };
+export type SupplyPlan = {
+  total: string;
+  quote: string;
+  hasNext: boolean;
+  orders: { supplierId: string; total: string }[];
+  transfers: { productId: string; quantity: number }[];
+  items: {
+    productId: string; sku: string; quantity: number; abc: string | null; trigger: number;
+    supplier: { id: string; name: string; minimumOrderUnits: number; packSize: number; samples: number; p95Days: number | null; otifPct: number | null } | null;
+    flow?: { ordered: number; eta: string | null };
+    kpi: { xyz: string | null; ledgerBalance: number; daysCover: number | null; dio: number | null; turnover: number | null; stockoutPct: number | null; carryingCost: string | null; overstock: number | null };
+    policy: { mode: string; buffer: number; fixed: number; leadDays: number };
+    transfer: { quantity: number; floor: number; fee: string };
+    purchase: { quantity: number; eoq: number };
+    atRisk: boolean; projectedArrival: string; unitCost: string; estimatedCost: string;
+    issue: "BUDGET" | "LEDGER_MISMATCH" | "CHECK_SUPPLIER_COST_OR_LIMIT" | null;
+  }[];
+};
 export type Supplier = SupplierInput & { id: string; archivedAt?: string | null; leadTimeDays?: number };
 export type PurchaseQuantity = { productId: string; quantity: number };
 export type CreatePurchaseOrderInput = {
@@ -1190,6 +1219,7 @@ export type CreatePurchaseOrderInput = {
 };
 
 export type PurchaseOrder = {
+  promisedDays?: number | null;
   id: string;
   orderNumber: string;
   status: "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";

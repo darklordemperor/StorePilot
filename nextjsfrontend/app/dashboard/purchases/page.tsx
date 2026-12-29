@@ -293,7 +293,7 @@ function PurchaseOrderQueue({ revision, select }: { revision: number; select: (i
               {(order.status === "ORDERED" || order.status === "PARTIALLY_RECEIVED") && order.supplier.leadTimeDays !== undefined ? (
                 <span className="text-[11px] font-medium text-foreground-secondary">
                   {t("estimatedArrival")}:{" "}
-                  {new Date(Date.parse(order.createdAt) + order.supplier.leadTimeDays * 86_400_000).toLocaleDateString()}
+                  {new Date(Date.parse(order.createdAt) + (order.promisedDays ?? order.supplier.leadTimeDays) * 86_400_000).toLocaleDateString()}
                 </span>
               ) : null}
             </div>,

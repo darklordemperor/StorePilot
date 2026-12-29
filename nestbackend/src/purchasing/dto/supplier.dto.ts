@@ -14,6 +14,21 @@ import {
 } from 'class-validator';
 
 export class SupplierContactDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 1000000, default: 1 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  minimumOrderUnits?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 1000000, default: 1 })
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  packSize?: number;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 254 })
   @IsOptional()
   @IsEmail()

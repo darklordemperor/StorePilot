@@ -16,6 +16,8 @@ import {
 import { AuthModule } from './auth/auth.module';
 import { BranchesModule } from './branches/branches.module';
 import { FinanceController } from './finance/finance.controller';
+import { SupplyController } from './supply/supply.controller';
+import { SupplyService } from './supply/supply.service';
 import { FinanceService } from './finance/finance.service';
 import { CashShiftsModule } from './cash-shifts/cash-shifts.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -113,10 +115,11 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     SalesOrderItemsModule,
     HeldCartsModule,
   ],
-  controllers: [AppController, FinanceController],
+  controllers: [AppController, FinanceController, SupplyController],
   providers: [
     AppService,
     FinanceService,
+    SupplyService,
     { provide: APP_GUARD, useClass: UserThrottlerGuard },
   ],
 })

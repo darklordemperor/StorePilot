@@ -912,6 +912,8 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Inventory & Supply Chain Optimization
 
+[SCM-01 to SCM-05 implementation, before and after, verification and operational limits](docs/performance/scm-01-05.md). Delivery order follows dependencies, with SCM-03 before SCM-02 and SCM-05 before SCM-04.
+
 ### [x] SCM-01 — Inventory health and data audit
 
 - Acceptance: Owner/manager branch and SKU pages for 30/60/90 closed days. Reconcile the signed movement ledger, report turnover, DIO, cover, stockouts, overstock, carrying cost and ABC/XYZ. Separate unknown history from observed zeros. Verify with unit tests and PostgreSQL HTTP.
@@ -924,7 +926,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Snapshot lead days at purchase. Distinguish first and last receipts. Report average, median, P95, OTIF, partial rate, delay, reliability, risk, ETA and sample confidence. Feed measured lead time into safety stock.
 
-### [ ] SCM-04 — Intelligent purchase planning
+### [x] SCM-04 — Intelligent purchase planning
 
 - Acceptance: Preview EOQ, reorder point, outstanding PO timing, MOQ, packs, priority, supplier consolidation and costs within budget. Require manager/owner confirmation. Recheck the quote, prevent repeated purchases under retries and simultaneous requests.
 

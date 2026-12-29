@@ -2282,3 +2282,54 @@ for (const [layout, options, language] of [['desktop',desktop,'en'],['mobile',mo
     });
   });
 }
+
+test('supply planner reviews a real order and blocks staff', {timeout:90000}, async () => {
+  await withPage(desktop,async page=>{
+    const {accessToken:token}=await signIn(page,'manager');
+    const {storeId}=(await catalog(token)).branch;
+    const create=async (route,data)=>{
+      const response=await call(route,{token,method:'POST',data});
+      assert.equal(response.status,201,route);
+      return response.body;
+    };
+    const id=randomUUID().slice(0,8);
+    const branch=await create('/branches',{storeId,name:'Planning '+id});
+    const supplier=await create('/suppliers',{storeId,name:'SCM '+id,minimumOrderUnits:12,packSize:4});
+    const product=await create('/products',{storeId,name:'Tea '+id,sku:'SCM-'+id,preferredSupplierId:supplier.id,price:10,cost:5});
+    await create('/inventory-stock',{branchId:branch.id,productId:product.id,quantity:1});
+    await page.goto(site+'/dashboard/supply');
+    const main=page.getByRole('main');
+    await main.locator('select[name=branchId]').selectOption(branch.id);
+    await main.getByLabel('Page budget').fill('59');
+    const calculate=main.getByRole('button',{name:'Calculate plan'});
+    await calculate.click();
+    const line=main.locator('details').filter({hasText:product.sku});
+    await line.getByText('Over budget, excluded').waitFor();
+    await main.getByLabel('Page budget').fill('60');
+    await calculate.click();
+    await line.locator('summary').click();
+    await main.getByRole('button',{name:'Review actions'}).click();
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await screenshot(page,'supply-desktop',{fullPage:true});
+    const confirmed=page.waitForResponse(r=>r.url().includes('/supply/confirm?')&&r.request().method()==='POST');
+    await main.getByRole('button',{name:/Confirm orders and requests/}).click();
+    const response=await confirmed;
+    assert.equal(response.status(),201);
+    assert.equal((await response.json()).total,'60.00');
+    await main.getByText('Actions created',{exact:true}).waitFor();
+  });
+  await withPage(mobile,async page=>{
+    await signIn(page,'manager','th');
+    await page.goto(site+'/dashboard/supply');
+    const main=page.getByRole('main');
+    await main.locator('details summary').first().click();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await screenshot(page,'supply-mobile',{fullPage:true});
+  });
+  await withPage(mobile,async page=>{
+    await signIn(page,'staff');
+    await page.goto(site+'/dashboard/supply');
+    await page.getByText('Owners and managers only',{exact:true}).waitFor();
+  });
+});
