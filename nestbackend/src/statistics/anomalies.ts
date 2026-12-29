@@ -5,12 +5,20 @@ export function anomalies(rows: DailySales[], until: string) {
   const values = new Map(rows.map((r) => [r.day, r]));
   const date = (ago: number) =>
     new Date(Date.parse(until) - ago * 86400000).toISOString().slice(0, 10);
-  const alerts = [];
+  const alerts: Array<{
+    day: string;
+    kind: 'SPIKE' | 'DROP';
+    actual: string;
+    baseline: string;
+    changePct: string;
+    samples: number;
+    noOrders: boolean;
+  }> = [];
   for (let i = 1; i <= 7; i++) {
     const day = date(i);
     const current = values.get(day);
     if (current?.invalid) continue;
-    const history = [];
+    const history: Decimal[] = [];
     for (let k = 1; k <= 7; k++) {
       const row = values.get(date(i + 7 * k));
       if (row && !row.invalid) history.push(new Decimal(row.net));
