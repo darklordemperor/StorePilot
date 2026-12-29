@@ -161,6 +161,17 @@ describe('UsersService', () => {
     });
   });
 
+  it('rejects a foreign branch before changing the account or sessions', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([{ role: Role.STAFF, storeId: 'mine' }]);
+    tx.branch.findUnique.mockResolvedValueOnce({ id: 'b', storeId: 'other' });
+    await expect(
+      service.update('u', { branchId: 'b', isBanned: true }, 'admin'),
+    ).rejects.toThrow('Selected branch does not belong to the chosen store');
+    expect(tx.user.update).not.toHaveBeenCalled();
+    expect(tx.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.activityEvent.create).not.toHaveBeenCalled();
+  });
+
   it('blocks an owner from banning, demoting, or deleting their own account', async () => {
     await expect(
       service.update('owner-1', { isBanned: true }, 'owner-1'),

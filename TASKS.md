@@ -759,3 +759,11 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance requires a reproducible snapshot, parser checks, a ranked list with file and line references, and specific follow-up recommendations. No runtime changes.
 - Verified 2026-12-29 on the local working tree. Two serial scans matched across 342 files and 2,941 units. 28 units exceeded 20 and 13 files exceeded 500 lines. These are review thresholds only.
 - [Before and after, scope and priorities](docs/performance/qual-01.md) · [Machine-readable baseline](docs/performance/qual-01.json) · [Repeatable audit](scripts/complexity-audit.mjs)
+
+### [x] QUAL-02 — Refactor large backend services (P0)
+
+- Use the QUAL-01 findings to split sales reads, creation, draft edits, pricing, gift cards, stock and fulfillment from the transaction coordinator. Separate user access checks, credential invalidation and audit writes.
+- Acceptance requires no backend function above 20 on the same ESLint scan, including extracted helpers. Keep SalesOrdersService and each new module within 500 lines. Preserve public methods, tenant checks, transaction boundaries, stock ledger, retry semantics and public user selections.
+- Compare identical unit and disposable PostgreSQL suites before and after, including overlapping submissions, refunds, role changes and sessions. Run repository verification serially and record CPU and memory readings.
+- Verified locally 2026-12-29. Backend peak 46 → 19, units above 20 fell from 3 to 0. SalesOrdersService shrank from 1,531 to 481 lines. The eight extracted files each have 304 lines or fewer. Both rounds passed 47/47 focused tests and 58/58 PostgreSQL tests. Full verify passed 375 backend and 31 frontend tests with one lint warning. OpenAPI passed. No hosted CI run for QUAL-02.
+- [Detailed changes, test results and file list](docs/performance/qual-02.md) · [Measured complexity and resource summaries](docs/performance/qual-02.json)

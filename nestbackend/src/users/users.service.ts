@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client';
 import {
   BadRequestException,
   ConflictException,
@@ -24,27 +25,105 @@ const userSelect = {
   branch: true,
 };
 
+async function branchStore(
+  db: Pick<Prisma.TransactionClient, 'branch'>,
+  branchId: string,
+  storeId?: string | null,
+) {
+  const branch = await db.branch.findUnique({
+    where: { id: branchId },
+    select: { id: true, storeId: true },
+  });
+  if (!branch) {
+    throw new BadRequestException('Choose a valid branch');
+  }
+  if (storeId && branch.storeId !== storeId) {
+    throw new BadRequestException(
+      'Selected branch does not belong to the chosen store',
+    );
+  }
+
+  return branch.storeId;
+}
+
+async function requireOtherOwner(tx: Prisma.TransactionClient, id: string) {
+  const otherActiveOwners = await tx.user.count({
+    where: { role: Role.OWNER, isBanned: false, id: { not: id } },
+  });
+  if (otherActiveOwners === 0) {
+    throw new ConflictException(
+      'At least one active owner account is required',
+    );
+  }
+}
+
+async function invalidateCredentials(
+  tx: Prisma.TransactionClient,
+  dto: UpdateUserDto,
+  id: string,
+  email: string,
+) {
+  if (dto.password) await clearSignInAttempts(tx, email);
+
+  if (dto.email || dto.password || dto.isBanned) {
+    // A link sent before this change must not undo it.
+    await tx.passwordResetToken.deleteMany({ where: { userId: id } });
+  }
+
+  if (dto.isBanned || dto.password) {
+    await tx.refreshToken.updateMany({
+      where: { userId: id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+}
+
+type UpdatedUser = Prisma.UserGetPayload<{ select: typeof userSelect }>;
+async function auditUserUpdate(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  dto: UpdateUserDto,
+  current: Pick<UpdatedUser, 'role' | 'isBanned'> | undefined,
+  user: UpdatedUser,
+) {
+  if (current && dto.role && current.role !== user.role) {
+    await tx.activityEvent.create({
+      data: {
+        action: 'USER_ROLE_CHANGED',
+        actorId,
+        subjectId: user.id,
+        subjectLabel: user.name ?? user.id,
+        storeId: user.storeId,
+        branchId: user.branchId,
+        previousRole: current.role,
+        newRole: user.role,
+        createdAt: user.updatedAt,
+      },
+    });
+  }
+
+  if (
+    current &&
+    dto.isBanned !== undefined &&
+    current.isBanned !== user.isBanned
+  ) {
+    await recordUserAdminActivity(
+      tx,
+      user.isBanned ? 'USER_BANNED' : 'USER_UNBANNED',
+      actorId,
+      user,
+    );
+  }
+}
+
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(dto: CreateUserDto) {
-    let storeId = dto.storeId;
-    if (dto.branchId) {
-      const branch = await this.prisma.branch.findUnique({
-        where: { id: dto.branchId },
-        select: { id: true, storeId: true },
-      });
-      if (!branch) {
-        throw new BadRequestException('Choose a valid branch');
-      }
-      if (storeId && branch.storeId !== storeId) {
-        throw new BadRequestException(
-          'Selected branch does not belong to the chosen store',
-        );
-      }
-      storeId = branch.storeId;
-    }
+    const storeId = dto.branchId
+      ? await branchStore(this.prisma, dto.branchId, dto.storeId)
+      : dto.storeId;
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
@@ -126,20 +205,8 @@ export class UsersService {
 
       const targetStoreId = dto.storeId ?? current?.storeId ?? undefined;
       if (dto.branchId) {
-        const branch = await tx.branch.findUnique({
-          where: { id: dto.branchId },
-          select: { id: true, storeId: true },
-        });
-        if (!branch) {
-          throw new BadRequestException('Choose a valid branch');
-        }
-        if (targetStoreId && branch.storeId !== targetStoreId) {
-          throw new BadRequestException(
-            'Selected branch does not belong to the chosen store',
-          );
-        }
+        await branchStore(tx, dto.branchId, targetStoreId);
       }
-
       if (
         current &&
         current.role === Role.OWNER &&
@@ -147,14 +214,7 @@ export class UsersService {
         ((dto.role !== undefined && dto.role !== Role.OWNER) ||
           dto.isBanned === true)
       ) {
-        const otherActiveOwners = await tx.user.count({
-          where: { role: Role.OWNER, isBanned: false, id: { not: id } },
-        });
-        if (otherActiveOwners === 0) {
-          throw new ConflictException(
-            'At least one active owner account is required',
-          );
-        }
+        await requireOtherOwner(tx, id);
       }
 
       const user = await tx.user.update({
@@ -170,49 +230,8 @@ export class UsersService {
         select: userSelect,
       });
 
-      if (dto.password) await clearSignInAttempts(tx, user.email);
-
-      if (dto.email || dto.password || dto.isBanned) {
-        // A link sent before this change must not undo it.
-        await tx.passwordResetToken.deleteMany({ where: { userId: id } });
-      }
-
-      if (dto.isBanned || dto.password) {
-        await tx.refreshToken.updateMany({
-          where: { userId: id, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
-      }
-
-      if (current && dto.role && current.role !== user.role) {
-        await tx.activityEvent.create({
-          data: {
-            action: 'USER_ROLE_CHANGED',
-            actorId,
-            subjectId: user.id,
-            subjectLabel: user.name ?? user.id,
-            storeId: user.storeId,
-            branchId: user.branchId,
-            previousRole: current.role,
-            newRole: user.role,
-            createdAt: user.updatedAt,
-          },
-        });
-      }
-
-      if (
-        current &&
-        dto.isBanned !== undefined &&
-        current.isBanned !== user.isBanned
-      ) {
-        await recordUserAdminActivity(
-          tx,
-          user.isBanned ? 'USER_BANNED' : 'USER_UNBANNED',
-          actorId,
-          user,
-        );
-      }
-
+      await invalidateCredentials(tx, dto, id, user.email);
+      await auditUserUpdate(tx, actorId, dto, current, user);
       return user;
     });
   }
@@ -230,14 +249,7 @@ export class UsersService {
       `;
 
       if (current && current.role === Role.OWNER && !current.isBanned) {
-        const otherActiveOwners = await tx.user.count({
-          where: { role: Role.OWNER, isBanned: false, id: { not: id } },
-        });
-        if (otherActiveOwners === 0) {
-          throw new ConflictException(
-            'At least one active owner account is required',
-          );
-        }
+        await requireOtherOwner(tx, id);
       }
 
       const deleted = await tx.user.delete({

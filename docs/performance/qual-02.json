@@ -1,0 +1,2509 @@
+{
+  "eslint": "9.39.5",
+  "limits": {
+    "complexity": 20,
+    "lines": 500
+  },
+  "backend": {
+    "summary": {
+      "files": 232,
+      "units": 1297,
+      "p95": 8,
+      "peak": 19,
+      "aboveLimit": 0,
+      "longFiles": 5
+    },
+    "digest": "d8443ca1598c377a82f87c3de9d64e3893c4d1b17d2e16a98ba27412b861e14a",
+    "hotspots": [],
+    "files": [
+      {
+        "path": "nestbackend/src/activity/activity-query.dto.ts",
+        "lines": 128,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/activity/activity.controller.ts",
+        "lines": 45,
+        "units": 3,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/activity/activity.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/activity/activity.service.ts",
+        "lines": 103,
+        "units": 3,
+        "max": 16
+      },
+      {
+        "path": "nestbackend/src/activity/record-activity.ts",
+        "lines": 276,
+        "units": 9,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/api-keys/api-key-scopes.decorator.ts",
+        "lines": 6,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/api-keys/api-keys.controller.ts",
+        "lines": 73,
+        "units": 5,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/api-keys/api-keys.module.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/api-keys/api-keys.service.ts",
+        "lines": 182,
+        "units": 10,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/api-keys/dto/api-key.dto.ts",
+        "lines": 48,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/app.controller.ts",
+        "lines": 14,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/app.module.ts",
+        "lines": 121,
+        "units": 7,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/app.service.ts",
+        "lines": 8,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/active-session.ts",
+        "lines": 32,
+        "units": 2,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/auth/auth-avatars.controller.ts",
+        "lines": 30,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/auth.controller.ts",
+        "lines": 318,
+        "units": 32,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/auth/auth.module.ts",
+        "lines": 40,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/auth.service.ts",
+        "lines": 590,
+        "units": 36,
+        "max": 13
+      },
+      {
+        "path": "nestbackend/src/auth/current-user.decorator.ts",
+        "lines": 18,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/dto/change-password.dto.ts",
+        "lines": 14,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/confirm-email.dto.ts",
+        "lines": 15,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/login.dto.ts",
+        "lines": 28,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/password-reset.dto.ts",
+        "lines": 20,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/refresh-token.dto.ts",
+        "lines": 12,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/register.dto.ts",
+        "lines": 18,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/totp.dto.ts",
+        "lines": 19,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/auth/dto/update-profile.dto.ts",
+        "lines": 36,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/email-confirmation.service.ts",
+        "lines": 114,
+        "units": 9,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/auth/frontend-link.ts",
+        "lines": 5,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/auth/jwt-auth.guard.ts",
+        "lines": 84,
+        "units": 4,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/auth/jwt-keyring.ts",
+        "lines": 98,
+        "units": 6,
+        "max": 9
+      },
+      {
+        "path": "nestbackend/src/auth/jwt.strategy.ts",
+        "lines": 77,
+        "units": 3,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/auth/lock-user-sessions.ts",
+        "lines": 15,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/password-reset.service.ts",
+        "lines": 138,
+        "units": 9,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/auth/recovery-codes.ts",
+        "lines": 37,
+        "units": 4,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/auth/roles.decorator.ts",
+        "lines": 6,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/auth/roles.guard.ts",
+        "lines": 27,
+        "units": 2,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/auth/sign-in-attempts.ts",
+        "lines": 65,
+        "units": 3,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/auth/totp.util.ts",
+        "lines": 107,
+        "units": 6,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/branches/branches.controller.ts",
+        "lines": 91,
+        "units": 7,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/branches/branches.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/branches/branches.service.ts",
+        "lines": 113,
+        "units": 10,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/branches/dto/create-branch.dto.ts",
+        "lines": 22,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/branches/dto/update-branch.dto.ts",
+        "lines": 24,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/cash-shifts/cash-shifts.controller.ts",
+        "lines": 102,
+        "units": 7,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/cash-shifts/cash-shifts.module.ts",
+        "lines": 12,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/cash-shifts/cash-shifts.service.ts",
+        "lines": 372,
+        "units": 12,
+        "max": 9
+      },
+      {
+        "path": "nestbackend/src/cash-shifts/dto/cash-shift.dto.ts",
+        "lines": 91,
+        "units": 4,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/cash-shifts/shift-lock.ts",
+        "lines": 28,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/cash-shifts/shift-totals.ts",
+        "lines": 163,
+        "units": 7,
+        "max": 15
+      },
+      {
+        "path": "nestbackend/src/categories/categories.controller.ts",
+        "lines": 72,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/categories/categories.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/categories/categories.service.ts",
+        "lines": 36,
+        "units": 6,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/categories/dto/create-category.dto.ts",
+        "lines": 17,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/categories/dto/update-category.dto.ts",
+        "lines": 14,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/common/api-validation.ts",
+        "lines": 42,
+        "units": 1,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/common/constants/prisma-selects.ts",
+        "lines": 13,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/common/dto/pagination-query.dto.ts",
+        "lines": 67,
+        "units": 5,
+        "max": 9
+      },
+      {
+        "path": "nestbackend/src/common/filters/api-error-log.ts",
+        "lines": 136,
+        "units": 8,
+        "max": 19
+      },
+      {
+        "path": "nestbackend/src/common/filters/api-exception.filter.ts",
+        "lines": 131,
+        "units": 5,
+        "max": 14
+      },
+      {
+        "path": "nestbackend/src/common/filters/prisma-exception.filter.ts",
+        "lines": 43,
+        "units": 2,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/common/image-upload.util.ts",
+        "lines": 326,
+        "units": 17,
+        "max": 17
+      },
+      {
+        "path": "nestbackend/src/common/middleware/compression.middleware.ts",
+        "lines": 28,
+        "units": 3,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/common/middleware/request-logger.middleware.ts",
+        "lines": 81,
+        "units": 5,
+        "max": 18
+      },
+      {
+        "path": "nestbackend/src/common/s3-storage.util.ts",
+        "lines": 143,
+        "units": 6,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/common/scale/cache.service.ts",
+        "lines": 229,
+        "units": 28,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/common/scale/history-retention.service.ts",
+        "lines": 85,
+        "units": 11,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/common/scale/job-queue.service.ts",
+        "lines": 337,
+        "units": 36,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/common/scale/redis-client.ts",
+        "lines": 167,
+        "units": 17,
+        "max": 13
+      },
+      {
+        "path": "nestbackend/src/common/scale/redis-subscriber.ts",
+        "lines": 94,
+        "units": 16,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/common/scale/scale.module.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/common/security-logging.ts",
+        "lines": 46,
+        "units": 1,
+        "max": 14
+      },
+      {
+        "path": "nestbackend/src/common/store-record.guard.ts",
+        "lines": 183,
+        "units": 25,
+        "max": 10
+      },
+      {
+        "path": "nestbackend/src/common/tenant-scope.ts",
+        "lines": 80,
+        "units": 4,
+        "max": 8
+      },
+      {
+        "path": "nestbackend/src/common/timezone.ts",
+        "lines": 122,
+        "units": 8,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/common/user-throttler.guard.ts",
+        "lines": 49,
+        "units": 4,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/customers/customer-directory.ts",
+        "lines": 73,
+        "units": 1,
+        "max": 14
+      },
+      {
+        "path": "nestbackend/src/customers/customers.controller.ts",
+        "lines": 179,
+        "units": 15,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/customers/customers.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/customers/customers.service.ts",
+        "lines": 310,
+        "units": 21,
+        "max": 12
+      },
+      {
+        "path": "nestbackend/src/customers/dto/adjust-customer-points.dto.ts",
+        "lines": 19,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/customers/dto/create-customer.dto.ts",
+        "lines": 27,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/customers/dto/customer-segment.dto.ts",
+        "lines": 50,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/customers/dto/import-customers.dto.ts",
+        "lines": 57,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/customers/dto/update-customer.dto.ts",
+        "lines": 24,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/customers/lock-customer-points.ts",
+        "lines": 12,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/events/events.controller.ts",
+        "lines": 52,
+        "units": 5,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/events/events.module.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/events/events.service.ts",
+        "lines": 135,
+        "units": 18,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/expenses/dto/expense.dto.ts",
+        "lines": 96,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/expenses/expenses.controller.ts",
+        "lines": 71,
+        "units": 5,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/expenses/expenses.module.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/expenses/expenses.service.ts",
+        "lines": 183,
+        "units": 6,
+        "max": 12
+      },
+      {
+        "path": "nestbackend/src/fx-rates/dto/upsert-currency-rate.dto.ts",
+        "lines": 27,
+        "units": 3,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/fx-rates/fx-rates.controller.ts",
+        "lines": 30,
+        "units": 3,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/fx-rates/fx-rates.module.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/fx-rates/fx-rates.service.ts",
+        "lines": 52,
+        "units": 6,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/gift-cards/dto/gift-card.dto.ts",
+        "lines": 100,
+        "units": 4,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/gift-cards/gift-cards.controller.ts",
+        "lines": 104,
+        "units": 8,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/gift-cards/gift-cards.module.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/gift-cards/gift-cards.service.ts",
+        "lines": 234,
+        "units": 11,
+        "max": 9
+      },
+      {
+        "path": "nestbackend/src/gift-cards/lock-gift-card.ts",
+        "lines": 22,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/health/health.controller.ts",
+        "lines": 127,
+        "units": 11,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/health/health.module.ts",
+        "lines": 7,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/held-carts/dto/held-cart.dto.ts",
+        "lines": 119,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/held-carts/held-carts.controller.ts",
+        "lines": 72,
+        "units": 4,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/held-carts/held-carts.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/held-carts/held-carts.service.ts",
+        "lines": 97,
+        "units": 7,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/inventory/dto/create-inventory-stock.dto.ts",
+        "lines": 20,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/inventory/dto/save-reorder-rule.dto.ts",
+        "lines": 33,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/inventory/dto/stock-levels-query.dto.ts",
+        "lines": 22,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/inventory/dto/update-inventory-stock.dto.ts",
+        "lines": 13,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/inventory/inventory-domain.service.ts",
+        "lines": 563,
+        "units": 37,
+        "max": 12
+      },
+      {
+        "path": "nestbackend/src/inventory/inventory.controller.ts",
+        "lines": 151,
+        "units": 10,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/inventory/inventory.module.ts",
+        "lines": 14,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/inventory/inventory.service.ts",
+        "lines": 139,
+        "units": 14,
+        "max": 9
+      },
+      {
+        "path": "nestbackend/src/inventory/low-stock.service.ts",
+        "lines": 93,
+        "units": 7,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/inventory/stock-levels.ts",
+        "lines": 102,
+        "units": 4,
+        "max": 8
+      },
+      {
+        "path": "nestbackend/src/main.ts",
+        "lines": 103,
+        "units": 3,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/metrics/business.ts",
+        "lines": 43,
+        "units": 1,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/metrics/metrics.controller.ts",
+        "lines": 46,
+        "units": 3,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/metrics/metrics.middleware.ts",
+        "lines": 33,
+        "units": 3,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/metrics/metrics.module.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/metrics/metrics.service.ts",
+        "lines": 199,
+        "units": 19,
+        "max": 8
+      },
+      {
+        "path": "nestbackend/src/metrics/payload.ts",
+        "lines": 30,
+        "units": 5,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/metrics/rum.ts",
+        "lines": 52,
+        "units": 3,
+        "max": 19
+      },
+      {
+        "path": "nestbackend/src/metrics/tracing.ts",
+        "lines": 111,
+        "units": 8,
+        "max": 8
+      },
+      {
+        "path": "nestbackend/src/notifications/digest-email.ts",
+        "lines": 47,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/notifications/dto/update-daily-digest-config.dto.ts",
+        "lines": 20,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/notifications/notifications.controller.ts",
+        "lines": 91,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/notifications/notifications.module.ts",
+        "lines": 13,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/notifications/notifications.service.ts",
+        "lines": 264,
+        "units": 18,
+        "max": 12
+      },
+      {
+        "path": "nestbackend/src/notifications/smtp-client.ts",
+        "lines": 206,
+        "units": 20,
+        "max": 13
+      },
+      {
+        "path": "nestbackend/src/prisma/observed-pg.ts",
+        "lines": 71,
+        "units": 11,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/prisma/prisma.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/prisma/prisma.service.ts",
+        "lines": 152,
+        "units": 15,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/prisma/transaction-retry.ts",
+        "lines": 40,
+        "units": 3,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/products/dto/bulk-price-update.dto.ts",
+        "lines": 41,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/products/dto/create-product.dto.ts",
+        "lines": 119,
+        "units": 4,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/products/dto/import-products.dto.ts",
+        "lines": 93,
+        "units": 6,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/products/dto/products-query.dto.ts",
+        "lines": 29,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/products/dto/sellable-products-query.dto.ts",
+        "lines": 18,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/products/dto/update-product.dto.ts",
+        "lines": 89,
+        "units": 3,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/products/product-images.controller.ts",
+        "lines": 30,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/products/products.controller.ts",
+        "lines": 195,
+        "units": 12,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/products/products.module.ts",
+        "lines": 12,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/products/products.service.ts",
+        "lines": 545,
+        "units": 35,
+        "max": 17
+      },
+      {
+        "path": "nestbackend/src/promo-codes/dto/promo-code.dto.ts",
+        "lines": 113,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/promo-codes/lock-promo-code.ts",
+        "lines": 13,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/promo-codes/promo-codes.controller.ts",
+        "lines": 87,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/promo-codes/promo-codes.module.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/promo-codes/promo-codes.service.ts",
+        "lines": 227,
+        "units": 8,
+        "max": 14
+      },
+      {
+        "path": "nestbackend/src/promo-codes/release-promo-code.ts",
+        "lines": 13,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/purchasing/dto/purchase-order.dto.ts",
+        "lines": 127,
+        "units": 7,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/purchasing/dto/supplier.dto.ts",
+        "lines": 65,
+        "units": 4,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/purchasing/purchase-orders.service.ts",
+        "lines": 602,
+        "units": 32,
+        "max": 14
+      },
+      {
+        "path": "nestbackend/src/purchasing/purchasing.controller.ts",
+        "lines": 196,
+        "units": 14,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/purchasing/purchasing.module.ts",
+        "lines": 15,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/purchasing/suppliers.service.ts",
+        "lines": 105,
+        "units": 8,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/rebuild-statistics.ts",
+        "lines": 35,
+        "units": 3,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/sales-order-items/dto/create-sales-order-item-record.dto.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-order-items/dto/update-sales-order-item.dto.ts",
+        "lines": 19,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/sales-order-items/sales-order-items.controller.ts",
+        "lines": 82,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/sales-order-items/sales-order-items.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-order-items/sales-order-items.service.ts",
+        "lines": 165,
+        "units": 9,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/sales-orders/create-sale.ts",
+        "lines": 201,
+        "units": 8,
+        "max": 8
+      },
+      {
+        "path": "nestbackend/src/sales-orders/draft-payments.ts",
+        "lines": 57,
+        "units": 4,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/create-sales-order-item.dto.ts",
+        "lines": 23,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/create-sales-order.dto.ts",
+        "lines": 162,
+        "units": 7,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/create-sales-refund.dto.ts",
+        "lines": 69,
+        "units": 3,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/sales-order-query.dto.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/sales-order-report-query.dto.ts",
+        "lines": 51,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/update-draft-items.dto.ts",
+        "lines": 51,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/sales-orders/dto/update-sales-order.dto.ts",
+        "lines": 32,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-orders/edit-sale-draft.ts",
+        "lines": 134,
+        "units": 10,
+        "max": 13
+      },
+      {
+        "path": "nestbackend/src/sales-orders/lock-sales-order.ts",
+        "lines": 20,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/sales-orders/public-receipts.controller.ts",
+        "lines": 21,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-fulfillment.ts",
+        "lines": 164,
+        "units": 8,
+        "max": 8
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-gift-cards.ts",
+        "lines": 173,
+        "units": 5,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-points.ts",
+        "lines": 67,
+        "units": 13,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-pricing.ts",
+        "lines": 186,
+        "units": 8,
+        "max": 14
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-queries.ts",
+        "lines": 304,
+        "units": 14,
+        "max": 10
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-selects.ts",
+        "lines": 30,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-stock.ts",
+        "lines": 50,
+        "units": 2,
+        "max": 11
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sale-totals.ts",
+        "lines": 144,
+        "units": 5,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sales-orders.controller.ts",
+        "lines": 200,
+        "units": 11,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sales-orders.module.ts",
+        "lines": 15,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sales-orders.service.ts",
+        "lines": 481,
+        "units": 25,
+        "max": 18
+      },
+      {
+        "path": "nestbackend/src/sales-orders/sales-refund-plan.ts",
+        "lines": 121,
+        "units": 16,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/statistics/branch-performance.ts",
+        "lines": 205,
+        "units": 2,
+        "max": 5
+      },
+      {
+        "path": "nestbackend/src/statistics/dto/branch-performance-query.dto.ts",
+        "lines": 27,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/statistics/dto/refund-day-query.dto.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/statistics/dto/statistics-query.dto.ts",
+        "lines": 32,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/statistics/dto/tax-report-query.dto.ts",
+        "lines": 17,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/statistics/rebuild-statistics.ts",
+        "lines": 111,
+        "units": 3,
+        "max": 3
+      },
+      {
+        "path": "nestbackend/src/statistics/sales-breakdown.ts",
+        "lines": 102,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/statistics/sales-trends.ts",
+        "lines": 142,
+        "units": 10,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/statistics/statistics.controller.ts",
+        "lines": 151,
+        "units": 11,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/statistics/statistics.module.ts",
+        "lines": 12,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/statistics/statistics.service.ts",
+        "lines": 722,
+        "units": 43,
+        "max": 15
+      },
+      {
+        "path": "nestbackend/src/statistics/tax-report.ts",
+        "lines": 66,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/statistics/tax-share.ts",
+        "lines": 17,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/stock-counts/dto/stock-count.dto.ts",
+        "lines": 84,
+        "units": 3,
+        "max": 2
+      },
+      {
+        "path": "nestbackend/src/stock-counts/stock-counts.controller.ts",
+        "lines": 91,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/stock-counts/stock-counts.module.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stock-counts/stock-counts.service.ts",
+        "lines": 230,
+        "units": 17,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/stock-movements/dto/create-stock-movement.dto.ts",
+        "lines": 59,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/stock-movements/dto/stock-losses-query.dto.ts",
+        "lines": 32,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stock-movements/dto/update-stock-movement.dto.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stock-movements/stock-losses.ts",
+        "lines": 68,
+        "units": 2,
+        "max": 7
+      },
+      {
+        "path": "nestbackend/src/stock-movements/stock-movements.controller.ts",
+        "lines": 105,
+        "units": 7,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/stock-movements/stock-movements.module.ts",
+        "lines": 12,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stock-movements/stock-movements.service.ts",
+        "lines": 112,
+        "units": 8,
+        "max": 10
+      },
+      {
+        "path": "nestbackend/src/stock-transfers/dto/create-stock-transfer.dto.ts",
+        "lines": 64,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/stock-transfers/stock-transfers.controller.ts",
+        "lines": 104,
+        "units": 7,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/stock-transfers/stock-transfers.module.ts",
+        "lines": 11,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stock-transfers/stock-transfers.service.ts",
+        "lines": 257,
+        "units": 19,
+        "max": 11
+      },
+      {
+        "path": "nestbackend/src/stores/dto/create-store.dto.ts",
+        "lines": 107,
+        "units": 4,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/stores/dto/update-store.dto.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stores/stores.controller.ts",
+        "lines": 79,
+        "units": 6,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/stores/stores.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/stores/stores.service.ts",
+        "lines": 56,
+        "units": 6,
+        "max": 10
+      },
+      {
+        "path": "nestbackend/src/users/dto/create-user.dto.ts",
+        "lines": 41,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/users/dto/update-user.dto.ts",
+        "lines": 49,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/users/users.controller.ts",
+        "lines": 91,
+        "units": 6,
+        "max": 4
+      },
+      {
+        "path": "nestbackend/src/users/users.module.ts",
+        "lines": 9,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/users/users.service.ts",
+        "lines": 280,
+        "units": 13,
+        "max": 13
+      },
+      {
+        "path": "nestbackend/src/webhooks/dto/webhook.dto.ts",
+        "lines": 57,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/webhooks/webhook-request.ts",
+        "lines": 133,
+        "units": 12,
+        "max": 6
+      },
+      {
+        "path": "nestbackend/src/webhooks/webhooks.controller.ts",
+        "lines": 93,
+        "units": 8,
+        "max": 1
+      },
+      {
+        "path": "nestbackend/src/webhooks/webhooks.module.ts",
+        "lines": 10,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nestbackend/src/webhooks/webhooks.service.ts",
+        "lines": 302,
+        "units": 16,
+        "max": 8
+      }
+    ]
+  },
+  "frontend": {
+    "summary": {
+      "files": 118,
+      "units": 1665,
+      "p95": 10,
+      "peak": 80,
+      "aboveLimit": 25,
+      "longFiles": 7
+    },
+    "digest": "94164013e4c0e6b93c1e7a95944a5be1a3ab9f8455730beb0c637a2c37adce36",
+    "hotspots": [
+      {
+        "path": "nextjsfrontend/app/dashboard/products/page.tsx",
+        "name": "Function 'ProductsPage'",
+        "line": 56,
+        "column": 16,
+        "score": 80
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/new-order-editor.tsx",
+        "name": "Function 'NewOrderEditor'",
+        "line": 73,
+        "column": 8,
+        "score": 76
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/page.tsx",
+        "name": "Function 'CustomersPage'",
+        "line": 26,
+        "column": 16,
+        "score": 51
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/settings/page.tsx",
+        "name": "Function 'SettingsPage'",
+        "line": 42,
+        "column": 16,
+        "score": 51
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/activity/page.tsx",
+        "name": "Function 'Timeline'",
+        "line": 124,
+        "column": 1,
+        "score": 33
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/page.tsx",
+        "name": "Function 'SalesOrdersPage'",
+        "line": 26,
+        "column": 16,
+        "score": 33
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/stock-movements/page.tsx",
+        "name": "Function 'StockMovementsPage'",
+        "line": 29,
+        "column": 16,
+        "score": 32
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/[id]/receipt/sales-receipt.tsx",
+        "name": "Function 'ReceiptDocument'",
+        "line": 54,
+        "column": 1,
+        "score": 30
+      },
+      {
+        "path": "nextjsfrontend/components/search-picker.tsx",
+        "name": "Function 'SearchPicker'",
+        "line": 14,
+        "column": 8,
+        "score": 29
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/reorder-rule-editor.tsx",
+        "name": "Function 'ReorderRuleEditor'",
+        "line": 22,
+        "column": 8,
+        "score": 28
+      },
+      {
+        "path": "nextjsfrontend/components/system-health-panel.tsx",
+        "name": "Function 'SystemHealthPanel'",
+        "line": 14,
+        "column": 8,
+        "score": 28
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/products/page.tsx",
+        "name": "Async function 'saveProduct'",
+        "line": 255,
+        "column": 3,
+        "score": 27
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/cash-shifts/page.tsx",
+        "name": "Function 'CashShifts'",
+        "line": 37,
+        "column": 1,
+        "score": 26
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/expenses/page.tsx",
+        "name": "Function 'ExpensesPage'",
+        "line": 28,
+        "column": 16,
+        "score": 26
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/supplier-manager.tsx",
+        "name": "Function 'SupplierManager'",
+        "line": 15,
+        "column": 8,
+        "score": 25
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-details-panel.tsx",
+        "name": "Function 'OrderDetailsPanel'",
+        "line": 19,
+        "column": 8,
+        "score": 25
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/customer-purchase-panel.tsx",
+        "name": "Function 'CustomerPurchasePanel'",
+        "line": 18,
+        "column": 8,
+        "score": 24
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/stores/page.tsx",
+        "name": "Function 'StoresPage'",
+        "line": 29,
+        "column": 16,
+        "score": 24
+      },
+      {
+        "path": "nextjsfrontend/components/daily-digest-panel.tsx",
+        "name": "Function 'DailyDigestPanel'",
+        "line": 15,
+        "column": 8,
+        "score": 24
+      },
+      {
+        "path": "nextjsfrontend/components/user-profile-panel.tsx",
+        "name": "Function 'UserProfilePanel'",
+        "line": 50,
+        "column": 8,
+        "score": 24
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-details-panel.tsx",
+        "name": "Function 'OrderDetails'",
+        "line": 177,
+        "column": 1,
+        "score": 23
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/branch-performance/page.tsx",
+        "name": "Function 'Report'",
+        "line": 58,
+        "column": 1,
+        "score": 22
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/page.tsx",
+        "name": "Function 'InventoryPage'",
+        "line": 36,
+        "column": 16,
+        "score": 21
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-queue.tsx",
+        "name": "Function 'OrderQueue'",
+        "line": 26,
+        "column": 8,
+        "score": 21
+      },
+      {
+        "path": "nextjsfrontend/lib/api.ts",
+        "name": "Function 'toQueryString'",
+        "line": 75,
+        "column": 1,
+        "score": 21
+      }
+    ],
+    "files": [
+      {
+        "path": "nextjsfrontend/app/confirm-email/page.tsx",
+        "lines": 54,
+        "units": 2,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/activity/page.tsx",
+        "lines": 339,
+        "units": 21,
+        "max": 33
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/branch-performance/page.tsx",
+        "lines": 348,
+        "units": 28,
+        "max": 22
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/cash-shifts/page.tsx",
+        "lines": 550,
+        "units": 35,
+        "max": 26
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/customer-csv-import.tsx",
+        "lines": 133,
+        "units": 12,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/customer-purchase-panel.tsx",
+        "lines": 261,
+        "units": 18,
+        "max": 24
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/customer-segments.tsx",
+        "lines": 287,
+        "units": 14,
+        "max": 20
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/customer-ui.ts",
+        "lines": 18,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/customers/page.tsx",
+        "lines": 463,
+        "units": 31,
+        "max": 51
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/expenses/page.tsx",
+        "lines": 344,
+        "units": 32,
+        "max": 26
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/gift-cards/page.tsx",
+        "lines": 227,
+        "units": 17,
+        "max": 11
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/counts/page.tsx",
+        "lines": 178,
+        "units": 19,
+        "max": 11
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/counts/stock-count-panel.tsx",
+        "lines": 297,
+        "units": 14,
+        "max": 14
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/counts/stock-count-starter.tsx",
+        "lines": 188,
+        "units": 14,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/counts/stock-count-ui.tsx",
+        "lines": 39,
+        "units": 2,
+        "max": 1
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/inventory-reorder-data.ts",
+        "lines": 3,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/page.tsx",
+        "lines": 196,
+        "units": 11,
+        "max": 21
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/reorder-rule-editor.tsx",
+        "lines": 103,
+        "units": 13,
+        "max": 28
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/stock-transfer-queue.tsx",
+        "lines": 212,
+        "units": 38,
+        "max": 18
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/inventory/transfers/[id]/print/page.tsx",
+        "lines": 94,
+        "units": 4,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/loading.tsx",
+        "lines": 5,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/page.tsx",
+        "lines": 782,
+        "units": 55,
+        "max": 10
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/products/page.tsx",
+        "lines": 975,
+        "units": 87,
+        "max": 80
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/products/product-csv-import.tsx",
+        "lines": 194,
+        "units": 16,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/[id]/print/page.tsx",
+        "lines": 101,
+        "units": 4,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/page.tsx",
+        "lines": 334,
+        "units": 29,
+        "max": 18
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/purchase-order-editor.tsx",
+        "lines": 256,
+        "units": 28,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/purchase-order-panel.tsx",
+        "lines": 316,
+        "units": 18,
+        "max": 20
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/purchasing-ui.tsx",
+        "lines": 34,
+        "units": 2,
+        "max": 5
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/purchases/supplier-manager.tsx",
+        "lines": 252,
+        "units": 12,
+        "max": 25
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/[id]/receipt/page.tsx",
+        "lines": 11,
+        "units": 1,
+        "max": 1
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/[id]/receipt/sales-receipt.tsx",
+        "lines": 245,
+        "units": 12,
+        "max": 30
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/draft-gift-card-form.tsx",
+        "lines": 67,
+        "units": 3,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/draft-order-editor.tsx",
+        "lines": 72,
+        "units": 9,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/new-order-editor.tsx",
+        "lines": 610,
+        "units": 74,
+        "max": 76
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-action-dialog.tsx",
+        "lines": 71,
+        "units": 6,
+        "max": 10
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-details-panel.tsx",
+        "lines": 267,
+        "units": 29,
+        "max": 25
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-items-editor.tsx",
+        "lines": 110,
+        "units": 18,
+        "max": 15
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-line-data.ts",
+        "lines": 27,
+        "units": 2,
+        "max": 14
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-price-summary.tsx",
+        "lines": 24,
+        "units": 1,
+        "max": 4
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/order-queue.tsx",
+        "lines": 157,
+        "units": 25,
+        "max": 21
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/page.tsx",
+        "lines": 180,
+        "units": 24,
+        "max": 33
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/refund-items-editor.tsx",
+        "lines": 164,
+        "units": 9,
+        "max": 15
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/sales-report-export.tsx",
+        "lines": 125,
+        "units": 11,
+        "max": 12
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/use-held-carts.ts",
+        "lines": 113,
+        "units": 15,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/use-order-products.ts",
+        "lines": 44,
+        "units": 7,
+        "max": 5
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/sales-orders/use-promo-discount.ts",
+        "lines": 29,
+        "units": 5,
+        "max": 11
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/settings/page.tsx",
+        "lines": 570,
+        "units": 38,
+        "max": 51
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/stock-movements/page.tsx",
+        "lines": 213,
+        "units": 31,
+        "max": 32
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/stock-movements/stock-losses-panel.tsx",
+        "lines": 98,
+        "units": 10,
+        "max": 13
+      },
+      {
+        "path": "nextjsfrontend/app/dashboard/stores/page.tsx",
+        "lines": 174,
+        "units": 17,
+        "max": 24
+      },
+      {
+        "path": "nextjsfrontend/app/forgot-password/page.tsx",
+        "lines": 58,
+        "units": 3,
+        "max": 5
+      },
+      {
+        "path": "nextjsfrontend/app/layout.tsx",
+        "lines": 56,
+        "units": 1,
+        "max": 2
+      },
+      {
+        "path": "nextjsfrontend/app/login/page.tsx",
+        "lines": 114,
+        "units": 5,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/app/page.tsx",
+        "lines": 107,
+        "units": 2,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/app/receipt/[token]/page.tsx",
+        "lines": 118,
+        "units": 8,
+        "max": 10
+      },
+      {
+        "path": "nextjsfrontend/app/register/page.tsx",
+        "lines": 106,
+        "units": 6,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/app/reset-password/page.tsx",
+        "lines": 87,
+        "units": 4,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/components/alerts-bell.tsx",
+        "lines": 124,
+        "units": 9,
+        "max": 11
+      },
+      {
+        "path": "nextjsfrontend/components/api-keys-panel.tsx",
+        "lines": 248,
+        "units": 20,
+        "max": 13
+      },
+      {
+        "path": "nextjsfrontend/components/app-chrome-controls.tsx",
+        "lines": 76,
+        "units": 5,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/components/app-preferences-provider.tsx",
+        "lines": 184,
+        "units": 23,
+        "max": 5
+      },
+      {
+        "path": "nextjsfrontend/components/auth-page-shell.tsx",
+        "lines": 105,
+        "units": 2,
+        "max": 4
+      },
+      {
+        "path": "nextjsfrontend/components/auth-provider.tsx",
+        "lines": 176,
+        "units": 28,
+        "max": 4
+      },
+      {
+        "path": "nextjsfrontend/components/avatar-crop-modal.tsx",
+        "lines": 294,
+        "units": 10,
+        "max": 10
+      },
+      {
+        "path": "nextjsfrontend/components/code39-barcode.tsx",
+        "lines": 25,
+        "units": 2,
+        "max": 2
+      },
+      {
+        "path": "nextjsfrontend/components/command-palette.tsx",
+        "lines": 226,
+        "units": 24,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/components/daily-digest-panel.tsx",
+        "lines": 158,
+        "units": 7,
+        "max": 24
+      },
+      {
+        "path": "nextjsfrontend/components/daily-trend-chart.tsx",
+        "lines": 108,
+        "units": 19,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/components/dashboard-shell.tsx",
+        "lines": 390,
+        "units": 21,
+        "max": 19
+      },
+      {
+        "path": "nextjsfrontend/components/dashboard-skeleton.tsx",
+        "lines": 104,
+        "units": 3,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/components/dashboard-ui.tsx",
+        "lines": 464,
+        "units": 29,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/components/executive-pnl-panel.tsx",
+        "lines": 68,
+        "units": 5,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/components/fx-rates-panel.tsx",
+        "lines": 140,
+        "units": 10,
+        "max": 13
+      },
+      {
+        "path": "nextjsfrontend/components/inventory-valuation-panel.tsx",
+        "lines": 106,
+        "units": 9,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/components/live-events-provider.tsx",
+        "lines": 116,
+        "units": 9,
+        "max": 11
+      },
+      {
+        "path": "nextjsfrontend/components/pager.tsx",
+        "lines": 27,
+        "units": 3,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/components/product-picker.tsx",
+        "lines": 38,
+        "units": 4,
+        "max": 2
+      },
+      {
+        "path": "nextjsfrontend/components/product-search-field.tsx",
+        "lines": 28,
+        "units": 5,
+        "max": 1
+      },
+      {
+        "path": "nextjsfrontend/components/promo-codes-panel.tsx",
+        "lines": 176,
+        "units": 14,
+        "max": 14
+      },
+      {
+        "path": "nextjsfrontend/components/protected-route.tsx",
+        "lines": 23,
+        "units": 2,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/components/request-error-notice.tsx",
+        "lines": 55,
+        "units": 3,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/components/resend-confirmation.tsx",
+        "lines": 37,
+        "units": 3,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/components/resource-state.tsx",
+        "lines": 56,
+        "units": 1,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/components/rum.tsx",
+        "lines": 87,
+        "units": 12,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/components/sales-trends-panel.tsx",
+        "lines": 121,
+        "units": 12,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/components/search-picker.tsx",
+        "lines": 157,
+        "units": 20,
+        "max": 29
+      },
+      {
+        "path": "nextjsfrontend/components/set-password-form.tsx",
+        "lines": 77,
+        "units": 6,
+        "max": 5
+      },
+      {
+        "path": "nextjsfrontend/components/skeleton.tsx",
+        "lines": 190,
+        "units": 23,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/components/staff-leaderboard-panel.tsx",
+        "lines": 111,
+        "units": 8,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/components/store-context-provider.tsx",
+        "lines": 136,
+        "units": 15,
+        "max": 9
+      },
+      {
+        "path": "nextjsfrontend/components/supplier-scorecard-panel.tsx",
+        "lines": 78,
+        "units": 5,
+        "max": 5
+      },
+      {
+        "path": "nextjsfrontend/components/system-health-panel.tsx",
+        "lines": 148,
+        "units": 10,
+        "max": 28
+      },
+      {
+        "path": "nextjsfrontend/components/tax-report-panel.tsx",
+        "lines": 99,
+        "units": 11,
+        "max": 4
+      },
+      {
+        "path": "nextjsfrontend/components/totp-security-panel.tsx",
+        "lines": 208,
+        "units": 15,
+        "max": 18
+      },
+      {
+        "path": "nextjsfrontend/components/user-profile-panel.tsx",
+        "lines": 240,
+        "units": 13,
+        "max": 24
+      },
+      {
+        "path": "nextjsfrontend/components/webhooks-settings-panel.tsx",
+        "lines": 346,
+        "units": 34,
+        "max": 15
+      },
+      {
+        "path": "nextjsfrontend/lib/api.ts",
+        "lines": 2083,
+        "units": 168,
+        "max": 21
+      },
+      {
+        "path": "nextjsfrontend/lib/auth.ts",
+        "lines": 35,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nextjsfrontend/lib/avatar-crop.ts",
+        "lines": 74,
+        "units": 3,
+        "max": 1
+      },
+      {
+        "path": "nextjsfrontend/lib/barcode.ts",
+        "lines": 81,
+        "units": 1,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/lib/client-reference.ts",
+        "lines": 8,
+        "units": 2,
+        "max": 2
+      },
+      {
+        "path": "nextjsfrontend/lib/content-security-policy.ts",
+        "lines": 23,
+        "units": 1,
+        "max": 4
+      },
+      {
+        "path": "nextjsfrontend/lib/csv.ts",
+        "lines": 49,
+        "units": 7,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/lib/dashboard-data.ts",
+        "lines": 131,
+        "units": 14,
+        "max": 6
+      },
+      {
+        "path": "nextjsfrontend/lib/draft-totals.ts",
+        "lines": 57,
+        "units": 4,
+        "max": 10
+      },
+      {
+        "path": "nextjsfrontend/lib/focus-form-field.ts",
+        "lines": 6,
+        "units": 1,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/lib/i18n.ts",
+        "lines": 1921,
+        "units": 0,
+        "max": 0
+      },
+      {
+        "path": "nextjsfrontend/lib/live-events.ts",
+        "lines": 26,
+        "units": 1,
+        "max": 7
+      },
+      {
+        "path": "nextjsfrontend/lib/platform-shortcut.ts",
+        "lines": 67,
+        "units": 9,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/lib/refund-estimate.ts",
+        "lines": 31,
+        "units": 7,
+        "max": 4
+      },
+      {
+        "path": "nextjsfrontend/lib/resource-cache.ts",
+        "lines": 68,
+        "units": 8,
+        "max": 8
+      },
+      {
+        "path": "nextjsfrontend/lib/roles.ts",
+        "lines": 17,
+        "units": 4,
+        "max": 3
+      },
+      {
+        "path": "nextjsfrontend/lib/trend-visuals.ts",
+        "lines": 48,
+        "units": 10,
+        "max": 14
+      },
+      {
+        "path": "nextjsfrontend/lib/use-api-resource.ts",
+        "lines": 55,
+        "units": 7,
+        "max": 16
+      },
+      {
+        "path": "nextjsfrontend/lib/use-debounced.ts",
+        "lines": 13,
+        "units": 4,
+        "max": 2
+      },
+      {
+        "path": "nextjsfrontend/lib/use-paged-list.ts",
+        "lines": 41,
+        "units": 5,
+        "max": 12
+      },
+      {
+        "path": "nextjsfrontend/proxy.ts",
+        "lines": 29,
+        "units": 1,
+        "max": 2
+      }
+    ]
+  },
+  "baseline": "qual-01.json",
+  "database": {
+    "before": {
+      "fixture": false,
+      "steps": [
+        {
+          "label": "disposable-postgres",
+          "ms": 3834
+        },
+        {
+          "label": "migrate",
+          "ms": 6163
+        },
+        {
+          "label": "database",
+          "ms": 89150,
+          "tests": 58
+        }
+      ],
+      "passed": true,
+      "cleanup": true
+    },
+    "after": {
+      "fixture": false,
+      "steps": [
+        {
+          "label": "disposable-postgres",
+          "ms": 3754
+        },
+        {
+          "label": "migrate",
+          "ms": 4101
+        },
+        {
+          "label": "database",
+          "ms": 67268,
+          "tests": 58
+        }
+      ],
+      "passed": true,
+      "cleanup": true
+    }
+  },
+  "telemetry": {
+    "before": {
+      "tag": "before",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:26:45.451Z",
+      "durationMs": 13188,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 20,
+        "cpu": 18.4,
+        "free": 13.47
+      },
+      "samples": 13,
+      "avgCPU": 35.8,
+      "peakCPU": 58.9,
+      "minFreeGiB": 13.27
+    },
+    "dbbefore": {
+      "tag": "dbbefore",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:27:45.864Z",
+      "durationMs": 100064,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 25,
+        "cpu": 23.6,
+        "free": 13.55
+      },
+      "samples": 96,
+      "avgCPU": 52.6,
+      "peakCPU": 94.3,
+      "minFreeGiB": 11.24
+    },
+    "types": {
+      "tag": "types",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:29:55.144Z",
+      "durationMs": 22265,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 19,
+        "cpu": 12.6,
+        "free": 13.8
+      },
+      "samples": 21,
+      "avgCPU": 43.9,
+      "peakCPU": 76.1,
+      "minFreeGiB": 12.92
+    },
+    "metrics": {
+      "tag": "metrics",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:31:04.630Z",
+      "durationMs": 8565,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 24,
+        "cpu": 19.1,
+        "free": 13.83
+      },
+      "samples": 8,
+      "avgCPU": 41.4,
+      "peakCPU": 48.8,
+      "minFreeGiB": 13.4
+    },
+    "after": {
+      "tag": "after",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:31:39.717Z",
+      "durationMs": 8261,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 23,
+        "cpu": 20.2,
+        "free": 13.8
+      },
+      "samples": 8,
+      "avgCPU": 36.8,
+      "peakCPU": 66.4,
+      "minFreeGiB": 13.58
+    },
+    "dbafter": {
+      "tag": "dbafter",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:32:14.164Z",
+      "durationMs": 75892,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 20,
+        "cpu": 25.4,
+        "free": 13.85
+      },
+      "samples": 74,
+      "avgCPU": 34,
+      "peakCPU": 72.2,
+      "minFreeGiB": 13.19
+    },
+    "standard": {
+      "tag": "standard",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:33:46.853Z",
+      "durationMs": 260620,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 13,
+        "cpu": 17.2,
+        "free": 13.82
+      },
+      "samples": 256,
+      "avgCPU": 34.8,
+      "peakCPU": 74.9,
+      "minFreeGiB": 10.99
+    },
+    "final": {
+      "tag": "final",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:38:38.330Z",
+      "durationMs": 6677,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 26,
+        "cpu": 37.1,
+        "free": 13.96
+      },
+      "samples": 6,
+      "avgCPU": 36.3,
+      "peakCPU": 59.4,
+      "minFreeGiB": 13.49
+    },
+    "openapi": {
+      "tag": "openapi",
+      "code": 0,
+      "stopped": false,
+      "start": "2026-12-28T18:39:00.348Z",
+      "durationMs": 5960,
+      "totalGiB": 47.77,
+      "before": {
+        "sec": 11,
+        "cpu": 22.9,
+        "free": 13.85
+      },
+      "samples": 5,
+      "avgCPU": 56.8,
+      "peakCPU": 91.5,
+      "minFreeGiB": 13.76
+    }
+  }
+}
