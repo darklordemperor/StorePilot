@@ -51,6 +51,7 @@ describe('request correlation and bounded labels', () => {
     const query = jest.fn();
     const snapshot: unknown = await PrismaService.prototype.snapshot.call({
       poolLimit: 2,
+      budget: { planned: 2, reserve: 10, capacity: 100 },
       pool: { totalCount: 2, idleCount: 0, waitingCount: 2, query },
     });
     expect(query).not.toHaveBeenCalled();

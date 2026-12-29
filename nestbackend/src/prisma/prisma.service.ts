@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { Pool } from 'pg';
+import { poolBudget, TimedPool } from './pool-budget';
 import { ObservedPg, databaseStats, statements } from './observed-pg';
 import { PrismaClient } from '../generated/prisma/client';
 import { retryTransaction } from './transaction-retry';
@@ -18,7 +18,8 @@ export class PrismaService
   private readonly logger = new Logger(PrismaService.name);
 
   readonly driver: ObservedPg;
-  private readonly pool: Pool;
+  private readonly pool: TimedPool;
+  private readonly budget: ReturnType<typeof poolBudget>;
   readonly poolLimit: number;
   private businessTimer?: NodeJS.Timeout;
   private businessRunning = false;
@@ -64,6 +65,10 @@ export class PrismaService
       pool_connections: pool.totalCount,
       pool_idle: pool.idleCount,
       pool_waiting: pool.waitingCount,
+      pool_checked_out: pool.totalCount - pool.idleCount,
+      pool_planned: this.budget.planned,
+      pool_reserved: this.budget.reserve,
+      pool_capacity: this.budget.capacity,
       up: 0,
       statements_up: 0,
     };
@@ -96,22 +101,23 @@ export class PrismaService
       throw new Error('DATABASE_URL is required');
     }
 
-    const max = Math.max(2, Number(process.env.DB_POOL_MAX) || 15);
-    const idleTimeoutMillis = Number(process.env.DB_POOL_IDLE_MS) || 30_000;
-    const connectionTimeoutMillis =
-      Number(process.env.DB_POOL_CONNECT_TIMEOUT_MS) || 5_000;
-
-    const pool = new Pool({
+    const budget = poolBudget(process.env);
+    const { max, idleTimeoutMillis, connectionTimeoutMillis } = budget;
+    const pool = new TimedPool({
       connectionString,
       // The Prisma adapter binds UTC wall times without an offset. PostgreSQL
       // must interpret them as UTC even when the server runs in a store zone.
       options: '-c timezone=UTC',
+      statement_timeout: budget.statementTimeout,
+      idle_in_transaction_session_timeout: budget.statementTimeout,
       max,
       idleTimeoutMillis,
       connectionTimeoutMillis,
     });
     const driver = new ObservedPg(pool, { disposeExternalPool: true });
     super({ adapter: driver });
+    this.budget = budget;
+    driver.registry.registerMetric(pool.waits);
     this.pool = pool;
     this.poolLimit = max;
     this.driver = driver;
@@ -135,6 +141,19 @@ export class PrismaService
 
   async onModuleInit() {
     await this.$connect();
+    const {
+      rows: [limits],
+    } = await this.pool.query<{ capacity: number; reserved: number }>(`
+      SELECT current_setting('max_connections')::int capacity,
+        current_setting('superuser_reserved_connections')::int +
+        coalesce(current_setting('reserved_connections',true)::int,0) reserved`);
+    if (
+      this.budget.planned + Math.max(limits.reserved, this.budget.reserve) >
+      limits.capacity
+    ) {
+      await this.$disconnect();
+      throw new Error('Declared pool demand exceeds PostgreSQL capacity');
+    }
     if (process.env.OBS_BUSINESS_ENABLED === 'true') {
       void this.refreshBusiness();
       this.businessTimer = setInterval(
@@ -144,7 +163,7 @@ export class PrismaService
       this.businessTimer.unref();
     }
     this.logger.log(
-      `PostgreSQL pool connected (max=${Number(process.env.DB_POOL_MAX) || 15})`,
+      `PostgreSQL ${this.budget.role} pool connected (max=${this.poolLimit}, planned=${this.budget.planned})`,
     );
   }
 

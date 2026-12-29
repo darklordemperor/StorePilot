@@ -1006,7 +1006,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Advanced Backend Architecture & Infrastructure Optimization (ARCH)
 
-MKT remains on hold. ARCH-01 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
+MKT remains on hold. ARCH-01 and ARCH-02 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
 
 Run suites serially against disposable test data. Sample host CPU and available RAM every second. Wait for 10 seconds below 45% CPU with over 12 GiB free before each suite. Stop on five consecutive samples at or above 85% CPU or any sample below 8 GiB free. Ramp gradually, preflight disk and move oversized tests to a suitable runner. Never mark an unrun gate as passed.
 
@@ -1020,10 +1020,11 @@ Run suites serially against disposable test data. Sample host CPU and available 
 - [x] Verify bounded query counts as page size grows, including relations. Compare rows, ordering, pagination, store boundaries and monetary totals. No N+1 or business result drift on selected paths.
 - [x] Measure INSERT and UPDATE cost, index bytes and write amplification before accepting any index change.
 
-### [ ] ARCH-02 — Database connection pool and resource management (P0, High)
+### [x] ARCH-02 — Database connection pool and resource management (P0, High)
 
 - Budget PostgreSQL connections across API replicas, workers and scheduled processes. Reserve admin and monitoring capacity. Separate pool settings, bound connection and statement waits, expose saturation and drain on shutdown.
 - Acceptance: Stay within the global budget. Normal-load pool wait P95 below 50 ms. No leak after a 30-minute soak and cooldown. Saturation must produce a bounded error. Compare PgBouncer transaction pooling with direct access for throughput and latency. Verify transactions and migration paths before adoption.
+- [Measured budget, 30-minute soak, direct and PgBouncer comparison](docs/performance/arch-02.md). Kept direct PostgreSQL.
 
 ### [ ] ARCH-03 — Advanced transaction and concurrency control (P0, Very high)
 

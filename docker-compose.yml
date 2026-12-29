@@ -130,6 +130,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-storepilot}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-storepilot}?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      DB_POOL_ROLE: api
+      WORKER_DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-10}
       # Set to false in .env when the worker runs, so it handles all background jobs.
       JOB_PROCESSING_ENABLED: ${JOB_PROCESSING_ENABLED:-true}
       JWT_SECRET: ${JWT_SECRET:-}
@@ -169,7 +171,9 @@ services:
       JOB_PROCESSING_ENABLED: "true"
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-storepilot}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-storepilot}?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-10}
+      DB_POOL_ROLE: worker
+      DB_POOL_MAX: ${DB_POOL_MAX:-15}
+      WORKER_DB_POOL_MAX: ${WORKER_DB_POOL_MAX:-10}
       JWT_SECRET: ${JWT_SECRET:-}
       API_ERROR_LOG_FILE: /app/logs/worker-errors.jsonl
       PRODUCT_UPLOAD_DIR: /app/uploads
