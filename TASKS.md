@@ -916,7 +916,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Owner/manager branch and SKU pages for 30/60/90 closed days. Reconcile the signed movement ledger, report turnover, DIO, cover, stockouts, overstock, carrying cost and ABC/XYZ. Separate unknown history from observed zeros. Verify with unit tests and PostgreSQL HTTP.
 
-### [ ] SCM-02 — Dynamic safety stock
+### [x] SCM-02 — Dynamic safety stock
 
 - Acceptance: Model demand and lead variation by SKU and branch at 90/95/99% service levels. Explain the calculation and fallback, guard zero and negative values and compare with three fixed days on historical observations.
 
