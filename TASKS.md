@@ -861,3 +861,47 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Exercise retries, interruptions and concurrent transactions against disposable PostgreSQL and publish sanitized CI evidence.
 - Finance CI passed 13/13 (9 reconciliation, 4 worker). Sale lifecycle HTTP passed 16/16. Quality mutations passed 10/10. Measurements cover the local focused runs. [Evidence](docs/performance/fin-06-10.md#fin-10)
+
+## Business Intelligence & Forecasting (BI2)
+
+BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number maps to the new forecasting plan.
+
+### [x] BI2-01 — Data readiness audit
+
+- Acceptance: Measure complete local days, missing completion dates, invalid totals and recent activity. Block insufficient history and exclude today.
+
+### [ ] BI2-02 — Sales forecasting
+
+- Acceptance: Return 7/30/90-day net sales estimates with a named baseline, timezone, observation window and exact cent rounding.
+
+### [ ] BI2-03 — Demand forecasting
+
+- Acceptance: Return a stable page of branch SKUs with retained units, observed days and projected units. Distinguish no demand from limited history.
+
+### [ ] BI2-04 — Smart reorder recommendations
+
+- Acceptance: Combine lead time, safety days, open purchase balances, available stock and configured minimum/target. Never create a purchase.
+
+### [ ] BI2-05 — Dead stock detection
+
+- Acceptance: Distinguish new stock and empty shelves from aged stock. Expose last retained sale, idle days and cost tied up. Verify branch isolation and access via PostgreSQL HTTP.
+
+### [ ] BI2-06 — Profitability intelligence
+
+- Acceptance: Reconcile net sales, historical COGS and allocated costs by SKU, category and branch. Flag unavailable costs and test refund allocation.
+
+### [ ] BI2-07 — Customer segmentation
+
+- Acceptance: Compute store-scoped RFM segments from retained purchases with documented thresholds. Exclude anonymous customers and test ties and returns.
+
+### [ ] BI2-08 — Anomaly detection
+
+- Acceptance: Compare completed days to weekday baselines, suppress sparse signals and surface evidence for outliers. Test spikes, drops and zero baselines.
+
+### [ ] BI2-09 — Executive dashboard
+
+- Acceptance: Connect forecast, profit and stock insights to a bilingual responsive owner/manager view. Test filtering, empty, denied and error states on desktop and mobile.
+
+### [ ] BI2-10 — Forecast accuracy and backtesting
+
+- Acceptance: Run time-ordered holdouts for each horizon with no future leakage. Compare seasonal and simple baselines using WAPE, MAE and bias, including zero demand. Publish reproducible results before model promotion.
