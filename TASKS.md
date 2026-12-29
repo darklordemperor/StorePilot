@@ -847,9 +847,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Compare expected cash with shift movements and cash portions of split payments and refunds across closing boundaries.
 - PostgreSQL 9/9 and cash shift units 15/15 passed. Demo went from two shift findings to zero. [Evidence](docs/performance/fin-06-10.md#fin-07)
 
-### [ ] FIN-08 — Scheduled anomaly detection
+### [x] FIN-08 — Scheduled anomaly detection
 
 - Acceptance: Run bounded checks per store, deduplicate alerts and expose last successful execution and drift counts.
+- PostgreSQL passed 11/11, including a 501-finding sample and replay/change/clear/reopen. A manual scan recorded zero drift in the seeded store. [Evidence](docs/performance/fin-06-10.md#fin-08)
 
 ### [ ] FIN-09 — Investigation dashboard
 

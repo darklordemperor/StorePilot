@@ -577,3 +577,9 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded. `PATCH /api/products/:id/restore` and `PATCH /api/branches/:id/restore` bring a record back; only owners can use them.
 - Branches and products with outstanding purchase quantities must receive them before archival. A branch with purchase history stays linked to its store.
 - A store with protected inventory or sales history returns `409` when deleted.
+
+### Scheduled financial checks
+
+Deploy the Prisma migration first. Run `npm.cmd run finance:scan` from the installed workspace with DATABASE_URL on a trusted host. [The sample cron](scripts/reliability.cron) uses Node 22, a protected environment file and a 15-minute interval. Install only on the application host with database access. Each invocation scans up to ten stores, oldest successful check first, with a 60-second statement timeout and one transaction per store. New alerts emit counts on stderr for cron mail. The dashboard reports the latest success and full drift count, including when only the first 500 findings were saved. A truncated scan cannot clear unseen findings. Increase frequency for larger installations and investigate stale timestamps. A review records a decision, never a financial adjustment.
+
+Gift card redemption clients may send a new UUID v4 `redemptionId` and reuse it on retries of the same operation. Replays return the current card balance. Issuing a new ID begins another redemption.

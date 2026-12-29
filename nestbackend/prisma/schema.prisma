@@ -259,6 +259,8 @@ model PasswordResetToken {
 }
 
 model Store {
+  financeScan FinanceScan?
+  financeFindings FinanceFinding[]
   id               String            @id @default(uuid())
   name             String
   code             String?           @unique
@@ -1074,4 +1076,47 @@ model ApiKey {
 
   @@index([storeId, revokedAt])
   @@index([keyPrefix])
+}
+
+model FinanceScan {
+  storeId String @id
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  lastSuccess DateTime @db.Timestamptz(3)
+  driftCount Int
+  truncated Boolean
+}
+
+model FinanceFinding {
+  id String @id @default(uuid())
+  storeId String
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  /// Empty for store-wide checks, including shared gift cards.
+  branchId String @default("")
+  code String
+  subject String
+  expected String?
+  actual String?
+  firstSeen DateTime @default(now()) @db.Timestamptz(3)
+  lastSeen DateTime @default(now()) @db.Timestamptz(3)
+  clearedAt DateTime? @db.Timestamptz(3)
+  reviewedAt DateTime? @db.Timestamptz(3)
+  version Int @default(1)
+  reviews FinanceReview[]
+
+  @@unique([storeId, branchId, code, subject])
+  @@index([storeId, lastSeen, id])
+}
+
+model FinanceReview {
+  id String @id @default(uuid())
+  findingId String
+  finding FinanceFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  actorId String
+  note String
+  expected String?
+  actual String?
+  version Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([findingId, version])
 }

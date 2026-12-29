@@ -6,3 +6,6 @@ PATH=/usr/local/bin:/usr/bin:/bin
 */15 * * * * flock -n /var/lock/pilot-copy node /opt/storepilot/scripts/replicate.mjs copy /mnt/pilot-archives /mnt/pilot-vault >/dev/null || echo 'ALERT storepilot_replication_gap' >&2
 # Install separately on the destination as its retention owner
 # 45 2 * * * node /opt/storepilot/scripts/replicate.mjs retain /mnt/pilot-vault
+
+# Finance worker on the application host. Provision the root workspace and inject DATABASE_URL.
+*/15 * * * * cd /opt/storepilot && flock -n /var/lock/pilot-finance node --env-file=/etc/storepilot/finance.env scripts/finance-scan.mjs >/dev/null

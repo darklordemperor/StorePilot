@@ -12,7 +12,9 @@ export async function audit(client, { store, branch, limit = '50' }) {
     throw Error('Invalid scope or limit');
   }
   const { rows: [report] } = await client.query(sql, [store, branch ?? null, Number(limit)]);
-  if (!report.branches) throw Error('Unknown scope');
+  if (!report.branches && (branch || !(await client.query('SELECT 1 FROM "Store" WHERE id=$1',[store])).rowCount)) {
+    throw Error('Unknown scope');
+  }
   return report;
 }
 
