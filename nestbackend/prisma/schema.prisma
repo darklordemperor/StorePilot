@@ -259,6 +259,7 @@ model PasswordResetToken {
 }
 
 model Store {
+  campaigns CrmCampaign[]
   supplyApprovals SupplyApproval[]
   financeScan FinanceScan?
   financeFindings FinanceFinding[]
@@ -645,7 +646,36 @@ model CustomerSegmentSnapshot {
   @@index([customerId, createdAt])
 }
 
+model CrmCampaign {
+  id String @id
+  storeId String
+  store Store @relation(fields:[storeId], references:[id], onDelete:Cascade)
+  name String
+  segment String
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  budget Decimal @db.Decimal(18,2)
+  cost Decimal @db.Decimal(18,2)
+  discount Decimal @db.Decimal(18,2)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  members CrmMember[]
+  @@index([storeId,createdAt])
+}
+
+model CrmMember {
+  campaignId String
+  campaign CrmCampaign @relation(fields:[campaignId], references:[id], onDelete:Cascade)
+  customerId String
+  customer Customer @relation(fields:[customerId], references:[id], onDelete:Cascade)
+  promoId String? @unique
+  @@id([campaignId,customerId])
+  @@index([customerId])
+}
+
 model Customer {
+  marketingOptIn Boolean @default(false)
+  consentAt DateTime? @db.Timestamptz(3)
+  campaigns CrmMember[]
   snapshots CustomerSegmentSnapshot[]
   id          String       @id @default(uuid())
   name        String
@@ -870,6 +900,7 @@ model CashShiftMovement {
 }
 
 model PromoCode {
+  personal Boolean @default(false)
   id             String            @id @default(uuid())
   storeId        String
   code           String

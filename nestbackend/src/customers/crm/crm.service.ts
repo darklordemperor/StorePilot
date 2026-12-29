@@ -1,4 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { recommend } from './affinity';
+import { loyalty, expire } from './loyalty';
+import { planCampaign } from './campaign';
+import type { CampaignDto } from './market.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { rfmDefaults } from '../../statistics/segments';
 import { profile } from './profile';
@@ -8,6 +16,63 @@ import type { Options } from './report';
 @Injectable()
 export class CrmService {
   constructor(private readonly db: PrismaService) {}
+  benefits(storeId: string, customerId: string) {
+    return this.db.$transaction(
+      async (tx) => {
+        const summary = await loyalty(tx, storeId, customerId);
+        const customer = await tx.customer.findFirstOrThrow({
+          where: { id: customerId, storeId },
+          select: { marketingOptIn: true },
+        });
+        const members = customer.marketingOptIn
+          ? await tx.crmMember.findMany({
+              where: {
+                customerId,
+                campaign: { storeId, endsAt: { gt: new Date() } },
+                promoId: { not: null },
+              },
+              select: { promoId: true },
+            })
+          : [];
+        const offers = await tx.promoCode.findMany({
+          where: {
+            storeId,
+            personal: true,
+            id: { in: members.flatMap((m) => (m.promoId ? [m.promoId] : [])) },
+            usedCount: 0,
+          },
+          orderBy: { expiresAt: 'asc' },
+          take: 10,
+          select: { code: true, value: true, startsAt: true, expiresAt: true },
+        });
+        return {
+          ...summary,
+          ...customer,
+          offers,
+          ...(await recommend(tx, storeId, customerId)),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+  expire(storeId: string, id: string, expected: number, actor: string) {
+    return this.db.$transaction((tx) =>
+      expire(tx, storeId, id, expected, actor),
+    );
+  }
+  async consent(storeId: string, id: string, enabled: boolean) {
+    const changed = await this.db.customer.updateMany({
+      where: { storeId, id },
+      data: { marketingOptIn: enabled, consentAt: new Date() },
+    });
+    if (!changed.count) throw new NotFoundException('Customer not found');
+    return { enabled };
+  }
+  campaign(q: CampaignDto, save: boolean) {
+    return this.db.$transaction((tx) => planCampaign(tx, q, save), {
+      timeout: 15000,
+    });
+  }
   detail(q: { customerId: string; days?: number }, storeId: string) {
     return this.db.$transaction(
       (tx) => profile(tx, storeId, q.customerId, q.days ?? 90),

@@ -990,7 +990,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Show spend tiers, outstanding point value and redeemed-to-earned ratio. Preview and explicitly expire positive balances after 365 days of point inactivity with ledger entries, locking and concurrent replay tests.
 
-### [ ] CRM-08 — Campaign targeting
+### [x] CRM-08 — Campaign targeting
 
 - Acceptance: Opt-in only, RFM targeting, scheduled fixed personal codes, budget caps and explicit preview before creation. Recheck consent, block wrong-customer redemption and never send messages.
 

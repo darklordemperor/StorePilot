@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Header,
@@ -37,6 +38,7 @@ import { PageQueryDto } from '../../common/dto/pagination-query.dto';
 import { resolveTenantStoreId } from '../../common/tenant-scope';
 import { Role } from '../../generated/prisma/enums';
 import { CrmService } from './crm.service';
+import { CampaignDto, ContactDto, ConsentDto, ExpiryDto } from './market.dto';
 
 class ProfileQuery {
   @ApiPropertyOptional() @IsOptional() @IsUUID() storeId?: string;
@@ -110,6 +112,42 @@ function scope(user: Actor, id?: string) {
 @Controller('crm')
 export class CrmController {
   constructor(private readonly service: CrmService) {}
+  @Get('benefits')
+  @Header('Cache-Control', 'private, no-store')
+  benefits(@Query() q: ContactDto, @CurrentUser() actor: Actor) {
+    return this.service.benefits(scope(actor, q.storeId), q.customerId);
+  }
+  @Post('expire')
+  expire(@Body() q: ExpiryDto, @CurrentUser() actor: Actor) {
+    return this.service.expire(
+      scope(actor, q.storeId),
+      q.customerId,
+      q.expected,
+      actor.userId,
+    );
+  }
+  @Post('consent')
+  consent(@Body() q: ConsentDto, @CurrentUser() actor: Actor) {
+    return this.service.consent(
+      scope(actor, q.storeId),
+      q.customerId,
+      q.enabled,
+    );
+  }
+  @Post('preview')
+  preview(@Body() q: CampaignDto, @CurrentUser() actor: Actor) {
+    return this.service.campaign(
+      { ...q, storeId: scope(actor, q.storeId) },
+      false,
+    );
+  }
+  @Post('campaigns')
+  campaign(@Body() q: CampaignDto, @CurrentUser() actor: Actor) {
+    return this.service.campaign(
+      { ...q, storeId: scope(actor, q.storeId) },
+      true,
+    );
+  }
   @Get('profile')
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({

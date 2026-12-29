@@ -27,6 +27,13 @@ async function reservePromo(
     if (!promo) {
       throw new NotFoundException(`Promo code ${normalizedCode} not found`);
     }
+    if (promo.personal) {
+      const eligible = dto.customerId && dto.status !== 'DRAFT' && await tx.$queryRaw<{id:string}[]>`
+        SELECT c.id FROM "Customer" c JOIN "CrmMember" m ON c.id=m."customerId"
+        WHERE m."promoId"=${promo.id} AND c.id=${dto.customerId} AND c."storeId"=${dto.storeId}
+        AND c."marketingOptIn" FOR NO KEY UPDATE OF c`;
+      if (!eligible || !eligible.length) throw new BadRequestException('Campaign requires the eligible customer at checkout');
+    }
     promoDiscount = Number(
       computePromoDiscount(promo, new Decimal(subtotal)).toFixed(2),
     );
