@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
-import { backtest, demand, exposure, type Line, type Scenario } from "@/lib/supply-insights";
+import { backtest, demand, exposure, exceptions, type Line, type Scenario } from "@/lib/supply-insights";
 import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -62,7 +62,7 @@ function Item({ line, scenario }: { line: Line; scenario: Scenario }) {
     [t("scArrival"), arrival ? new Date(arrival).toLocaleDateString("sv-SE", { timeZone: timezone }) : null],
   ] as const;
   return (
-    <details className="min-w-0 border-t border-ui-border py-3">
+    <details id={"sku-" + line.productId} className="min-w-0 scroll-mt-56 border-t border-ui-border py-3">
       <summary className="cursor-pointer text-sm">
         <span className="inline-grid w-[92%] grid-cols-2 items-center gap-3 align-middle md:grid-cols-5">
           <strong className="break-all">
@@ -158,6 +158,7 @@ function Quote({ params }: { params: string }) {
       </button>
     );
   if (!data || isLoading) return <p role="status">{t("finLoading")}</p>;
+  const queue = exceptions(data.items, scenario);
   const actionable = data.orders.length + data.transfers.length > 0;
   return (
     <div className="space-y-4">
@@ -197,6 +198,23 @@ function Quote({ params }: { params: string }) {
             </select>
           </label>
         </div>
+      </section>
+      <section className={panel}>
+        <h2 className="mb-2 font-semibold">{t("scQueue")} · {queue.length}</h2>
+        {queue.length === 0 && <p className={hint}>{t("scClear")}</p>}
+        {queue.map(({ id, sku, label }) => (
+          <button type="button" key={id} className="block w-full break-words border-t border-ui-border py-2 text-left text-sm underline"
+            onClick={() => {
+              const target = document.getElementById("sku-" + id);
+              if (target instanceof HTMLDetailsElement) {
+                target.open = true;
+                target.querySelector("summary")?.focus({ preventScroll: true });
+                target.scrollIntoView();
+              }
+            }}>
+            {sku} · {t(label)}
+          </button>
+        ))}
       </section>
       <section className={panel}>
         <h2 className="mb-2 font-semibold">{t("scDetails")}</h2>

@@ -310,3 +310,16 @@ test("weekly shortfalls preserve unknown, ties and both policy outcomes", () => 
   assert.equal(backtest({ ...result, dynamicShort: 0 }), "scDynamicWins");
   assert.equal(backtest({ ...result, dynamicShort: 1 }), "scTie");
 });
+
+import { exceptions, priority } from "../lib/supply-insights.ts";
+
+test("one primary exception per SKU leaves the order unchanged", () => {
+  const row = { quantity: 0, kpi: { sold: 7, observedDays: 7 }, policy: { leadDays: 2 } };
+  const lines = [row, { ...row, issue: "BUDGET" }, { ...row, flow: { late: 2 } },
+    { ...row, issue: "LEDGER_MISMATCH", atRisk: true }, { ...row, quantity: 10 }];
+  const before = structuredClone(lines);
+  const result = exceptions(lines, { horizon: 7, delay: 0, change: 0 });
+  assert.deepEqual(result.map(x => x.rank), [0, 1, 3, 4]);
+  assert.equal(priority("CHECK_SUPPLIER_COST_OR_LIMIT", 0, false, 8).rank, 2);
+  assert.deepEqual(lines, before);
+});

@@ -948,7 +948,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Show comparable weekly holdouts, units short and the lower-shortfall policy per SKU. Preserve ties and insufficient data.
 
-### [ ] SCM-09 — Exception queue
+### [x] SCM-09 — Exception queue
 
 - Acceptance: Rank data issues, late deliveries, gaps and blocked actions once per SKU. Jump to the line without hiding any approved items.
 
