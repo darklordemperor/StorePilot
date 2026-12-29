@@ -909,3 +909,25 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 ### [x] BI2-10 — Forecast accuracy and backtesting
 
 - Acceptance: Run time-ordered holdouts for each horizon with no future leakage. Compare seasonal and simple baselines using WAPE, MAE and bias, including zero demand. Publish reproducible results before model promotion.
+
+## Inventory & Supply Chain Optimization
+
+### [x] SCM-01 — Inventory health and data audit
+
+- Acceptance: Owner/manager branch and SKU pages for 30/60/90 closed days. Reconcile the signed movement ledger, report turnover, DIO, cover, stockouts, overstock, carrying cost and ABC/XYZ. Separate unknown history from observed zeros. Verify with unit tests and PostgreSQL HTTP.
+
+### [ ] SCM-02 — Dynamic safety stock
+
+- Acceptance: Model demand and lead variation by SKU and branch at 90/95/99% service levels. Explain the calculation and fallback, guard zero and negative values and compare with three fixed days on historical observations.
+
+### [ ] SCM-03 — Supplier lead time intelligence
+
+- Acceptance: Snapshot lead days at purchase. Distinguish first and last receipts. Report average, median, P95, OTIF, partial rate, delay, reliability, risk, ETA and sample confidence. Feed measured lead time into safety stock.
+
+### [ ] SCM-04 — Intelligent purchase planning
+
+- Acceptance: Preview EOQ, reorder point, outstanding PO timing, MOQ, packs, priority, supplier consolidation and costs within budget. Require manager/owner confirmation. Recheck the quote, prevent repeated purchases under retries and simultaneous requests.
+
+### [ ] SCM-05 — Inter-branch stock optimization
+
+- Acceptance: Compare transfer cost and time against purchasing. Protect donor stock, prevent cross-store routing and double counting pending units. Use the existing approval/receipt flow. Exercise concurrent requests, receipts, ledger conservation and rollback.
