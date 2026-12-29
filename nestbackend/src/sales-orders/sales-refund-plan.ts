@@ -66,17 +66,29 @@ export function planSalesRefund(
     throw new BadRequestException('This sale has no items left to refund');
 
   const total = new Decimal(sale.totalAmount);
+  if (total.lt(0) || new Decimal(sale.refundedAmount).lt(0)) {
+    throw new BadRequestException('Invalid sale or refund balance');
+  }
   const gross = sold.reduce((sum, item) => sum.plus(item.lineTotal), ZERO);
   const soldById = new Map(sold.map((item) => [item.id, item]));
+  const seen = new Set<string>();
   const items = selection.map(({ salesOrderItemId, quantity }) => {
     const item = soldById.get(salesOrderItemId);
-    if (!item || quantity > item.quantity - item.refundedQuantity) {
+    if (
+      !item ||
+      seen.has(salesOrderItemId) ||
+      !Number.isSafeInteger(quantity) ||
+      quantity < 1 ||
+      item.refundedQuantity < 0 ||
+      quantity > item.quantity - item.refundedQuantity
+    ) {
       throw new BadRequestException({
         code: 'REFUND_QUANTITY_UNAVAILABLE',
         message:
           'Refund quantities must be within the unrefunded quantities on this sale.',
       });
     }
+    seen.add(salesOrderItemId);
     const amount = paidAmount(
       item,
       item.refundedQuantity + quantity,

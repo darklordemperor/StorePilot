@@ -827,9 +827,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Reject one-cent underpayments and overpayments before stock or payment writes. Check persisted split tenders independently of original payment method and exclude drafts. Preserve implicit single-method sales.
 - SalesOrdersService passed 26/26 including both one-cent mismatches. PostgreSQL passed 3/3 scenarios. [Evidence](docs/performance/fin-01-05.md#fin-03)
 
-### [ ] FIN-04 — Refund integrity
+### [x] FIN-04 — Refund integrity
 
 - Acceptance: Reject duplicate and invalid requested units before side effects. Compare refund headers, amounts and line quantities against original sales and identify over-refunds. Preserve zero-value returns and idempotent retries.
+- Focused backend passed 67/67. PostgreSQL passed 4/4 including a valid partial return and five simultaneous discrepancies. Bangkok boundary and concurrency suite improved from 23/24 to 24/24. [Evidence](docs/performance/fin-01-05.md#fin-04)
 
 ### [ ] FIN-05 — Inventory ledger reconciliation
 

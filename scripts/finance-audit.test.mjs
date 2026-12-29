@@ -57,3 +57,18 @@ scenario('split payments reconcile to original gross, even after a refund', asyn
   await db.query(`UPDATE "SalesOrderPayment" SET amount=3.34 WHERE amount=3.32`);
   assert.equal((await audit(db,scope)).count, 1);
 });
+
+scenario('partial returns reconcile, then detect header, unit and amount drift independently', async db => {
+  await db.query(`
+    INSERT INTO "SalesRefund" (id,"salesOrderId","branchId",amount) VALUES ('r','o','a',3.33);
+    INSERT INTO "SalesRefundLine" (id,"salesRefundId","salesOrderItemId","productId",quantity,amount)
+      VALUES ('l','r','i','p',1,3.33);
+    UPDATE "SalesOrderItem" SET "refundedQuantity"=1;
+    UPDATE "SalesOrder" SET "refundedAmount"=3.33 WHERE id='o';
+  `);
+  assert.equal((await audit(db,scope)).count, 0);
+  await db.query(`UPDATE "SalesRefund" SET amount=10.01;
+    UPDATE "SalesRefundLine" SET quantity=4, "productId"='wrong'`);
+  assert.deepEqual((await audit(db,scope)).findings.map(f=>f.code),
+    ['OVER_REFUND','REFUND_LINES','REFUND_LINK','REFUND_TOTAL','REFUND_UNITS']);
+});

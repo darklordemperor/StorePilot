@@ -99,3 +99,12 @@ describe('Sales refund amounts', () => {
     expect(planSalesRefund(free, sale('0'), one).amount.toNumber()).toBe(0);
   });
 });
+
+it('rejects duplicate lines, zero, fractional and negative quantities inside the planner', () => {
+  for (const lines of [
+    [...one, ...one],
+    ...[0, -1, 1.5].map((quantity) => [{ ...one[0], quantity }]),
+  ]) {
+    expect(() => planSalesRefund([item], sale('10'), lines)).toThrow();
+  }
+});

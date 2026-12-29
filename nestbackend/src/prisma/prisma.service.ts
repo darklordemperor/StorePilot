@@ -103,6 +103,9 @@ export class PrismaService
 
     const pool = new Pool({
       connectionString,
+      // The Prisma adapter binds UTC wall times without an offset. PostgreSQL
+      // must interpret them as UTC even when the server runs in a store zone.
+      options: '-c timezone=UTC',
       max,
       idleTimeoutMillis,
       connectionTimeoutMillis,
