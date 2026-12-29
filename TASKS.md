@@ -986,7 +986,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Use distinct retained baskets, support, confidence and lift. Suggest unowned active complements and higher-priced same-category alternatives from customer history. Exclude cross-store data.
 
-### [ ] CRM-07 — Loyalty optimization
+### [x] CRM-07 — Loyalty optimization
 
 - Acceptance: Show spend tiers, outstanding point value and redeemed-to-earned ratio. Preview and explicitly expire positive balances after 365 days of point inactivity with ledger entries, locking and concurrent replay tests.
 
