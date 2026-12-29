@@ -113,6 +113,8 @@ describe('Stock and product lists', () => {
     });
     const customers = await app.get(CustomersService).findAll({ storeId });
     const orders = await app.get(SalesOrdersService).findAll({ storeId });
+    expect(customers[0]).not.toHaveProperty('marketingOptIn');
+    expect(customers[0]).not.toHaveProperty('consentAt');
     expect(Object.keys(customers[0].store).sort()).toEqual([
       'code',
       'id',

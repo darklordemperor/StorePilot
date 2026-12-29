@@ -50,6 +50,7 @@ export class CustomersService {
       skip: resolvePaginationSkip({ ...query, limit: query?.limit ?? 50 }),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...(query?.cursor ? { cursor: { id: query.cursor } } : {}),
+      omit: { marketingOptIn: true, consentAt: true },
       include: { store: { select: { id: true, name: true, code: true } } },
     });
   }
