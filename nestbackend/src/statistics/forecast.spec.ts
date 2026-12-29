@@ -3,6 +3,7 @@ import {
   observationWindow,
   forecastSales,
   demand,
+  reorder,
 } from './forecast';
 
 const until = '2026-03-10';
@@ -74,4 +75,17 @@ it('distinguishes sparse SKU history and invalid returns from zero sales', () =>
   expect(
     demand({ ...item, invalidUnits: 1 }, until, audit).projected,
   ).toBeNull();
+});
+
+it('credits open receipts and respects rule and demand thresholds', () => {
+  const stock = { quantity: 3, incoming: 2, minimum: 5, target: 9 };
+  const d = demand(
+    { stocked: day(28), units: 56, invalidUnits: 0 },
+    until,
+    auditSales(rows, until),
+  );
+  expect(reorder(stock, d, 2)?.suggested).toBe(4);
+  expect(reorder(stock, d, 7)?.suggested).toBe(9);
+  expect(reorder({ ...stock, incoming: 14 }, d, 7)?.suggested).toBe(0);
+  expect(reorder(stock, { ...d, projected: null }, 7)).toBeNull();
 });

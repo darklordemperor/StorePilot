@@ -33,6 +33,7 @@ export interface StockRow {
   invalidUnits: number;
   minimum: number;
   target: number;
+  incoming: number;
 }
 
 export function stockHistory(
@@ -66,7 +67,15 @@ export function stockHistory(
    AND o.status='COMPLETED' AND o."completedAt"<${window.end}
   GROUP BY i."productId"
  )
- SELECT page.*,h."lastSale",COALESCE(h.units,0)::float8 AS units,COALESCE(h.invalid,0) AS "invalidUnits"
- FROM page LEFT JOIN history h USING ("productId")
+ , pending AS (
+  SELECT l."productId", SUM(GREATEST(l.quantity-l."receivedQuantity",0)) AS incoming
+  FROM page JOIN "PurchaseOrderLine" l USING ("productId")
+  JOIN "PurchaseOrder" po ON po.id=l."purchaseOrderId"
+  WHERE po."branchId"=${branchId} AND po.status IN ('ORDERED','PARTIALLY_RECEIVED')
+  GROUP BY l."productId"
+ )
+ SELECT page.*,h."lastSale",COALESCE(h.units,0)::float8 AS units,COALESCE(h.invalid,0) AS "invalidUnits",
+  COALESCE(pending.incoming,0)::float8 AS incoming
+ FROM page LEFT JOIN history h USING ("productId") LEFT JOIN pending USING ("productId")
  ORDER BY sku,"productId"`;
 }

@@ -106,3 +106,29 @@ export function demand(
       : null,
   };
 }
+
+export function reorder(
+  stock: {
+    quantity: number;
+    incoming: number;
+    minimum: number;
+    target: number;
+  },
+  forecast: ReturnType<typeof demand>,
+  coverageDays: number,
+) {
+  if (!forecast.projected) return null;
+  const position = stock.quantity + stock.incoming;
+  const coverage = Math.ceil(
+    (forecast.units * coverageDays) / forecast.observedDays,
+  );
+  const trigger = Math.max(stock.minimum, coverage);
+  const target = Math.max(stock.target, coverage);
+  return {
+    position,
+    coverage,
+    trigger,
+    target,
+    suggested: position <= trigger ? Math.max(0, target - position) : 0,
+  };
+}

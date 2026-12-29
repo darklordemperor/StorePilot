@@ -878,7 +878,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Return a stable page of branch SKUs with retained units, observed days and projected units. Distinguish no demand from limited history.
 
-### [ ] BI2-04 — Smart reorder recommendations
+### [x] BI2-04 — Smart reorder recommendations
 
 - Acceptance: Combine lead time, safety days, open purchase balances, available stock and configured minimum/target. Never create a purchase.
 
