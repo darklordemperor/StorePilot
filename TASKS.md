@@ -870,7 +870,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Measure complete local days, missing completion dates, invalid totals and recent activity. Block insufficient history and exclude today.
 
-### [ ] BI2-02 — Sales forecasting
+### [x] BI2-02 — Sales forecasting
 
 - Acceptance: Return 7/30/90-day net sales estimates with a named baseline, timezone, observation window and exact cent rounding.
 

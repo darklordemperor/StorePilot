@@ -1,3 +1,4 @@
+import { Decimal } from '@prisma/client/runtime/client';
 import { zonedCalendarDay, zonedDayStart } from '../common/timezone';
 
 const DAY = 86_400_000;
@@ -43,5 +44,37 @@ export function auditSales(rows: DailySales[], until: string) {
     zeroFilledDays: historyDays - dates.length,
     recentDays,
     invalidOrders,
+  };
+}
+
+export function forecastSales(
+  rows: DailySales[],
+  window: ReturnType<typeof observationWindow>,
+) {
+  const audit = auditSales(rows, window.until);
+  const totals = Array.from({ length: 7 }, () => new Decimal(0));
+  const weeks = Math.floor(audit.historyDays / 7);
+  for (const row of rows) {
+    if (
+      !row.day ||
+      Date.parse(window.until) - Date.parse(row.day) > weeks * 7 * DAY
+    )
+      continue;
+    const weekday = new Date(row.day).getUTCDay();
+    totals[weekday] = totals[weekday].add(row.net);
+  }
+  const start = new Date(window.until).getUTCDay();
+  const estimate = (days: number) => {
+    let sum = new Decimal(0);
+    for (let i = 0; i < days; i++) sum = sum.add(totals[(start + i) % 7]);
+    return sum.div(weeks).toFixed(2);
+  };
+  return {
+    audit,
+    model: 'weekday-mean',
+    weeks,
+    sales: audit.ready
+      ? { days7: estimate(7), days30: estimate(30), days90: estimate(90) }
+      : null,
   };
 }

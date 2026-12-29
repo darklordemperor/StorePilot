@@ -2,9 +2,14 @@ import type { PrismaService } from '../prisma/prisma.service';
 import type { DailySales, observationWindow } from './forecast';
 
 export type Window = ReturnType<typeof observationWindow>;
-export type Reader = Pick<PrismaService,'$queryRaw'>;
+export type Reader = Pick<PrismaService, '$queryRaw'>;
 
-export function dailySales(db:Reader,storeId:string,branchId:string,window:Window){
+export function dailySales(
+  db: Reader,
+  storeId: string,
+  branchId: string,
+  window: Window,
+) {
   return db.$queryRaw<DailySales[]>`
     SELECT ("completedAt" AT TIME ZONE ${window.timezone})::date::text AS day,
       SUM("totalAmount"-"refundedAmount")::text AS net,

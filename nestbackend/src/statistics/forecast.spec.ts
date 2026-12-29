@@ -1,4 +1,4 @@
-import { auditSales, observationWindow } from './forecast';
+import { auditSales, observationWindow, forecastSales } from './forecast';
 
 const until = '2026-03-10';
 const day = (ago: number) =>
@@ -32,5 +32,25 @@ describe('forecast readiness', () => {
       ready: true,
       zeroFilledDays: 1,
     });
+  });
+});
+
+describe('weekday sales', () => {
+  const window = observationWindow(new Date(until), 'UTC');
+  it('keeps cents, projects the correct weekday and fills gaps', () => {
+    expect(forecastSales(rows, window).sales).toEqual({
+      days7: '73.85',
+      days30: '316.50',
+      days90: '949.50',
+    });
+    expect(forecastSales(rows.slice(1), window).sales?.days7).toBe('71.21');
+    const weekly = rows.map((r) => ({
+      ...r,
+      net: new Date(r.day).getUTCDay() === 2 ? '1' : '0',
+    }));
+    expect(forecastSales(weekly, window).sales?.days30).toBe('5.00');
+  });
+  it('does not suggest zero for an unknown series', () => {
+    expect(forecastSales([], window).sales).toBeNull();
   });
 });
