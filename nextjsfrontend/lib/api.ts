@@ -1479,6 +1479,7 @@ type Horizons<T> = { days7: T; days30: T; days90: T };
 type Margin = { net: string; cogs: string | null; expenses: string; profit: string | null; missingCost: boolean };
 
 export type ForecastReport = {
+  anomalies: { day: string; kind: "SPIKE" | "DROP"; actual: string; baseline: string; changePct: string; samples: number; noOrders: boolean }[];
   storeSegments: { segment: "CHAMPION" | "ACTIVE" | "AT_RISK" | "DORMANT"; customers: number; orders: number; retained: string; meanRecency: number }[];
   margins: {
     branch: Margin;

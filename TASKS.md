@@ -896,7 +896,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Compute store-scoped RFM segments from retained purchases with documented thresholds. Exclude anonymous customers and test ties and returns.
 
-### [ ] BI2-08 — Anomaly detection
+### [x] BI2-08 — Anomaly detection
 
 - Acceptance: Compare completed days to weekday baselines, suppress sparse signals and surface evidence for outliers. Test spikes, drops and zero baselines.
 
