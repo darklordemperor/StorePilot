@@ -900,7 +900,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Compare completed days to weekday baselines, suppress sparse signals and surface evidence for outliers. Test spikes, drops and zero baselines.
 
-### [ ] BI2-09 — Executive dashboard
+### [x] BI2-09 — Executive dashboard
 
 - Acceptance: Connect forecast, profit and stock insights to a bilingual responsive owner/manager view. Test filtering, empty, denied and error states on desktop and mobile.
 

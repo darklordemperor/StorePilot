@@ -2224,3 +2224,61 @@ test('managers investigate a finance discrepancy and staff cannot see its histor
     } finally { await db.end(); }
   }
 });
+
+for (const [layout, options, language] of [['desktop',desktop,'en'],['mobile',mobile,'th']]) {
+  test('executive overview filters, retries and denies staff on '+layout, {timeout:90000}, async () => {
+    const th = language === 'th';
+    const path = '/dashboard/executive';
+    await withPage(options, async page => {
+      await signIn(page,'manager',language);
+      let mode = 'real';
+      const seen = [];
+      await page.route('**/statistics/forecast?*', async route => {
+        const url = new URL(route.request().url());
+        seen.push(url.searchParams.get('branchId'));
+        if (mode === 'error') return route.fulfill({status:503,json:{message:'offline'}});
+        const response = await route.fetch();
+        const body = await response.json();
+        if (mode === 'empty') {
+          body.items = [];
+          body.hasNext = false;
+          body.sales = null;
+          body.margins.products = [];
+          body.margins.categories = [];
+        }
+        await route.fulfill({response,json:body});
+      });
+      await page.goto(site+path);
+      const main = page.getByRole('main');
+      const stock = main.getByRole('table',{name:th?'แผนเติมสินค้า':'Stock plan'});
+      await stock.waitFor();
+      const picker = main.getByRole('combobox',{name:th?'สาขา':'Branch',exact:true});
+      const original = await picker.inputValue();
+      const alternate = await picker.locator('option').evaluateAll((list,id)=>list.find(o=>o.value!==id)?.value,original);
+      assert(alternate);
+      assert.equal(seen.at(-1),original);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+      await screenshot(page,'executive-'+layout,{fullPage:true});
+      mode = 'error';
+      await picker.selectOption(alternate);
+      const retry = main.getByRole('button',{name:th?'โหลดข้อมูลไม่สำเร็จ ลองอีกครั้ง':'Unable to load. Retry'});
+      await retry.waitFor();
+      assert.equal(seen.at(-1),alternate);
+      assert.equal(await stock.count(),0);
+      mode = 'empty';
+      await retry.click();
+      await main.getByText(th?'ยังไม่มีข้อมูลสำหรับช่วงนี้':'No data for this period',{exact:true}).first().waitFor();
+      mode = 'real';
+      await picker.selectOption(original);
+      await stock.waitFor();
+    });
+    await withPage(options,async page=>{
+      await signIn(page,'staff',language);
+      let requested = false;
+      page.on('request',r=>{if(r.url().includes('/statistics/forecast?')) requested=true;});
+      await page.goto(site+path);
+      await page.getByText(th?'เฉพาะเจ้าของร้านและผู้จัดการ':'Owners and managers only',{exact:true}).waitFor();
+      assert.equal(requested,false);
+    });
+  });
+}
