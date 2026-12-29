@@ -864,6 +864,8 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 ## Business Intelligence & Forecasting (BI2)
 
+[BI2-06 through BI2-10 changes, metric definitions and reproducible rolling holdouts](docs/performance/bi2-06-10.md).
+
 BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number maps to the new forecasting plan.
 
 [BI2-01 to BI2-05 definitions, before and after results, tests and resource measurements](docs/performance/bi2-01-05.md). Forecast unit tests passed 10/10 and PostgreSQL store isolation passed 12/12.
@@ -904,6 +906,6 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Connect forecast, profit and stock insights to a bilingual responsive owner/manager view. Test filtering, empty, denied and error states on desktop and mobile.
 
-### [ ] BI2-10 — Forecast accuracy and backtesting
+### [x] BI2-10 — Forecast accuracy and backtesting
 
 - Acceptance: Run time-ordered holdouts for each horizon with no future leakage. Compare seasonal and simple baselines using WAPE, MAE and bias, including zero demand. Publish reproducible results before model promotion.
