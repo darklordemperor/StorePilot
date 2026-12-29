@@ -1476,7 +1476,16 @@ export type ForecastQuery = {
 
 type Horizons<T> = { days7: T; days30: T; days90: T };
 
+type Margin = { net: string; cogs: string | null; expenses: string; profit: string | null; missingCost: boolean };
+
 export type ForecastReport = {
+  margins: {
+    branch: Margin;
+    unallocated: string;
+    products: (Margin & { productId: string | null; sku: string | null })[];
+    categories: (Margin & { id: string | null; name: string | null })[];
+    hasNext: boolean;
+  };
   storeId: string;
   branchId: string;
   timezone: string;

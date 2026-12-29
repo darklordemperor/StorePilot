@@ -180,6 +180,7 @@ describeWithDatabase('Store isolation (e2e)', () => {
     await prisma?.stockTransfer.deleteMany({
       where: { sourceBranch: inStores },
     });
+    await prisma?.expense.deleteMany({ where: inStores });
     await prisma?.salesOrder.deleteMany({ where: inStores });
     await prisma?.cashShift.deleteMany({ where: { branch } });
     await prisma?.inventoryStock.deleteMany({ where: { branch } });
@@ -253,6 +254,7 @@ describeWithDatabase('Store isolation (e2e)', () => {
         productId,
         quantity: 2,
         refundedQuantity: 1,
+        unitCost: 2,
         unitPrice: 5,
         lineTotal: 10,
       })),
@@ -263,11 +265,31 @@ describeWithDatabase('Store isolation (e2e)', () => {
     await prisma.inventoryStock.create({
       data: { productId: old.id, branchId, quantity: 3, createdAt: ago(90) },
     });
+    await prisma.expense.create({
+      data: {
+        storeId,
+        branchId,
+        category: 'RENT',
+        description: 'Allocation',
+        amount: 14,
+        incurredAt: ago(10),
+      },
+    });
     const url = '/statistics/forecast?branchId=' + branchId + '&limit=1';
     const first = await manager.send('GET', url).expect(200);
     expect(first.body).toMatchObject({
       sales: { days7: '35.00', days30: '150.00', days90: '450.00' },
       audit: { ready: true, activeDays: 28 },
+      margins: {
+        branch: {
+          net: '140.00',
+          cogs: '56.00',
+          expenses: '14.00',
+          profit: '70.00',
+        },
+        products: [{ sku: 'TEA', profit: '70.00' }],
+        categories: [{ profit: '70.00' }],
+      },
       hasNext: true,
       items: [
         {

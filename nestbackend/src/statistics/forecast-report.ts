@@ -11,6 +11,7 @@ import {
 } from './forecast';
 import { dailySales, stockHistory } from './forecast-data';
 import type { ForecastQuery } from './dto/forecast-query.dto';
+import { profitability } from './profitability';
 
 export function forecastReport(db: PrismaService, query: ForecastQuery) {
   const {
@@ -75,6 +76,14 @@ export function forecastReport(db: PrismaService, query: ForecastQuery) {
         safetyDays,
         idleDays,
         ...sales,
+        margins: await profitability(
+          tx,
+          storeId,
+          branchId,
+          window,
+          skip,
+          limit,
+        ),
         items,
         hasNext: rows.length > limit,
       };

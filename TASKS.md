@@ -888,7 +888,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Distinguish new stock and empty shelves from aged stock. Expose last retained sale, idle days and cost tied up. Verify branch isolation and access via PostgreSQL HTTP.
 
-### [ ] BI2-06 — Profitability intelligence
+### [x] BI2-06 — Profitability intelligence
 
 - Acceptance: Reconcile net sales, historical COGS and allocated costs by SKU, category and branch. Flag unavailable costs and test refund allocation.
 
