@@ -444,6 +444,18 @@ export const api = {
   saveCrm(accessToken: string, query: string) {
     return request<{ count: number }>("/crm/snapshots?" + query, { accessToken, method: "POST" });
   },
+  benefits(accessToken: string, storeId: string, customerId: string) {
+    return request<Benefits>("/crm/benefits?" + new URLSearchParams({storeId,customerId}),{accessToken,cacheRead:false});
+  },
+  membership(accessToken:string, input:{storeId:string;customerId:string}&({enabled:boolean}|{expected:number})) {
+    return request<unknown>("/crm/"+("enabled" in input?"consent":"expire"),{accessToken,method:"POST",body:JSON.stringify(input)});
+  },
+  planCampaign(accessToken:string, terms:Offer, quote?:string) {
+    return request<OfferPreview>("/crm/"+(quote?"campaigns":"preview"),{accessToken,method:"POST",body:JSON.stringify({...terms,quote})});
+  },
+  campaigns(accessToken:string,storeId:string,page:number){
+    return request<{items:CampaignResult[];hasNext:boolean}>("/crm/campaigns?"+new URLSearchParams({storeId,page:String(page),limit:"5"}),{accessToken,cacheRead:false});
+  },
   crmReport(accessToken: string, query: string) {
     return request<CrmReport>("/crm/report?" + query, { accessToken, cacheRead: false });
   },
@@ -2190,6 +2202,7 @@ export type StatisticsResponse = {
 
 export type SegmentCode = "ACTIVE" | "CHAMPION" | "AT_RISK" | "DORMANT" | "LAPSED" | "NONE";
 export type CrmReport = {
+  alternative: {sample:number;mae:string|null;precision:number|null;recall:number|null};
   until: string;
   count: number;
   cohorts: { start: string; cells: { period: string; count: number; revenue: string; retention: number | null; revenueRetention: number | null }[] }[];
@@ -2206,3 +2219,12 @@ export type CrmProfile = {
   products: TopUnits; categories: TopUnits;
   events: { at: string; kind: "sale" | "refund" | "points"; reference: string; value: string }[];
 };
+
+export type Offer = {storeId:string;name:string;segment:string;startsAt:string;endsAt:string;budget:number;cost:number;discount:number};
+export type OfferPreview = {quote:string;eligible:number;treated:number;control:number;reserved:string};
+type Arm = {buyers:number;members:number;conversion:number;profit:string;revenue:string};
+export type CampaignResult = {id:string;name:string;startsAt:string;endsAt:string;metrics:null|{treatment:Arm;control:Arm;revenueLift:string;profitLift:string;spend:string;roi:number|null;delta:number;low:number;high:number}};
+export type Benefits = {tier:string;balance:number;expirable:number;redemption:number|null;liability:string;due:string|null;marketingOptIn:boolean;
+  offers:{code:string;value:string;startsAt:string;expiresAt:string}[];
+  complements:{anchor:string;sku:string;support:number;confidence:number;lift:number}[];
+  alternatives:{anchor:string;sku:string;price:string}[]};

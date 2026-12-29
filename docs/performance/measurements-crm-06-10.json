@@ -1,0 +1,342 @@
+{
+  "baseline": "130edbf",
+  "units": "One-second Windows host CPU %, minimum free GiB, HTTP milliseconds and uncompressed bytes.",
+  "runs": [
+    {
+      "name": "unit6",
+      "code": 0,
+      "samples": 4,
+      "avg": 33.1,
+      "peak": 38.5,
+      "free": 23.08
+    },
+    {
+      "name": "unit7",
+      "code": 0,
+      "samples": 4,
+      "avg": 24,
+      "peak": 29.5,
+      "free": 27.88
+    },
+    {
+      "name": "migrate",
+      "code": 0,
+      "samples": 2,
+      "avg": 14.6,
+      "peak": 16.2,
+      "free": 27.91
+    },
+    {
+      "name": "unit8",
+      "code": 0,
+      "samples": 4,
+      "avg": 24.9,
+      "peak": 33.1,
+      "free": 28.01
+    },
+    {
+      "name": "unit9",
+      "code": 0,
+      "samples": 4,
+      "avg": 27.1,
+      "peak": 31,
+      "free": 28.25
+    },
+    {
+      "name": "http",
+      "code": 0,
+      "samples": 10,
+      "avg": 26,
+      "peak": 44.5,
+      "free": 28.04
+    },
+    {
+      "name": "scale",
+      "code": 0,
+      "samples": 189,
+      "avg": 36.7,
+      "peak": 99.7,
+      "free": 21.31
+    },
+    {
+      "name": "probe",
+      "code": 0,
+      "samples": 20,
+      "avg": 31.9,
+      "peak": 57.4,
+      "free": 18.29
+    },
+    {
+      "name": "probe2",
+      "code": 0,
+      "samples": 14,
+      "avg": 28,
+      "peak": 46.3,
+      "free": 17.64
+    },
+    {
+      "name": "probe3",
+      "code": 0,
+      "samples": 193,
+      "avg": 24.6,
+      "peak": 86.2,
+      "free": 16.71
+    },
+    {
+      "name": "unit10",
+      "code": 0,
+      "samples": 5,
+      "avg": 35.7,
+      "peak": 47.6,
+      "free": 17.73
+    },
+    {
+      "name": "boundaries",
+      "code": 0,
+      "samples": 3,
+      "avg": 38.1,
+      "peak": 46.9,
+      "free": 19.81
+    },
+    {
+      "name": "verify",
+      "code": 0,
+      "samples": 266,
+      "avg": 27.3,
+      "peak": 95.4,
+      "free": 16.74
+    },
+    {
+      "name": "openapi",
+      "code": 0,
+      "samples": 3,
+      "avg": 22.9,
+      "peak": 29.1,
+      "free": 20.49
+    },
+    {
+      "name": "models2",
+      "code": 0,
+      "samples": 4,
+      "avg": 19.8,
+      "peak": 22.9,
+      "free": 20.49
+    },
+    {
+      "name": "http2",
+      "code": 0,
+      "samples": 9,
+      "avg": 17.7,
+      "peak": 26.2,
+      "free": 20.07
+    },
+    {
+      "name": "browser",
+      "code": 0,
+      "samples": 20,
+      "avg": 25.7,
+      "peak": 39.4,
+      "free": 19.28
+    },
+    {
+      "name": "dup",
+      "code": 0,
+      "samples": 4,
+      "avg": 40.8,
+      "peak": 43.4,
+      "free": 19.86
+    },
+    {
+      "name": "cov",
+      "code": 0,
+      "samples": 114,
+      "avg": 22.6,
+      "peak": 87.3,
+      "free": 19.58
+    },
+    {
+      "name": "final",
+      "code": 0,
+      "samples": 192,
+      "avg": 20.5,
+      "peak": 60.5,
+      "free": 20.4
+    }
+  ],
+  "probes": {
+    "probe": [
+      {
+        "label": "load",
+        "workers": 2,
+        "n": 120,
+        "maxBytes": 1181,
+        "p50": 23.89,
+        "p95": 49.96
+      },
+      {
+        "label": "stress",
+        "workers": 6,
+        "n": 240,
+        "maxBytes": 1181,
+        "p50": 65.9,
+        "p95": 89.04
+      },
+      {
+        "label": "benefits",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 182,
+        "p50": 66.85,
+        "p95": 81.49
+      },
+      {
+        "label": "report",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 5937,
+        "p50": 433.31,
+        "p95": 519.27
+      }
+    ],
+    "probe2": [
+      {
+        "label": "load",
+        "workers": 2,
+        "n": 120,
+        "maxBytes": 1181,
+        "p50": 24.08,
+        "p95": 43.81
+      },
+      {
+        "label": "stress",
+        "workers": 6,
+        "n": 240,
+        "maxBytes": 1181,
+        "p50": 64.96,
+        "p95": 127.64
+      },
+      {
+        "label": "benefits",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 182,
+        "p50": 76.44,
+        "p95": 97.17
+      },
+      {
+        "label": "report",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 5937,
+        "p50": 168.34,
+        "p95": 216.7
+      }
+    ],
+    "probe3": [
+      {
+        "label": "load",
+        "workers": 2,
+        "n": 120,
+        "maxBytes": 1181,
+        "p50": 21.98,
+        "p95": 39.11
+      },
+      {
+        "label": "stress",
+        "workers": 6,
+        "n": 240,
+        "maxBytes": 1181,
+        "p50": 59.47,
+        "p95": 106.35
+      },
+      {
+        "label": "benefits",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 182,
+        "p50": 71.86,
+        "p95": 107.33
+      },
+      {
+        "label": "report",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 6016,
+        "p50": 187,
+        "p95": 315.91
+      },
+      {
+        "label": "soak",
+        "workers": 2,
+        "n": 2494,
+        "maxBytes": 1181,
+        "p50": 34.21,
+        "p95": 59.38
+      }
+    ],
+    "final": [
+      {
+        "label": "load",
+        "workers": 2,
+        "n": 120,
+        "maxBytes": 1181,
+        "p50": 22.13,
+        "p95": 38.27
+      },
+      {
+        "label": "stress",
+        "workers": 6,
+        "n": 240,
+        "maxBytes": 1181,
+        "p50": 61.35,
+        "p95": 133.51
+      },
+      {
+        "label": "benefits",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 182,
+        "p50": 62.04,
+        "p95": 82.54
+      },
+      {
+        "label": "report",
+        "workers": 1,
+        "n": 20,
+        "maxBytes": 6060,
+        "p50": 185.73,
+        "p95": 280.67
+      },
+      {
+        "label": "soak",
+        "workers": 2,
+        "n": 2522,
+        "maxBytes": 1181,
+        "p50": 33.17,
+        "p95": 53.63
+      }
+    ]
+  },
+  "models": {
+    "population": 100000,
+    "baseline": {
+      "samples": 81134,
+      "mae": "155.61",
+      "baselineMae": "172.10"
+    },
+    "risk": {
+      "tp": 41849,
+      "fp": 252,
+      "fn": 34621,
+      "tn": 23278,
+      "precision": 0.994,
+      "recall": 0.5473
+    },
+    "candidate": {
+      "sample": 81134,
+      "mae": "132.53",
+      "precision": 0.9909,
+      "recall": 0.631
+    }
+  }
+}

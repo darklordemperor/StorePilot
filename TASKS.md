@@ -982,6 +982,8 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Reuse BI2 RFM defaults, offer custom thresholds, reconstruct historical segments from dated purchases and refunds, show migration counts and individual paths. Verify permissions, UI and CSV.
 
+[CRM-06 to CRM-10 change log, backtests and performance results](docs/performance/crm-06-10.md)
+
 ### [x] CRM-06 — Product affinity and recommendations
 
 - Acceptance: Use distinct retained baskets, support, confidence and lift. Suggest unowned active complements and higher-priced same-category alternatives from customer history. Exclude cross-store data.
@@ -998,6 +1000,6 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Freeze randomized treatment and holdout groups. Compare conversion, retained revenue and tax-exclusive gross profit. Distinguish actual discounts and spend, incremental profit, ROI and uncertainty.
 
-### [ ] CRM-10 — CRM dashboard and validation
+### [x] CRM-10 — CRM dashboard and validation
 
 - Acceptance: Integrate bilingual UI, manager and staff checks, coverage and serial load, stress and soak probes. Evaluate alternative CLV and churn rules on larger varied histories against held-out outcomes and document limits.

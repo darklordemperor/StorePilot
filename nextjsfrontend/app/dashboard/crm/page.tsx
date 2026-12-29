@@ -8,6 +8,7 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api, type CrmReport, type SegmentCode } from "@/lib/api";
 import { canManage } from "@/lib/roles";
+import { BenefitsPanel, Campaigns } from "./market";
 import { downloadCsv } from "@/lib/csv";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -102,6 +103,7 @@ function Profile({
               ],
             ]}
           />
+          <BenefitsPanel store={store} id={id} refresh={reload} />
           <h4 className="font-semibold">{t("crmTimeline")}</h4>
           {!data.events.length && <p>—</p>}
           {data.events.map((event, i) => (
@@ -300,6 +302,20 @@ function Checks({ data }: { data: CrmReport }) {
         {t("crmExplain")}
       </p>
       <p className={hint}>{t("crmModel")}</p>
+      <details>
+        <summary className="cursor-pointer font-semibold">
+          {t("mkTrial")}
+        </summary>
+        <p className={hint}>{t("mkTrialNote")}</p>
+        <Metrics
+          rows={[
+            [t("mkMae"), data.alternative.mae],
+            [t("crmSamples"), data.alternative.sample],
+            [t("crmPrecision"), rate(data.alternative.precision)],
+            [t("crmRecall"), rate(data.alternative.recall)],
+          ]}
+        />
+      </details>
       {(!v.samples ||
         Number(v.mae) >= Number(v.baselineMae) ||
         !r.precision ||
@@ -532,7 +548,10 @@ export default function CrmPage() {
       {!canManage(auth?.user.role) ? (
         <p>{t("finForbidden")}</p>
       ) : activeStoreId ? (
-        <Workspace key={activeStoreId} store={activeStoreId} />
+        <div className="space-y-4" key={activeStoreId}>
+          <Campaigns store={activeStoreId} />
+          <Workspace store={activeStoreId} />
+        </div>
       ) : (
         <p>{t("finStore")}</p>
       )}

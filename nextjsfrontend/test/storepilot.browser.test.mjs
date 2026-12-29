@@ -2349,6 +2349,56 @@ test('supply planner reviews a real order and blocks staff', {timeout:90000}, as
   });
 });
 
+test('CRM previews a budget, assigns personal offers, measures and withdraws consent', {timeout:90000},async()=>{
+ await withPage(desktop,async page=>{
+ const {accessToken:token}=await signIn(page,'manager');
+ const {storeId}=(await catalog(token)).branch;
+ const name='Campaign-'+randomUUID().slice(0,8);
+ const customers=[];
+ for(let i=0;i<2;i++){
+ const res=await call('/customers',{token,method:'POST',data:{storeId,name:name+'-'+i}});
+ assert.equal(res.status,201);
+ customers.push(res.body.id);
+ }
+ await page.goto(site+'/dashboard/crm');
+ const main=page.getByRole('main');
+ await main.getByLabel('Find by name').fill(name);
+ await main.getByRole('button',{name:'Apply filters'}).click();
+ await main.getByText(name+'-0',{exact:true}).waitFor();
+ for(let i=0;i<2;i++){
+ const item=main.locator('article').filter({hasText:name+'-'+i});
+ await item.getByRole('button',{name:'View profile'}).click();
+ await item.getByRole('button',{name:'Record customer consent already obtained'}).click();
+ await item.getByRole('button',{name:'Confirm change'}).click();
+ await item.getByRole('button',{name:'Record opt-out'}).waitFor();
+ }
+ await main.getByText(/Campaigns and returns/).first().click();
+ await main.locator('input[name=name]').fill(name);
+ for(const [k,v] of Object.entries({budget:'12',cost:'2',discount:'10',startsAt:'2099-01-01T10:00',endsAt:'2099-01-05T10:00'})){
+ await main.locator('input[name='+k+']').fill(v);
+ }
+ await main.getByRole('button',{name:'Preview audience'}).click();
+ await main.getByText('Reserved budget',{exact:true}).waitFor();
+ await main.getByRole('button',{name:'Confirm and issue codes'}).click();
+ await main.getByRole('heading',{name:name,exact:true}).waitFor();
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await screenshot(page,'crm-campaigns',{fullPage:false});
+ await main.getByRole('button',{name:'Record opt-out'}).click();
+ await main.getByRole('button',{name:'Confirm change'}).click();
+ await main.getByRole('button',{name:'Record customer consent already obtained'}).waitFor();
+ const disabled=await call('/crm/consent',{token,method:'POST',data:{storeId,customerId:customers[0],enabled:false}});
+ assert.equal(disabled.status,201);
+ });
+ await withPage(mobile,async page=>{
+ await signIn(page,'manager','th');
+ await page.goto(site+'/dashboard/crm');
+ await page.getByText(/แคมเปญและผลตอบแทน/).first().click();
+ await page.getByText('ยอดรับส่วนเพิ่ม',{exact:true}).first().waitFor();
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await screenshot(page,'crm-campaign-mobile',{fullPage:false});
+ });
+});
+
 test('CRM manager saves a segment, opens the profile and downloads cohorts while staff is denied', {timeout:90000}, async () => {
   await withPage(desktop, async page => {
     const {accessToken:token}=await signIn(page,'manager');

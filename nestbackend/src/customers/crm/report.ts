@@ -1,4 +1,5 @@
 import { Decimal } from '@prisma/client/runtime/client';
+import { challenger } from './cadence';
 import { HISTORY } from '../../statistics/forecast';
 import { rfmDefaults } from '../../statistics/segments';
 import { cohorts } from './cohort';
@@ -43,35 +44,50 @@ export function segment(visits: Visit[], rules: Rules) {
     ? 'CHAMPION'
     : 'ACTIVE';
 }
-function describe(buyer: Buyer, q: Options, now: Visit[], prior: Visit[]) {
+function describe(
+  buyer: Buyer,
+  q: Options,
+  now: Visit[],
+  prior: Visit[],
+  past: Visit[],
+) {
   return {
     id: buyer.id,
     name: buyer.name,
     ...value(now),
     risk: risk(now),
-    path: [
-      segment(history(buyer.sales, 60), q),
-      segment(prior, q),
-      segment(now, q),
-    ],
+    path: [segment(past, q), segment(prior, q), segment(now, q)],
   };
 }
 export function report(until: string, q: Options) {
   const grid = cohorts(until, q.unit ?? 'month'),
     money = valueTest(),
-    churn = riskTest();
+    churn = riskTest(),
+    alternative = challenger();
   const moves = new Map<string, { from: string; to: string; count: number }>();
-  const ranking: ReturnType<typeof describe>[] = [];
+  const ranking: { row: ReturnType<typeof describe>; sortKey: Decimal }[] = [];
   const limit = q.limit ?? 20,
     offset = q.offset ?? ((q.page ?? 1) - 1) * limit;
   return {
     add(buyer: Buyer) {
-      const now = history(buyer.sales),
-        prior = history(buyer.sales, 30);
+      const now = history(buyer.sales);
+      // Simple sales retain the same money and ordering across all historical cutoffs.
+      const adjusted = buyer.sales.some(
+        (s) => s.cancelled !== null || s.reversals.length > 0,
+      );
+      const at = (days: number) =>
+        adjusted
+          ? history(buyer.sales, days)
+          : now
+              .filter((v) => v.age > days)
+              .map((v) => ({ ...v, age: v.age - days }));
+      const prior = at(30);
       const inCell = grid.add(now, q.cohort, q.column);
-      money.add(history(buyer.sales, 90), now);
+      const training = at(90);
+      const holdout = money.add(training, now);
+      alternative.add(now, prior, training, holdout);
       churn.add(prior, now);
-      const row = describe(buyer, q, now, prior);
+      const row = describe(buyer, q, now, prior, at(60));
       const [, from, to] = row.path,
         key = from + '/' + to;
       if (from !== 'NONE' || to !== 'NONE') {
@@ -85,14 +101,14 @@ export function report(until: string, q: Options) {
         !buyer.name.toLowerCase().includes(q.search.trim().toLowerCase())
       )
         return;
-      ranking.push(row);
+      ranking.push({ row, sortKey: new Decimal(row.forecast ?? 0) });
     },
     result() {
       ranking.sort(
         (a, b) =>
-          Number(b.forecast !== null) - Number(a.forecast !== null) ||
-          new Decimal(b.forecast ?? 0).cmp(a.forecast ?? 0) ||
-          a.id.localeCompare(b.id),
+          Number(b.row.forecast !== null) - Number(a.row.forecast !== null) ||
+          b.sortKey.cmp(a.sortKey) ||
+          a.row.id.localeCompare(b.row.id),
       );
       return {
         until,
@@ -100,8 +116,9 @@ export function report(until: string, q: Options) {
         moves: [...moves.values()],
         valueTest: money.result(),
         riskTest: churn.result(),
+        alternative: alternative.result(),
         count: ranking.length,
-        items: ranking.slice(offset, offset + limit),
+        items: ranking.slice(offset, offset + limit).map((entry) => entry.row),
       };
     },
   };

@@ -143,7 +143,8 @@ export class PromoCodesService {
     }
     assertStoreAccess(user, existing.storeId);
 
-    if (existing.personal) throw new BadRequestException('Campaign codes are immutable');
+    if (existing.personal)
+      throw new BadRequestException('Campaign codes are immutable');
     const nextType = dto.type ?? existing.type;
     const nextValue = dto.value ?? Number(existing.value);
     if (nextType === PromoDiscountType.PERCENTAGE && nextValue > 100) {
@@ -193,7 +194,8 @@ export class PromoCodesService {
       throw new NotFoundException(`Promo code ${id} not found`);
     }
     assertStoreAccess(user, existing.storeId);
-    if (existing.personal) throw new BadRequestException('Campaign codes are immutable');
+    if (existing.personal)
+      throw new BadRequestException('Campaign codes are immutable');
     const deleted = await this.prisma.promoCode.delete({ where: { id } });
     await recordPromoCodeActivity(
       this.prisma,

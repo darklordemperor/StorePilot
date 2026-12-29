@@ -34,6 +34,8 @@ On the supply page, use the [scenario controls, review queue and CSV](docs/perfo
 
 Owners and managers can open `/dashboard/crm` after `npm.cmd run db:deploy` and `npm.cmd run db:generate`. Use `GET /api/crm/profile`, `GET /api/crm/report` and `POST /api/crm/snapshots` for individual profiles, retention analysis and manually saved segment history. See [CRM definitions, backtests and limits](docs/performance/crm-01-05.md) before using model estimates.
 
+CRM also supports product suggestions, loyalty tiers, manual expiry and consent-based campaigns with budget previews and A/B reports under `/api/crm`. Apply the migration and regenerate with Prisma 7.7.0 before use. Creating a campaign assigns personal codes without sending messages. See [campaign policies, scale scripts and validation](docs/performance/crm-06-10.md).
+
 Managers and owners can select **Refunds** and inspect orders by their original sale day using `GET /api/statistics/refund-day?date=2025-03-09&page=1&limit=20`. Owners without an assignment must include `storeId`. Report URLs retain applied dates, store and metric. The dashboard overview charts have keyboard selectors and equivalent tables.
 
 After building both workspaces and installing Playwright Chromium, run `pwsh -File scripts/perf-run.ps1 ux` with Docker running. This checks local screenshots, labels, overflow, bundle size, requests and interaction timings against the [UX budgets and baselines](docs/performance/ux-06-10.md).

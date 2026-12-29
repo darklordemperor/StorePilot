@@ -306,6 +306,168 @@ describeWithDatabase('Store isolation (e2e)', () => {
     ).toMatchObject({ count: 1 });
   });
 
+  it('isolates loyalty, affinity and one-time expiry under concurrent submission', async () => {
+    const s = await createStore('Affinity'),
+      storeId = s.id,
+      customerId = s.customer;
+    const user = await createUser(Role.MANAGER, storeId);
+    const a = await prisma.product.update({
+      where: { id: s.product },
+      data: { categoryId: s.category },
+    });
+    const b = await prisma.product.create({
+      data: {
+        storeId,
+        categoryId: s.category,
+        sku: randomUUID(),
+        name: 'Cup',
+        price: 9,
+      },
+    });
+    const extra = await prisma.product.create({
+      data: { storeId, sku: randomUUID(), name: 'Other', price: 9 },
+    });
+    for (const [i, ids] of [
+      [a.id],
+      [a.id, b.id],
+      [a.id, b.id],
+      [extra.id],
+      [extra.id],
+    ].entries()) {
+      await prisma.salesOrder.create({
+        data: {
+          storeId,
+          customerId: i === 0 ? customerId : null,
+          branchId: s.branch,
+          orderNumber: randomUUID(),
+          completedAt: new Date(),
+          totalAmount: 5,
+          items: {
+            create: ids.map((productId) => ({
+              productId,
+              quantity: 1,
+              unitPrice: 5,
+              lineTotal: 5,
+            })),
+          },
+        },
+      });
+    }
+    await prisma.customerPointEntry.create({
+      data: {
+        customerId,
+        points: 21,
+        type: 'EARN',
+        createdAt: new Date(Date.now() - 366 * 86400000),
+      },
+    });
+    const route = '/crm/benefits?storeId=' + storeId + '&customerId=';
+    await user.send('GET', route + theirs.customer).expect(404);
+    const res = await user.send('GET', route + customerId).expect(200);
+    expect(res.body).toMatchObject({
+      expirable: 21,
+      liability: '21.00',
+      complements: [{ sku: b.sku, lift: 1.6667 }],
+      alternatives: [{ sku: b.sku }],
+    });
+    const expire = () =>
+      user.send('POST', '/crm/expire', { storeId, customerId, expected: 21 });
+    const requests = await Promise.all([expire(), expire()]);
+    expect(requests.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect((await user.send('GET', route + customerId)).body).toMatchObject({
+      balance: 0,
+      expirable: 0,
+    });
+  });
+  it('rechecks audience and consent, reserves personal codes once and measures assigned arms', async () => {
+    const s = await createStore('Marketing'),
+      storeId = s.id;
+    const user = await createUser(Role.MANAGER, storeId);
+    const staff = await createUser(Role.STAFF, storeId);
+    const second = await prisma.customer.create({
+      data: { storeId, name: 'Other' },
+    });
+    const consent = (customerId: string, enabled: boolean) =>
+      user.send('POST', '/crm/consent', { storeId, customerId, enabled });
+    const terms = {
+      storeId,
+      name: 'Offer',
+      budget: 10,
+      cost: 2,
+      discount: 1,
+      segment: 'ALL',
+      startsAt: new Date(Date.now() + 3600000).toISOString(),
+      endsAt: new Date(Date.now() + 7200000).toISOString(),
+    };
+    const preview = () => user.send('POST', '/crm/preview', terms).expect(201);
+    await staff.send('POST', '/crm/preview', terms).expect(403);
+    await consent(theirs.customer, true).expect(404);
+    expect((await preview()).body).toMatchObject({ eligible: 0 });
+    await consent(second.id, true).expect(201);
+    await consent(s.customer, true).expect(201);
+    const p = await preview();
+    expect(p.body).toMatchObject({
+      eligible: 2,
+      treated: 1,
+      control: 1,
+      reserved: '3.00',
+    });
+    const quote = (p.body as { quote: string }).quote;
+    const save = () => user.send('POST', '/crm/campaigns', { ...terms, quote });
+    await consent(second.id, false);
+    await save().expect(409);
+    await consent(second.id, true);
+    await save().expect(201);
+    await save().expect(201);
+    expect(await prisma.promoCode.count({ where: { storeId } })).toBe(1);
+    const { customerId, promoId } = await prisma.crmMember.findFirstOrThrow({
+      where: { campaignId: quote, promoId: { not: null } },
+    });
+    const startsAt = new Date(Date.now() - 60000);
+    const promo = await prisma.promoCode.update({
+      where: { id: promoId! },
+      data: { startsAt },
+    });
+    await prisma.crmCampaign.update({
+      where: { id: quote },
+      data: { startsAt },
+    });
+    await prisma.inventoryStock.update({
+      where: { id: s.stock },
+      data: { quantity: 10 },
+    });
+    const buy = (id: string) =>
+      user.send('POST', '/sales-orders', {
+        orderNumber: randomUUID(),
+        storeId,
+        branchId: s.branch,
+        customerId: id,
+        promoCode: promo.code,
+        items: [{ productId: s.product, quantity: 1 }],
+      });
+    await buy(customerId === second.id ? s.customer : second.id).expect(400);
+    await consent(customerId, false);
+    await buy(customerId).expect(400);
+    await consent(customerId, true);
+    await buy(customerId).expect(201);
+    await buy(customerId).expect(400);
+    const results = await user
+      .send('GET', '/crm/campaigns?storeId=' + storeId)
+      .expect(200);
+    expect(results.body).toMatchObject({
+      items: [
+        {
+          metrics: {
+            treatment: { buyers: 1 },
+            control: { buyers: 0 },
+            spend: '3.00',
+            revenueLift: '4.00',
+          },
+        },
+      ],
+    });
+  });
+
   async function supplyFixture() {
     const shop = await createStore('Supply');
     const manager = await createUser(Role.MANAGER, shop.id);

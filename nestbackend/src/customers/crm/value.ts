@@ -25,7 +25,10 @@ export function history(rows: Sale[], cutoff = 0): Visit[] {
         (row.cancelled !== null && row.cancelled > cutoff)
       )
         return [];
-      let net = new Decimal(row.totalAmount).sub(row.refund),
+      let net =
+          Number(row.refund) === 0
+            ? new Decimal(row.totalAmount)
+            : new Decimal(row.totalAmount).sub(row.refund),
         cost = new Decimal(row.cost);
       for (const r of row.reversals)
         if (r.age <= cutoff && cutoff > 0) {
@@ -34,7 +37,14 @@ export function history(rows: Sale[], cutoff = 0): Visit[] {
         }
       if (!net.gt(0)) return [];
       return [
-        { age: row.age - cutoff, net, profit: withoutTax(net, row).sub(cost) },
+        {
+          age: row.age - cutoff,
+          net,
+          profit: (Number(row.taxAmount) === 0
+            ? net
+            : withoutTax(net, row)
+          ).sub(cost),
+        },
       ];
     })
     .sort((a, b) => a.age - b.age);
@@ -42,7 +52,7 @@ export function history(rows: Sale[], cutoff = 0): Visit[] {
 export function total(visits: Visit[], key: 'net' | 'profit') {
   return visits.reduce((s, v) => s.add(v[key]), new Decimal(0));
 }
-export function value(visits: Visit[]) {
+function projected(visits: Visit[]) {
   const span = visits.at(-1)?.age ?? 0;
   const activeDays = span - (visits[0]?.age ?? 0);
   const recent = visits.filter((v) => v.age <= 90);
@@ -60,13 +70,14 @@ export function value(visits: Visit[]) {
           .div(3)
           .toFixed(2)
       : null;
+  return { activeDays, forecast, baseline: base.toFixed(2) };
+}
+export function value(visits: Visit[]) {
   return {
+    ...projected(visits),
     revenue: total(visits, 'net').toFixed(2),
     profit: total(visits, 'profit').toFixed(2),
     orders: visits.length,
-    activeDays,
-    forecast,
-    baseline: base.toFixed(2),
   };
 }
 export function valueTest() {
@@ -75,7 +86,7 @@ export function valueTest() {
     baseline = new Decimal(0);
   return {
     add(prior: Visit[], current: Visit[]) {
-      const model = value(prior);
+      const model = projected(prior);
       if (model.forecast === null) return;
       const actual = total(
         current.filter((v) => v.age <= 90),
@@ -84,6 +95,7 @@ export function valueTest() {
       error = error.add(actual.sub(model.forecast).abs());
       baseline = baseline.add(actual.sub(model.baseline).abs());
       samples++;
+      return { actual, forecast: model.forecast };
     },
     result: () => ({
       samples,
