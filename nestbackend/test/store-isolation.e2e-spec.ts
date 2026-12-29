@@ -207,6 +207,26 @@ describeWithDatabase('Store isolation (e2e)', () => {
     });
   });
 
+  it('groups tied customers across branches excluding guests and returns',async()=>{
+   const shop=await createStore('Segments');
+   const manager=await createUser(Role.MANAGER,shop.id);
+   const storeId=shop.id;
+   await prisma.store.update({where:{id:storeId},data:{timezone:'UTC'}});
+   const second=await prisma.customer.create({data:{storeId,name:'Second'}});
+   const purchase=(customerId:string|null,days:number,amount:number)=>({
+     storeId,customerId,branchId:shop.otherBranch,orderNumber:randomUUID(),
+     completedAt:new Date(Date.now()-days*86400000),totalAmount:amount,refundedAmount:10
+   });
+   await prisma.salesOrder.createMany({data:[
+    ...[shop.customer,second.id].flatMap(id=>[purchase(id,14,50),purchase(id,20,40),purchase(id,28,40)]),
+    purchase(null,1,500),purchase(shop.customer,2,10),
+    {...purchase(second.id,1,100),status:'REFUNDED'},
+    {...purchase(theirs.customer,3,400),storeId:theirs.id,branchId:theirs.branch}
+   ]});
+   const result=await manager.send('GET','/statistics/forecast?branchId='+shop.branch).expect(200);
+   expect(result.body).toMatchObject({storeSegments:[{segment:'CHAMPION',customers:2,orders:6,retained:'200.00',meanRecency:14}]});
+  });
+
   it('forecasts retained sales and units and deducts only outstanding purchases', async () => {
     const shop = await createStore('Forecast');
     await prisma.product.update({

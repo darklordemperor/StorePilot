@@ -892,7 +892,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Reconcile net sales, historical COGS and allocated costs by SKU, category and branch. Flag unavailable costs and test refund allocation.
 
-### [ ] BI2-07 — Customer segmentation
+### [x] BI2-07 — Customer segmentation
 
 - Acceptance: Compute store-scoped RFM segments from retained purchases with documented thresholds. Exclude anonymous customers and test ties and returns.
 

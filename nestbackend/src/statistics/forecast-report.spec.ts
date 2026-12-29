@@ -93,7 +93,7 @@ it('shares one read snapshot and suppresses orders for dormant products', async 
         { ...item, lastSale: null, units: 0 },
         item,
       ])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     const report = await api.forecast(
       { ...query, limit: 2, leadDays: 8, safetyDays: 0 },
       actor,
@@ -110,7 +110,7 @@ it('shares one read snapshot and suppresses orders for dormant products', async 
         { age: { status: 'DEAD' }, reorder: null },
       ],
     });
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(3);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(4);
   } finally {
     jest.useRealTimers();
   }
