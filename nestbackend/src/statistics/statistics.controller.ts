@@ -14,6 +14,7 @@ import { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 import { StatisticsQueryDto } from './dto/statistics-query.dto';
 import { TaxReportQueryDto } from './dto/tax-report-query.dto';
 import { StatisticsService } from './statistics.service';
+import { RefundDayQueryDto } from './dto/refund-day-query.dto';
 
 @ApiTags('statistics')
 @ApiBearerAuth()
@@ -21,6 +22,32 @@ import { StatisticsService } from './statistics.service';
 @Controller('statistics')
 export class StatisticsController {
   constructor(private readonly statisticsService: StatisticsService) {}
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Get('sales-trends')
+  salesTrends(
+    @Query() query: BranchPerformanceQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.salesTrends({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER, Role.MANAGER)
+  @Get('refund-day')
+  refundDay(
+    @Query() query: RefundDayQueryDto,
+    @CurrentUser() user: CurrentUserType,
+  ) {
+    return this.statisticsService.refundDay({
+      ...query,
+      storeId: resolveTenantStoreId(user, query.storeId),
+    });
+  }
 
   @Get('alerts')
   alerts(

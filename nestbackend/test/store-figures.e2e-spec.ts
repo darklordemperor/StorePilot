@@ -110,6 +110,156 @@ describeWithDatabase('Store figures (e2e)', () => {
       orderBy: { date: 'asc' },
     });
 
+  it('attributes refunds to the local sale day across the spring DST boundary', async () => {
+    const { storeId, sell, refundUnits } = await openStore({
+      timezone: 'America/New_York',
+      currency: 'USD',
+    });
+    const saleAt = async (at: string) => {
+      const sale = await sell();
+      await prisma.salesOrder.update({
+        where: { id: sale.id },
+        data: { completedAt: new Date(at) },
+      });
+      return sale;
+    };
+    await saleAt('2025-03-09T04:59:59.999Z');
+    await refundUnits(await saleAt('2025-03-09T05:00:00Z'));
+    await refundUnits(await saleAt('2025-03-10T03:59:59.999Z'), 2);
+    const cancelled = await saleAt('2025-03-09T12:00:00Z');
+    await orders.update(cancelled.id, { status: 'CANCELLED' }, userId);
+    await saleAt('2025-03-11T04:00:00Z');
+    await refundUnits(await saleAt('2025-03-12T12:00:00Z'), 2);
+    const fullDay = { storeId, startDate: '2025-03-12', endDate: '2025-03-12' };
+    expect((await statistics.salesTrends(fullDay)).current).toMatchObject({
+      net: '0.00',
+      fullRefunds: 1,
+      partialRefunds: 0,
+    });
+    const day = { storeId, date: '2025-03-09', limit: 1 };
+    const first = await statistics.refundDay(day);
+    const second = await statistics.refundDay({ ...day, page: 2 });
+    expect(first.hasMore).toBe(true);
+    expect(second.hasMore).toBe(false);
+    expect([...first.items, ...second.items]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ full: true, amount: '100.00' }),
+        expect.objectContaining({ full: false, amount: '50.00' }),
+      ]),
+    );
+    expect(
+      (await statistics.refundDay({ ...day, date: '2025-03-10' })).items,
+    ).toEqual([]);
+    const report = await statistics.salesTrends({
+      storeId,
+      startDate: '2025-03-09',
+      endDate: '2025-03-10',
+    });
+    expect(report).toMatchObject({
+      storeId,
+      currency: 'USD',
+      timezone: 'America/New_York',
+      current: {
+        orders: 2,
+        gross: '200.00',
+        refunds: '150.00',
+        net: '50.00',
+        netPerOrder: '25.00',
+        refundPct: '75.00',
+        partialRefunds: 1,
+        fullRefunds: 1,
+      },
+      previous: {
+        startDate: '2025-03-07',
+        endDate: '2025-03-08',
+        orders: 1,
+        net: '100.00',
+      },
+      netChange: '-50.00',
+      netChangePct: '-50.00',
+      series: [
+        { date: '2025-03-09', net: '50.00' },
+        { date: '2025-03-10', orders: 0, net: '0.00', netPerOrder: null },
+      ],
+    });
+  });
+
+  it('reconciles discounted retained products, unique buyers and idle branches', async () => {
+    const { storeId, branchId, productId, sell, refundUnits } =
+      await openStore();
+    const idle = await prisma.branch.create({
+      data: { storeId, name: 'Idle' },
+    });
+    const tea = await prisma.product.create({
+      data: { storeId, name: 'Tea', sku: randomUUID(), price: 25 },
+    });
+    await prisma.inventoryStock.create({
+      data: { branchId, productId: tea.id, quantity: 50 },
+    });
+    const buyer = async () =>
+      (
+        await prisma.customer.create({
+          data: { storeId, name: 'Private buyer' },
+        })
+      ).id;
+    const returning = await buyer(),
+      first = await buyer(),
+      refunded = await buyer();
+    const at = async (extra: Record<string, unknown>, day = '10') => {
+      const order = await sell(extra);
+      await prisma.salesOrder.update({
+        where: { id: order.id },
+        data: { completedAt: new Date('2025-02-' + day + 'T06:00:00Z') },
+      });
+      return order;
+    };
+    await at({ customerId: returning }, '01');
+    await at({ customerId: returning });
+    await at({ customerId: first });
+    await at({ customerId: first });
+    await refundUnits(await at({ customerId: refunded }), 2);
+    const mixed = await at({
+      discountAmount: 15,
+      items: [
+        { productId, quantity: 2 },
+        { productId: tea.id, quantity: 2 },
+      ],
+    });
+    const beans = mixed.items.find((i) => i.productId === productId)!;
+    await orders.refund(
+      mixed.id,
+      {
+        refundId: randomUUID(),
+        items: [{ salesOrderItemId: beans.id, quantity: 1 }],
+      },
+      userId,
+    );
+    const report = await statistics.salesTrends({
+      storeId,
+      startDate: '2025-02-10',
+      endDate: '2025-02-10',
+    });
+    expect(report.current.net).toBe('390.00');
+    expect(report.unallocatedNet).toBe('0.00');
+    expect(report.bySales).toMatchObject([
+      { id: productId, units: 7, net: '345.00' },
+      { id: tea.id, units: 2, net: '45.00' },
+    ]);
+    expect(report.byUnits).toEqual(report.bySales);
+    expect(report.customers).toEqual({
+      newBuyers: 1,
+      returningBuyers: 1,
+      guestOrders: 1,
+      guestNet: '90.00',
+      identifiedNet: '300.00',
+    });
+    expect(JSON.stringify(report)).not.toContain('Private buyer');
+    expect(report.branches).toMatchObject([
+      { id: idle.id, current: '0.00', previous: '0.00' },
+      { id: branchId, current: '390.00', orders: 5 },
+    ]);
+  });
+
   describe('daily totals', () => {
     it('rebuilds the same totals from the orders as the sales saved', async () => {
       const { storeId, sell, refundUnits } = await openStore();

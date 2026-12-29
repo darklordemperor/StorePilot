@@ -1,0 +1,1229 @@
+[
+  {
+    "days": 1,
+    "coldP95": 164.5,
+    "warmP95": 54.01,
+    "bytes": 1594,
+    "cold": [
+      {
+        "ms": 159.69,
+        "bytes": 1594
+      },
+      {
+        "ms": 164.5,
+        "bytes": 1594
+      },
+      {
+        "ms": 135.96,
+        "bytes": 1594
+      },
+      {
+        "ms": 162.7,
+        "bytes": 1594
+      },
+      {
+        "ms": 123.05,
+        "bytes": 1594
+      },
+      {
+        "ms": 160.84,
+        "bytes": 1594
+      },
+      {
+        "ms": 116.7,
+        "bytes": 1594
+      },
+      {
+        "ms": 187.11,
+        "bytes": 1594
+      },
+      {
+        "ms": 132.48,
+        "bytes": 1594
+      },
+      {
+        "ms": 102.83,
+        "bytes": 1594
+      },
+      {
+        "ms": 119.4,
+        "bytes": 1594
+      },
+      {
+        "ms": 99.23,
+        "bytes": 1594
+      },
+      {
+        "ms": 119.08,
+        "bytes": 1594
+      },
+      {
+        "ms": 82.42,
+        "bytes": 1594
+      },
+      {
+        "ms": 73.81,
+        "bytes": 1594
+      },
+      {
+        "ms": 75.48,
+        "bytes": 1594
+      },
+      {
+        "ms": 62.46,
+        "bytes": 1594
+      },
+      {
+        "ms": 90.18,
+        "bytes": 1594
+      },
+      {
+        "ms": 77.15,
+        "bytes": 1594
+      },
+      {
+        "ms": 76.75,
+        "bytes": 1594
+      }
+    ],
+    "warm": [
+      {
+        "ms": 38.43,
+        "bytes": 1594
+      },
+      {
+        "ms": 38.84,
+        "bytes": 1594
+      },
+      {
+        "ms": 39.41,
+        "bytes": 1594
+      },
+      {
+        "ms": 31,
+        "bytes": 1594
+      },
+      {
+        "ms": 40.03,
+        "bytes": 1594
+      },
+      {
+        "ms": 25.86,
+        "bytes": 1594
+      },
+      {
+        "ms": 43.44,
+        "bytes": 1594
+      },
+      {
+        "ms": 31.86,
+        "bytes": 1594
+      },
+      {
+        "ms": 43.7,
+        "bytes": 1594
+      },
+      {
+        "ms": 29.61,
+        "bytes": 1594
+      },
+      {
+        "ms": 30.29,
+        "bytes": 1594
+      },
+      {
+        "ms": 35.77,
+        "bytes": 1594
+      },
+      {
+        "ms": 41.57,
+        "bytes": 1594
+      },
+      {
+        "ms": 37.08,
+        "bytes": 1594
+      },
+      {
+        "ms": 44.8,
+        "bytes": 1594
+      },
+      {
+        "ms": 39.94,
+        "bytes": 1594
+      },
+      {
+        "ms": 40.29,
+        "bytes": 1594
+      },
+      {
+        "ms": 44.21,
+        "bytes": 1594
+      },
+      {
+        "ms": 47.18,
+        "bytes": 1594
+      },
+      {
+        "ms": 50.97,
+        "bytes": 1594
+      },
+      {
+        "ms": 42.02,
+        "bytes": 1594
+      },
+      {
+        "ms": 40.39,
+        "bytes": 1594
+      },
+      {
+        "ms": 29.91,
+        "bytes": 1594
+      },
+      {
+        "ms": 33.83,
+        "bytes": 1594
+      },
+      {
+        "ms": 57.85,
+        "bytes": 1594
+      },
+      {
+        "ms": 35.79,
+        "bytes": 1594
+      },
+      {
+        "ms": 41.73,
+        "bytes": 1594
+      },
+      {
+        "ms": 29.27,
+        "bytes": 1594
+      },
+      {
+        "ms": 33.82,
+        "bytes": 1594
+      },
+      {
+        "ms": 30.48,
+        "bytes": 1594
+      },
+      {
+        "ms": 34.37,
+        "bytes": 1594
+      },
+      {
+        "ms": 29.25,
+        "bytes": 1594
+      },
+      {
+        "ms": 44.79,
+        "bytes": 1594
+      },
+      {
+        "ms": 31.2,
+        "bytes": 1594
+      },
+      {
+        "ms": 35.95,
+        "bytes": 1594
+      },
+      {
+        "ms": 36.03,
+        "bytes": 1594
+      },
+      {
+        "ms": 39.96,
+        "bytes": 1594
+      },
+      {
+        "ms": 41.01,
+        "bytes": 1594
+      },
+      {
+        "ms": 54.01,
+        "bytes": 1594
+      },
+      {
+        "ms": 67.59,
+        "bytes": 1594
+      }
+    ],
+    "plans": {
+      "daily": [
+        "HashAggregate  (cost=166.12..167.74 rows=59 width=108) (actual time=2.293..2.299 rows=2 loops=1)",
+        "  Group Key: to_char((\"completedAt\" AT TIME ZONE 'UTC'::text), 'YYYY-MM-DD'::text)",
+        "  Batches: 1  Memory Usage: 24kB",
+        "  Buffers: shared hit=92",
+        "  ->  Seq Scan on \"SalesOrder\"  (cost=0.00..164.37 rows=70 width=44) (actual time=0.125..2.217 rows=40 loops=1)",
+        "        Filter: ((status = ANY ('{COMPLETED,REFUNDED}'::\"SalesOrderStatus\"[])) AND (\"completedAt\" >= '2025-06-29 00:00:00+00'::timestamp with time zone) AND (\"completedAt\" < '2025-07-01 00:00:00+00'::timestamp with time zone) AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text))",
+        "        Rows Removed by Filter: 3561",
+        "        Buffers: shared hit=92",
+        "Planning:",
+        "  Buffers: shared hit=152",
+        "Planning Time: 3.088 ms",
+        "Execution Time: 2.398 ms"
+      ],
+      "breakdown": [
+        "Aggregate  (cost=473.26..473.29 rows=1 width=160) (actual time=11.266..11.305 rows=1 loops=1)",
+        "  Buffers: shared hit=227",
+        "  CTE sales",
+        "    ->  Seq Scan on \"SalesOrder\"  (cost=0.00..164.72 rows=70 width=80) (actual time=0.029..1.829 rows=40 loops=1)",
+        "          Filter: ((status = ANY ('{COMPLETED,REFUNDED}'::\"SalesOrderStatus\"[])) AND (\"completedAt\" >= '2025-06-29 00:00:00+00'::timestamp with time zone) AND (\"completedAt\" < '2025-07-01 00:00:00+00'::timestamp with time zone) AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text))",
+        "          Rows Removed by Filter: 3561",
+        "          Buffers: shared hit=92",
+        "  CTE period",
+        "    ->  CTE Scan on sales  (cost=0.00..1.40 rows=35 width=130) (actual time=0.039..1.891 rows=20 loops=1)",
+        "          Filter: recent",
+        "          Rows Removed by Filter: 20",
+        "          Buffers: shared hit=92",
+        "  CTE classified",
+        "    ->  Subquery Scan on b  (cost=0.82..113.27 rows=12 width=1) (actual time=0.162..2.193 rows=15 loops=1)",
+        "          Buffers: shared hit=60",
+        "          ->  HashAggregate  (cost=0.82..0.94 rows=12 width=32) (actual time=0.038..0.092 rows=15 loops=1)",
+        "                Group Key: period_1.\"customerId\"",
+        "                Batches: 1  Memory Usage: 24kB",
+        "                ->  CTE Scan on period period_1  (cost=0.00..0.79 rows=12 width=32) (actual time=0.005..0.018 rows=15 loops=1)",
+        "                      Filter: ((\"customerId\" IS NOT NULL) AND (net > '0'::numeric))",
+        "                      Rows Removed by Filter: 5",
+        "          SubPlan 3",
+        "            ->  Bitmap Heap Scan on \"SalesOrder\" p  (cost=4.69..88.77 rows=18 width=0) (actual time=0.111..0.111 rows=1 loops=15)",
+        "                  Recheck Cond: (\"customerId\" = b.\"customerId\")",
+        "                  Filter: ((\"completedAt\" < '2025-06-30 00:00:00+00'::timestamp with time zone) AND (\"totalAmount\" > \"refundedAmount\") AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text) AND (status = 'COMPLETED'::\"SalesOrderStatus\"))",
+        "                  Rows Removed by Filter: 1",
+        "                  Heap Blocks: exact=30",
+        "                  Buffers: shared hit=60",
+        "                  ->  Bitmap Index Scan on \"SalesOrder_customerId_idx\"  (cost=0.00..4.69 rows=54 width=0) (actual time=0.053..0.053 rows=60 loops=15)",
+        "                        Index Cond: (\"customerId\" = b.\"customerId\")",
+        "                        Buffers: shared hit=30",
+        "  CTE products",
+        "    ->  GroupAggregate  (cost=177.45..177.50 rows=1 width=104) (actual time=6.141..6.215 rows=2 loops=1)",
+        "          Group Key: p_1.id",
+        "          Buffers: shared hit=70",
+        "          ->  Sort  (cost=177.45..177.46 rows=1 width=196) (actual time=6.077..6.091 rows=40 loops=1)",
+        "                Sort Key: p_1.id",
+        "                Sort Method: quicksort  Memory: 27kB",
+        "                Buffers: shared hit=70",
+        "                ->  Nested Loop  (cost=168.41..177.44 rows=1 width=196) (actual time=4.135..6.018 rows=40 loops=1)",
+        "                      Join Filter: (p_1.id = i.\"productId\")",
+        "                      Rows Removed by Join Filter: 40",
+        "                      Buffers: shared hit=70",
+        "                      ->  Index Scan using \"Product_storeId_archivedAt_name_idx\" on \"Product\" p_1  (cost=0.14..8.16 rows=1 width=64) (actual time=0.029..0.042 rows=2 loops=1)",
+        "                            Index Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                            Buffers: shared hit=2",
+        "                      ->  WindowAgg  (cost=168.26..169.01 rows=12 width=174) (actual time=2.063..2.959 rows=40 loops=2)",
+        "                            Buffers: shared hit=68",
+        "                            ->  WindowAgg  (cost=168.26..168.62 rows=12 width=119) (actual time=2.010..2.227 rows=40 loops=2)",
+        "                                  Buffers: shared hit=68",
+        "                                  ->  Sort  (cost=168.26..168.29 rows=12 width=87) (actual time=1.983..1.999 rows=40 loops=2)",
+        "                                        Sort Key: s.id, i.\"productId\", i.id",
+        "                                        Sort Method: quicksort  Memory: 27kB",
+        "                                        Buffers: shared hit=68",
+        "                                        ->  Hash Join  (cost=0.93..168.05 rows=12 width=87) (actual time=0.108..3.874 rows=40 loops=1)",
+        "                                              Hash Cond: (i.\"salesOrderId\" = s.id)",
+        "                                              Buffers: shared hit=68",
+        "                                              ->  Seq Scan on \"SalesOrderItem\" i  (cost=0.00..158.00 rows=2400 width=28) (actual time=0.011..2.369 rows=7200 loops=1)",
+        "                                                    Filter: (quantity > \"refundedQuantity\")",
+        "                                                    Buffers: shared hit=68",
+        "                                              ->  Hash  (cost=0.70..0.70 rows=18 width=64) (actual time=0.035..0.036 rows=20 loops=1)",
+        "                                                    Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+        "                                                    ->  CTE Scan on period s  (cost=0.00..0.70 rows=18 width=64) (actual time=0.004..0.013 rows=20 loops=1)",
+        "                                                          Filter: retained",
+        "  CTE ranked",
+        "    ->  WindowAgg  (cost=0.87..0.91 rows=1 width=184) (actual time=6.309..6.320 rows=2 loops=1)",
+        "          Buffers: shared hit=70",
+        "          InitPlan 7 (returns $6)",
+        "            ->  Aggregate  (cost=0.79..0.80 rows=1 width=32) (actual time=0.018..0.020 rows=1 loops=1)",
+        "                  ->  CTE Scan on period period_2  (cost=0.00..0.70 rows=35 width=32) (actual time=0.001..0.006 rows=20 loops=1)",
+        "          ->  Sort  (cost=0.07..0.07 rows=1 width=112) (actual time=6.275..6.278 rows=2 loops=1)",
+        "                Sort Key: products.amount DESC, products.units DESC, products.id",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=70",
+        "                ->  WindowAgg  (cost=0.03..0.06 rows=1 width=112) (actual time=6.242..6.247 rows=2 loops=1)",
+        "                      Buffers: shared hit=70",
+        "                      ->  Sort  (cost=0.03..0.04 rows=1 width=104) (actual time=6.236..6.237 rows=2 loops=1)",
+        "                            Sort Key: products.units DESC, products.amount DESC, products.id",
+        "                            Sort Method: quicksort  Memory: 25kB",
+        "                            Buffers: shared hit=70",
+        "                            ->  CTE Scan on products  (cost=0.00..0.02 rows=1 width=104) (actual time=6.146..6.214 rows=2 loops=1)",
+        "                                  Buffers: shared hit=70",
+        "  InitPlan 9 (returns $8)",
+        "    ->  Aggregate  (cost=0.05..0.06 rows=1 width=32) (actual time=6.556..6.557 rows=1 loops=1)",
+        "          Buffers: shared hit=73",
+        "          ->  Sort  (cost=0.03..0.04 rows=1 width=40) (actual time=6.456..6.458 rows=2 loops=1)",
+        "                Sort Key: r.sr",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=73",
+        "                ->  CTE Scan on ranked r  (cost=0.00..0.02 rows=1 width=40) (actual time=6.328..6.337 rows=2 loops=1)",
+        "                      Filter: (sr <= 10)",
+        "                      Buffers: shared hit=70",
+        "  InitPlan 10 (returns $9)",
+        "    ->  Aggregate  (cost=0.05..0.06 rows=1 width=32) (actual time=0.085..0.087 rows=1 loops=1)",
+        "          ->  Sort  (cost=0.03..0.04 rows=1 width=40) (actual time=0.045..0.046 rows=2 loops=1)",
+        "                Sort Key: r_1.ur",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                ->  CTE Scan on ranked r_1  (cost=0.00..0.02 rows=1 width=40) (actual time=0.007..0.009 rows=2 loops=1)",
+        "                      Filter: (ur <= 10)",
+        "  InitPlan 11 (returns $10)",
+        "    ->  Aggregate  (cost=0.02..0.04 rows=1 width=32) (actual time=0.008..0.010 rows=1 loops=1)",
+        "          ->  CTE Scan on products products_1  (cost=0.00..0.02 rows=1 width=32) (actual time=0.001..0.002 rows=2 loops=1)",
+        "  InitPlan 12 (returns $11)",
+        "    ->  Aggregate  (cost=13.79..13.80 rows=1 width=32) (actual time=0.381..0.387 rows=1 loops=1)",
+        "          Buffers: shared hit=2",
+        "          ->  Sort  (cost=13.75..13.75 rows=2 width=144) (actual time=0.203..0.211 rows=3 loops=1)",
+        "                Sort Key: b_1.name, b_1.id",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=2",
+        "                ->  Hash Right Join  (cost=11.80..13.74 rows=2 width=144) (actual time=0.153..0.165 rows=3 loops=1)",
+        "                      Hash Cond: (sales_1.\"branchId\" = b_1.id)",
+        "                      Buffers: shared hit=2",
+        "                      ->  HashAggregate  (cost=2.27..3.33 rows=70 width=112) (actual time=0.064..0.068 rows=2 loops=1)",
+        "                            Group Key: sales_1.\"branchId\"",
+        "                            Batches: 1  Memory Usage: 24kB",
+        "                            ->  CTE Scan on sales sales_1  (cost=0.00..1.40 rows=70 width=65) (actual time=0.001..0.011 rows=40 loops=1)",
+        "                      ->  Hash  (cost=9.50..9.50 rows=2 width=64) (actual time=0.054..0.056 rows=3 loops=1)",
+        "                            Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+        "                            Buffers: shared hit=2",
+        "                            ->  Bitmap Heap Scan on \"Branch\" b_1  (cost=4.16..9.50 rows=2 width=64) (actual time=0.035..0.039 rows=3 loops=1)",
+        "                                  Recheck Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                  Heap Blocks: exact=1",
+        "                                  Buffers: shared hit=2",
+        "                                  ->  Bitmap Index Scan on \"Branch_storeId_idx\"  (cost=0.00..4.16 rows=2 width=0) (actual time=0.024..0.025 rows=3 loops=1)",
+        "                                        Index Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                        Buffers: shared hit=1",
+        "  InitPlan 13 (returns $12)",
+        "    ->  Aggregate  (cost=0.26..0.27 rows=1 width=8) (actual time=2.224..2.225 rows=1 loops=1)",
+        "          Buffers: shared hit=60",
+        "          ->  CTE Scan on classified  (cost=0.00..0.24 rows=6 width=0) (actual time=2.219..2.219 rows=0 loops=1)",
+        "                Filter: (NOT prior_purchase)",
+        "                Rows Removed by Filter: 15",
+        "                Buffers: shared hit=60",
+        "  InitPlan 14 (returns $13)",
+        "    ->  Aggregate  (cost=0.26..0.27 rows=1 width=8) (actual time=0.014..0.015 rows=1 loops=1)",
+        "          ->  CTE Scan on classified classified_1  (cost=0.00..0.24 rows=6 width=0) (actual time=0.002..0.007 rows=15 loops=1)",
+        "                Filter: prior_purchase",
+        "  ->  CTE Scan on period  (cost=0.00..0.70 rows=35 width=64) (actual time=0.042..1.904 rows=20 loops=1)",
+        "        Buffers: shared hit=92",
+        "Planning:",
+        "  Buffers: shared hit=111",
+        "Planning Time: 4.925 ms",
+        "Execution Time: 13.036 ms"
+      ]
+    }
+  },
+  {
+    "days": 30,
+    "coldP95": 110.42,
+    "warmP95": 115.05,
+    "bytes": 6390,
+    "cold": [
+      {
+        "ms": 110.42,
+        "bytes": 6390
+      },
+      {
+        "ms": 82.25,
+        "bytes": 6390
+      },
+      {
+        "ms": 85.14,
+        "bytes": 6390
+      },
+      {
+        "ms": 95.43,
+        "bytes": 6390
+      },
+      {
+        "ms": 84.01,
+        "bytes": 6390
+      },
+      {
+        "ms": 91.59,
+        "bytes": 6390
+      },
+      {
+        "ms": 92.01,
+        "bytes": 6390
+      },
+      {
+        "ms": 80.02,
+        "bytes": 6390
+      },
+      {
+        "ms": 89.49,
+        "bytes": 6390
+      },
+      {
+        "ms": 85.92,
+        "bytes": 6390
+      },
+      {
+        "ms": 96.3,
+        "bytes": 6390
+      },
+      {
+        "ms": 87.46,
+        "bytes": 6390
+      },
+      {
+        "ms": 86.99,
+        "bytes": 6390
+      },
+      {
+        "ms": 116.75,
+        "bytes": 6390
+      },
+      {
+        "ms": 93.17,
+        "bytes": 6390
+      },
+      {
+        "ms": 93.39,
+        "bytes": 6390
+      },
+      {
+        "ms": 85.3,
+        "bytes": 6390
+      },
+      {
+        "ms": 109.17,
+        "bytes": 6390
+      },
+      {
+        "ms": 105.45,
+        "bytes": 6390
+      },
+      {
+        "ms": 99.59,
+        "bytes": 6390
+      }
+    ],
+    "warm": [
+      {
+        "ms": 54.89,
+        "bytes": 6390
+      },
+      {
+        "ms": 71.24,
+        "bytes": 6390
+      },
+      {
+        "ms": 50.12,
+        "bytes": 6390
+      },
+      {
+        "ms": 64.23,
+        "bytes": 6390
+      },
+      {
+        "ms": 49.96,
+        "bytes": 6390
+      },
+      {
+        "ms": 56.01,
+        "bytes": 6390
+      },
+      {
+        "ms": 55.2,
+        "bytes": 6390
+      },
+      {
+        "ms": 87.38,
+        "bytes": 6390
+      },
+      {
+        "ms": 56.72,
+        "bytes": 6390
+      },
+      {
+        "ms": 62.38,
+        "bytes": 6390
+      },
+      {
+        "ms": 58.62,
+        "bytes": 6390
+      },
+      {
+        "ms": 64.03,
+        "bytes": 6390
+      },
+      {
+        "ms": 55.86,
+        "bytes": 6390
+      },
+      {
+        "ms": 64.73,
+        "bytes": 6390
+      },
+      {
+        "ms": 58.3,
+        "bytes": 6390
+      },
+      {
+        "ms": 58.92,
+        "bytes": 6390
+      },
+      {
+        "ms": 51.2,
+        "bytes": 6390
+      },
+      {
+        "ms": 66.21,
+        "bytes": 6390
+      },
+      {
+        "ms": 52.41,
+        "bytes": 6390
+      },
+      {
+        "ms": 54.99,
+        "bytes": 6390
+      },
+      {
+        "ms": 58.4,
+        "bytes": 6390
+      },
+      {
+        "ms": 62.36,
+        "bytes": 6390
+      },
+      {
+        "ms": 56.08,
+        "bytes": 6390
+      },
+      {
+        "ms": 46.39,
+        "bytes": 6390
+      },
+      {
+        "ms": 51.74,
+        "bytes": 6390
+      },
+      {
+        "ms": 63.43,
+        "bytes": 6390
+      },
+      {
+        "ms": 56.43,
+        "bytes": 6390
+      },
+      {
+        "ms": 60.1,
+        "bytes": 6390
+      },
+      {
+        "ms": 61.72,
+        "bytes": 6390
+      },
+      {
+        "ms": 90.54,
+        "bytes": 6390
+      },
+      {
+        "ms": 115.05,
+        "bytes": 6390
+      },
+      {
+        "ms": 122.39,
+        "bytes": 6390
+      },
+      {
+        "ms": 129.69,
+        "bytes": 6390
+      },
+      {
+        "ms": 68.61,
+        "bytes": 6390
+      },
+      {
+        "ms": 64.52,
+        "bytes": 6390
+      },
+      {
+        "ms": 60.92,
+        "bytes": 6390
+      },
+      {
+        "ms": 66.26,
+        "bytes": 6390
+      },
+      {
+        "ms": 56.52,
+        "bytes": 6390
+      },
+      {
+        "ms": 44.64,
+        "bytes": 6390
+      },
+      {
+        "ms": 59.62,
+        "bytes": 6390
+      }
+    ],
+    "plans": {
+      "daily": [
+        "HashAggregate  (cost=200.92..205.90 rows=181 width=108) (actual time=2.525..2.554 rows=60 loops=1)",
+        "  Group Key: to_char((\"completedAt\" AT TIME ZONE 'UTC'::text), 'YYYY-MM-DD'::text)",
+        "  Batches: 1  Memory Usage: 96kB",
+        "  Buffers: shared hit=92",
+        "  ->  Seq Scan on \"SalesOrder\"  (cost=0.00..170.17 rows=1230 width=44) (actual time=0.034..1.883 rows=1200 loops=1)",
+        "        Filter: ((status = ANY ('{COMPLETED,REFUNDED}'::\"SalesOrderStatus\"[])) AND (\"completedAt\" >= '2025-05-02 00:00:00+00'::timestamp with time zone) AND (\"completedAt\" < '2025-07-01 00:00:00+00'::timestamp with time zone) AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text))",
+        "        Rows Removed by Filter: 2401",
+        "        Buffers: shared hit=92",
+        "Planning Time: 0.364 ms",
+        "Execution Time: 2.688 ms"
+      ],
+      "breakdown": [
+        "Aggregate  (cost=2003.66..2003.68 rows=1 width=160) (actual time=20.346..20.370 rows=1 loops=1)",
+        "  Buffers: shared hit=258",
+        "  CTE sales",
+        "    ->  Seq Scan on \"SalesOrder\"  (cost=0.00..176.32 rows=1230 width=80) (actual time=0.021..1.533 rows=1200 loops=1)",
+        "          Filter: ((status = ANY ('{COMPLETED,REFUNDED}'::\"SalesOrderStatus\"[])) AND (\"completedAt\" >= '2025-05-02 00:00:00+00'::timestamp with time zone) AND (\"completedAt\" < '2025-07-01 00:00:00+00'::timestamp with time zone) AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text))",
+        "          Rows Removed by Filter: 2401",
+        "          Buffers: shared hit=92",
+        "  CTE period",
+        "    ->  CTE Scan on sales  (cost=0.00..24.60 rows=615 width=130) (actual time=0.024..2.353 rows=600 loops=1)",
+        "          Filter: recent",
+        "          Rows Removed by Filter: 600",
+        "          Buffers: shared hit=92",
+        "  CTE classified",
+        "    ->  Subquery Scan on b  (cost=14.35..1477.54 rows=142 width=1) (actual time=2.468..2.492 rows=50 loops=1)",
+        "          Buffers: shared hit=92",
+        "          ->  HashAggregate  (cost=14.35..15.77 rows=142 width=32) (actual time=0.193..0.203 rows=50 loops=1)",
+        "                Group Key: period_1.\"customerId\"",
+        "                Batches: 1  Memory Usage: 40kB",
+        "                ->  CTE Scan on period period_1  (cost=0.00..13.84 rows=204 width=32) (actual time=0.002..0.105 rows=450 loops=1)",
+        "                      Filter: ((\"customerId\" IS NOT NULL) AND (net > '0'::numeric))",
+        "                      Rows Removed by Filter: 150",
+        "          SubPlan 4",
+        "            ->  Seq Scan on \"SalesOrder\" p  (cost=0.00..164.02 rows=990 width=3) (actual time=0.141..1.639 rows=3000 loops=1)",
+        "                  Filter: ((\"completedAt\" < '2025-06-01 00:00:00+00'::timestamp with time zone) AND (\"totalAmount\" > \"refundedAmount\") AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text) AND (status = 'COMPLETED'::\"SalesOrderStatus\"))",
+        "                  Rows Removed by Filter: 601",
+        "                  Buffers: shared hit=92",
+        "  CTE products",
+        "    ->  GroupAggregate  (cost=232.95..233.00 rows=1 width=104) (actual time=12.768..13.839 rows=2 loops=1)",
+        "          Group Key: p_1.id",
+        "          Buffers: shared hit=72",
+        "          ->  Sort  (cost=232.95..232.95 rows=1 width=196) (actual time=11.795..11.933 rows=1200 loops=1)",
+        "                Sort Key: p_1.id",
+        "                Sort Method: quicksort  Memory: 124kB",
+        "                Buffers: shared hit=72",
+        "                ->  Nested Loop  (cost=211.92..232.94 rows=1 width=196) (actual time=5.553..11.093 rows=1200 loops=1)",
+        "                      Buffers: shared hit=72",
+        "                      ->  WindowAgg  (cost=211.76..224.57 rows=205 width=174) (actual time=5.514..10.270 rows=1200 loops=1)",
+        "                            Buffers: shared hit=68",
+        "                            ->  WindowAgg  (cost=211.76..217.91 rows=205 width=119) (actual time=5.497..7.955 rows=1200 loops=1)",
+        "                                  Buffers: shared hit=68",
+        "                                  ->  Sort  (cost=211.76..212.27 rows=205 width=87) (actual time=5.476..5.609 rows=1200 loops=1)",
+        "                                        Sort Key: s.id, i.\"productId\", i.id",
+        "                                        Sort Method: quicksort  Memory: 123kB",
+        "                                        Buffers: shared hit=68",
+        "                                        ->  Hash Join  (cost=188.00..203.89 rows=205 width=87) (actual time=3.729..4.147 rows=1200 loops=1)",
+        "                                              Hash Cond: (s.id = i.\"salesOrderId\")",
+        "                                              Buffers: shared hit=68",
+        "                                              ->  CTE Scan on period s  (cost=0.00..12.30 rows=308 width=64) (actual time=0.002..0.100 rows=600 loops=1)",
+        "                                                    Filter: retained",
+        "                                              ->  Hash  (cost=158.00..158.00 rows=2400 width=28) (actual time=3.672..3.673 rows=7200 loops=1)",
+        "                                                    Buckets: 8192 (originally 4096)  Batches: 1 (originally 1)  Memory Usage: 505kB",
+        "                                                    Buffers: shared hit=68",
+        "                                                    ->  Seq Scan on \"SalesOrderItem\" i  (cost=0.00..158.00 rows=2400 width=28) (actual time=0.020..1.291 rows=7200 loops=1)",
+        "                                                          Filter: (quantity > \"refundedQuantity\")",
+        "                                                          Buffers: shared hit=68",
+        "                      ->  Memoize  (cost=0.15..0.41 rows=1 width=64) (actual time=0.000..0.000 rows=1 loops=1200)",
+        "                            Cache Key: i.\"productId\"",
+        "                            Cache Mode: logical",
+        "                            Hits: 1198  Misses: 2  Evictions: 0  Overflows: 0  Memory Usage: 1kB",
+        "                            Buffers: shared hit=4",
+        "                            ->  Index Scan using \"Product_pkey\" on \"Product\" p_1  (cost=0.14..0.40 rows=1 width=64) (actual time=0.016..0.016 rows=1 loops=2)",
+        "                                  Index Cond: (id = i.\"productId\")",
+        "                                  Filter: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                  Buffers: shared hit=4",
+        "  CTE ranked",
+        "    ->  WindowAgg  (cost=13.91..13.96 rows=1 width=184) (actual time=14.111..14.118 rows=2 loops=1)",
+        "          Buffers: shared hit=72",
+        "          InitPlan 7 (returns $7)",
+        "            ->  Aggregate  (cost=13.84..13.85 rows=1 width=32) (actual time=0.200..0.201 rows=1 loops=1)",
+        "                  ->  CTE Scan on period period_2  (cost=0.00..12.30 rows=615 width=32) (actual time=0.001..0.074 rows=600 loops=1)",
+        "          ->  Sort  (cost=0.07..0.07 rows=1 width=112) (actual time=13.899..13.902 rows=2 loops=1)",
+        "                Sort Key: products.amount DESC, products.units DESC, products.id",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=72",
+        "                ->  WindowAgg  (cost=0.03..0.06 rows=1 width=112) (actual time=13.869..13.873 rows=2 loops=1)",
+        "                      Buffers: shared hit=72",
+        "                      ->  Sort  (cost=0.03..0.04 rows=1 width=104) (actual time=13.862..13.863 rows=2 loops=1)",
+        "                            Sort Key: products.units DESC, products.amount DESC, products.id",
+        "                            Sort Method: quicksort  Memory: 25kB",
+        "                            Buffers: shared hit=72",
+        "                            ->  CTE Scan on products  (cost=0.00..0.02 rows=1 width=104) (actual time=12.773..13.842 rows=2 loops=1)",
+        "                                  Buffers: shared hit=72",
+        "  InitPlan 9 (returns $9)",
+        "    ->  Aggregate  (cost=0.05..0.06 rows=1 width=32) (actual time=14.227..14.228 rows=1 loops=1)",
+        "          Buffers: shared hit=72",
+        "          ->  Sort  (cost=0.03..0.04 rows=1 width=40) (actual time=14.167..14.168 rows=2 loops=1)",
+        "                Sort Key: r.sr",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=72",
+        "                ->  CTE Scan on ranked r  (cost=0.00..0.02 rows=1 width=40) (actual time=14.124..14.129 rows=2 loops=1)",
+        "                      Filter: (sr <= 10)",
+        "                      Buffers: shared hit=72",
+        "  InitPlan 10 (returns $10)",
+        "    ->  Aggregate  (cost=0.05..0.06 rows=1 width=32) (actual time=0.067..0.068 rows=1 loops=1)",
+        "          ->  Sort  (cost=0.03..0.04 rows=1 width=40) (actual time=0.034..0.035 rows=2 loops=1)",
+        "                Sort Key: r_1.ur",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                ->  CTE Scan on ranked r_1  (cost=0.00..0.02 rows=1 width=40) (actual time=0.006..0.008 rows=2 loops=1)",
+        "                      Filter: (ur <= 10)",
+        "  InitPlan 11 (returns $11)",
+        "    ->  Aggregate  (cost=0.02..0.04 rows=1 width=32) (actual time=0.006..0.007 rows=1 loops=1)",
+        "          ->  CTE Scan on products products_1  (cost=0.00..0.02 rows=1 width=32) (actual time=0.001..0.001 rows=2 loops=1)",
+        "  InitPlan 12 (returns $12)",
+        "    ->  Aggregate  (cost=55.09..55.10 rows=1 width=32) (actual time=0.805..0.809 rows=1 loops=1)",
+        "          Buffers: shared hit=2",
+        "          ->  Sort  (cost=55.05..55.06 rows=2 width=144) (actual time=0.767..0.771 rows=3 loops=1)",
+        "                Sort Key: b_1.name, b_1.id",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=2",
+        "                ->  Hash Right Join  (cost=49.50..55.04 rows=2 width=144) (actual time=0.743..0.750 rows=3 loops=1)",
+        "                      Hash Cond: (sales_1.\"branchId\" = b_1.id)",
+        "                      Buffers: shared hit=2",
+        "                      ->  HashAggregate  (cost=39.98..42.98 rows=200 width=112) (actual time=0.682..0.685 rows=2 loops=1)",
+        "                            Group Key: sales_1.\"branchId\"",
+        "                            Batches: 1  Memory Usage: 40kB",
+        "                            ->  CTE Scan on sales sales_1  (cost=0.00..24.60 rows=1230 width=65) (actual time=0.001..0.144 rows=1200 loops=1)",
+        "                      ->  Hash  (cost=9.50..9.50 rows=2 width=64) (actual time=0.040..0.042 rows=3 loops=1)",
+        "                            Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+        "                            Buffers: shared hit=2",
+        "                            ->  Bitmap Heap Scan on \"Branch\" b_1  (cost=4.16..9.50 rows=2 width=64) (actual time=0.027..0.029 rows=3 loops=1)",
+        "                                  Recheck Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                  Heap Blocks: exact=1",
+        "                                  Buffers: shared hit=2",
+        "                                  ->  Bitmap Index Scan on \"Branch_storeId_idx\"  (cost=0.00..4.16 rows=2 width=0) (actual time=0.019..0.019 rows=3 loops=1)",
+        "                                        Index Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                        Buffers: shared hit=1",
+        "  InitPlan 13 (returns $13)",
+        "    ->  Aggregate  (cost=3.02..3.03 rows=1 width=8) (actual time=2.512..2.512 rows=1 loops=1)",
+        "          Buffers: shared hit=92",
+        "          ->  CTE Scan on classified  (cost=0.00..2.84 rows=71 width=0) (actual time=2.510..2.510 rows=0 loops=1)",
+        "                Filter: (NOT prior_purchase)",
+        "                Rows Removed by Filter: 50",
+        "                Buffers: shared hit=92",
+        "  InitPlan 14 (returns $14)",
+        "    ->  Aggregate  (cost=3.02..3.03 rows=1 width=8) (actual time=0.012..0.013 rows=1 loops=1)",
+        "          ->  CTE Scan on classified classified_1  (cost=0.00..2.84 rows=71 width=0) (actual time=0.001..0.006 rows=50 loops=1)",
+        "                Filter: prior_purchase",
+        "  ->  CTE Scan on period  (cost=0.00..12.30 rows=615 width=64) (actual time=0.026..2.537 rows=600 loops=1)",
+        "        Buffers: shared hit=92",
+        "Planning Time: 2.071 ms",
+        "Execution Time: 21.837 ms"
+      ]
+    }
+  },
+  {
+    "days": 90,
+    "coldP95": 210.23,
+    "warmP95": 99.49,
+    "bytes": 16246,
+    "cold": [
+      {
+        "ms": 165.23,
+        "bytes": 16246
+      },
+      {
+        "ms": 135.68,
+        "bytes": 16246
+      },
+      {
+        "ms": 118.07,
+        "bytes": 16246
+      },
+      {
+        "ms": 118.53,
+        "bytes": 16246
+      },
+      {
+        "ms": 116.55,
+        "bytes": 16246
+      },
+      {
+        "ms": 112.72,
+        "bytes": 16246
+      },
+      {
+        "ms": 102.97,
+        "bytes": 16246
+      },
+      {
+        "ms": 103.6,
+        "bytes": 16246
+      },
+      {
+        "ms": 121.29,
+        "bytes": 16246
+      },
+      {
+        "ms": 113.07,
+        "bytes": 16246
+      },
+      {
+        "ms": 124.28,
+        "bytes": 16246
+      },
+      {
+        "ms": 127.05,
+        "bytes": 16246
+      },
+      {
+        "ms": 130.71,
+        "bytes": 16246
+      },
+      {
+        "ms": 147.76,
+        "bytes": 16246
+      },
+      {
+        "ms": 138.39,
+        "bytes": 16246
+      },
+      {
+        "ms": 210.23,
+        "bytes": 16246
+      },
+      {
+        "ms": 196.19,
+        "bytes": 16246
+      },
+      {
+        "ms": 161.46,
+        "bytes": 16246
+      },
+      {
+        "ms": 152.25,
+        "bytes": 16246
+      },
+      {
+        "ms": 248.9,
+        "bytes": 16246
+      }
+    ],
+    "warm": [
+      {
+        "ms": 192.17,
+        "bytes": 16246
+      },
+      {
+        "ms": 99.49,
+        "bytes": 16246
+      },
+      {
+        "ms": 104.6,
+        "bytes": 16246
+      },
+      {
+        "ms": 83.7,
+        "bytes": 16246
+      },
+      {
+        "ms": 76.69,
+        "bytes": 16246
+      },
+      {
+        "ms": 72.2,
+        "bytes": 16246
+      },
+      {
+        "ms": 84.99,
+        "bytes": 16246
+      },
+      {
+        "ms": 63.52,
+        "bytes": 16246
+      },
+      {
+        "ms": 76.88,
+        "bytes": 16246
+      },
+      {
+        "ms": 68.78,
+        "bytes": 16246
+      },
+      {
+        "ms": 79.42,
+        "bytes": 16246
+      },
+      {
+        "ms": 79.87,
+        "bytes": 16246
+      },
+      {
+        "ms": 66.22,
+        "bytes": 16246
+      },
+      {
+        "ms": 71.64,
+        "bytes": 16246
+      },
+      {
+        "ms": 68.32,
+        "bytes": 16246
+      },
+      {
+        "ms": 71.66,
+        "bytes": 16246
+      },
+      {
+        "ms": 72.9,
+        "bytes": 16246
+      },
+      {
+        "ms": 77.15,
+        "bytes": 16246
+      },
+      {
+        "ms": 71.84,
+        "bytes": 16246
+      },
+      {
+        "ms": 67.5,
+        "bytes": 16246
+      },
+      {
+        "ms": 79.27,
+        "bytes": 16246
+      },
+      {
+        "ms": 83.6,
+        "bytes": 16246
+      },
+      {
+        "ms": 80.29,
+        "bytes": 16246
+      },
+      {
+        "ms": 92.17,
+        "bytes": 16246
+      },
+      {
+        "ms": 69.44,
+        "bytes": 16246
+      },
+      {
+        "ms": 83.33,
+        "bytes": 16246
+      },
+      {
+        "ms": 83.26,
+        "bytes": 16246
+      },
+      {
+        "ms": 79.24,
+        "bytes": 16246
+      },
+      {
+        "ms": 79.42,
+        "bytes": 16246
+      },
+      {
+        "ms": 70.35,
+        "bytes": 16246
+      },
+      {
+        "ms": 68.97,
+        "bytes": 16246
+      },
+      {
+        "ms": 74.73,
+        "bytes": 16246
+      },
+      {
+        "ms": 73.9,
+        "bytes": 16246
+      },
+      {
+        "ms": 82.19,
+        "bytes": 16246
+      },
+      {
+        "ms": 74.65,
+        "bytes": 16246
+      },
+      {
+        "ms": 78.79,
+        "bytes": 16246
+      },
+      {
+        "ms": 74.75,
+        "bytes": 16246
+      },
+      {
+        "ms": 70.92,
+        "bytes": 16246
+      },
+      {
+        "ms": 67.11,
+        "bytes": 16246
+      },
+      {
+        "ms": 77.21,
+        "bytes": 16246
+      }
+    ],
+    "plans": {
+      "daily": [
+        "HashAggregate  (cost=272.02..277.00 rows=181 width=108) (actual time=4.178..4.249 rows=180 loops=1)",
+        "  Group Key: to_char((\"completedAt\" AT TIME ZONE 'UTC'::text), 'YYYY-MM-DD'::text)",
+        "  Batches: 1  Memory Usage: 288kB",
+        "  Buffers: shared hit=92",
+        "  ->  Seq Scan on \"SalesOrder\"  (cost=0.00..182.02 rows=3600 width=44) (actual time=0.018..2.801 rows=3600 loops=1)",
+        "        Filter: ((status = ANY ('{COMPLETED,REFUNDED}'::\"SalesOrderStatus\"[])) AND (\"completedAt\" >= '2025-01-02 00:00:00+00'::timestamp with time zone) AND (\"completedAt\" < '2025-07-01 00:00:00+00'::timestamp with time zone) AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text))",
+        "        Rows Removed by Filter: 1",
+        "        Buffers: shared hit=92",
+        "Planning:",
+        "  Buffers: shared hit=14",
+        "Planning Time: 0.322 ms",
+        "Execution Time: 4.365 ms"
+      ],
+      "breakdown": [
+        "Aggregate  (cost=3598.13..3598.16 rows=1 width=160) (actual time=34.144..34.164 rows=1 loops=1)",
+        "  Buffers: shared hit=256",
+        "  CTE sales",
+        "    ->  Seq Scan on \"SalesOrder\"  (cost=0.00..200.02 rows=3600 width=80) (actual time=0.016..2.234 rows=3600 loops=1)",
+        "          Filter: ((status = ANY ('{COMPLETED,REFUNDED}'::\"SalesOrderStatus\"[])) AND (\"completedAt\" >= '2025-01-02 00:00:00+00'::timestamp with time zone) AND (\"completedAt\" < '2025-07-01 00:00:00+00'::timestamp with time zone) AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text))",
+        "          Rows Removed by Filter: 1",
+        "          Buffers: shared hit=92",
+        "  CTE period",
+        "    ->  CTE Scan on sales  (cost=0.00..72.00 rows=1800 width=130) (actual time=0.019..4.145 rows=1800 loops=1)",
+        "          Filter: recent",
+        "          Rows Removed by Filter: 1800",
+        "          Buffers: shared hit=92",
+        "  CTE classified",
+        "    ->  Subquery Scan on b  (cost=41.99..2779.72 rows=195 width=1) (actual time=1.794..1.815 rows=50 loops=1)",
+        "          Buffers: shared hit=92",
+        "          ->  HashAggregate  (cost=41.99..43.94 rows=195 width=32) (actual time=0.492..0.501 rows=50 loops=1)",
+        "                Group Key: period_1.\"customerId\"",
+        "                Batches: 1  Memory Usage: 40kB",
+        "                ->  CTE Scan on period period_1  (cost=0.00..40.50 rows=597 width=32) (actual time=0.002..0.276 rows=1350 loops=1)",
+        "                      Filter: ((\"customerId\" IS NOT NULL) AND (net > '0'::numeric))",
+        "                      Rows Removed by Filter: 450",
+        "          SubPlan 4",
+        "            ->  Seq Scan on \"SalesOrder\" p  (cost=0.00..164.02 rows=600 width=3) (actual time=0.321..1.002 rows=1800 loops=1)",
+        "                  Filter: ((\"completedAt\" < '2025-04-02 00:00:00+00'::timestamp with time zone) AND (\"totalAmount\" > \"refundedAmount\") AND (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text) AND (status = 'COMPLETED'::\"SalesOrderStatus\"))",
+        "                  Rows Removed by Filter: 1801",
+        "                  Buffers: shared hit=92",
+        "  CTE products",
+        "    ->  GroupAggregate  (cost=315.52..315.66 rows=1 width=104) (actual time=22.838..25.025 rows=2 loops=1)",
+        "          Group Key: p_1.id",
+        "          Buffers: shared hit=70",
+        "          ->  Sort  (cost=315.52..315.53 rows=4 width=196) (actual time=20.985..21.210 rows=3600 loops=1)",
+        "                Sort Key: p_1.id",
+        "                Sort Method: quicksort  Memory: 322kB",
+        "                Buffers: shared hit=70",
+        "                ->  Hash Join  (cost=270.36..315.48 rows=4 width=196) (actual time=8.800..19.647 rows=3600 loops=1)",
+        "                      Hash Cond: (i.\"productId\" = p_1.id)",
+        "                      Buffers: shared hit=70",
+        "                      ->  WindowAgg  (cost=262.19..299.69 rows=600 width=174) (actual time=8.757..18.532 rows=3600 loops=1)",
+        "                            Buffers: shared hit=68",
+        "                            ->  WindowAgg  (cost=262.19..280.19 rows=600 width=119) (actual time=8.742..13.608 rows=3600 loops=1)",
+        "                                  Buffers: shared hit=68",
+        "                                  ->  Sort  (cost=262.19..263.69 rows=600 width=87) (actual time=8.718..9.010 rows=3600 loops=1)",
+        "                                        Sort Key: s.id, i.\"productId\", i.id",
+        "                                        Sort Method: quicksort  Memory: 321kB",
+        "                                        Buffers: shared hit=68",
+        "                                        ->  Hash Join  (cost=188.00..234.50 rows=600 width=87) (actual time=3.420..4.575 rows=3600 loops=1)",
+        "                                              Hash Cond: (s.id = i.\"salesOrderId\")",
+        "                                              Buffers: shared hit=68",
+        "                                              ->  CTE Scan on period s  (cost=0.00..36.00 rows=900 width=64) (actual time=0.001..0.274 rows=1800 loops=1)",
+        "                                                    Filter: retained",
+        "                                              ->  Hash  (cost=158.00..158.00 rows=2400 width=28) (actual time=3.385..3.385 rows=7200 loops=1)",
+        "                                                    Buckets: 8192 (originally 4096)  Batches: 1 (originally 1)  Memory Usage: 505kB",
+        "                                                    Buffers: shared hit=68",
+        "                                                    ->  Seq Scan on \"SalesOrderItem\" i  (cost=0.00..158.00 rows=2400 width=28) (actual time=0.006..1.194 rows=7200 loops=1)",
+        "                                                          Filter: (quantity > \"refundedQuantity\")",
+        "                                                          Buffers: shared hit=68",
+        "                      ->  Hash  (cost=8.16..8.16 rows=1 width=64) (actual time=0.028..0.028 rows=2 loops=1)",
+        "                            Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+        "                            Buffers: shared hit=2",
+        "                            ->  Index Scan using \"Product_storeId_archivedAt_name_idx\" on \"Product\" p_1  (cost=0.14..8.16 rows=1 width=64) (actual time=0.019..0.020 rows=2 loops=1)",
+        "                                  Index Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                  Buffers: shared hit=2",
+        "  CTE ranked",
+        "    ->  WindowAgg  (cost=40.58..40.62 rows=1 width=184) (actual time=25.476..25.482 rows=2 loops=1)",
+        "          Buffers: shared hit=70",
+        "          InitPlan 7 (returns $6)",
+        "            ->  Aggregate  (cost=40.50..40.51 rows=1 width=32) (actual time=0.390..0.390 rows=1 loops=1)",
+        "                  ->  CTE Scan on period period_2  (cost=0.00..36.00 rows=1800 width=32) (actual time=0.000..0.161 rows=1800 loops=1)",
+        "          ->  Sort  (cost=0.07..0.07 rows=1 width=112) (actual time=25.077..25.079 rows=2 loops=1)",
+        "                Sort Key: products.amount DESC, products.units DESC, products.id",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=70",
+        "                ->  WindowAgg  (cost=0.03..0.06 rows=1 width=112) (actual time=25.048..25.051 rows=2 loops=1)",
+        "                      Buffers: shared hit=70",
+        "                      ->  Sort  (cost=0.03..0.04 rows=1 width=104) (actual time=25.043..25.044 rows=2 loops=1)",
+        "                            Sort Key: products.units DESC, products.amount DESC, products.id",
+        "                            Sort Method: quicksort  Memory: 25kB",
+        "                            Buffers: shared hit=70",
+        "                            ->  CTE Scan on products  (cost=0.00..0.02 rows=1 width=104) (actual time=22.842..25.026 rows=2 loops=1)",
+        "                                  Buffers: shared hit=70",
+        "  InitPlan 9 (returns $8)",
+        "    ->  Aggregate  (cost=0.05..0.06 rows=1 width=32) (actual time=25.568..25.569 rows=1 loops=1)",
+        "          Buffers: shared hit=70",
+        "          ->  Sort  (cost=0.03..0.04 rows=1 width=40) (actual time=25.519..25.519 rows=2 loops=1)",
+        "                Sort Key: r.sr",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=70",
+        "                ->  CTE Scan on ranked r  (cost=0.00..0.02 rows=1 width=40) (actual time=25.490..25.495 rows=2 loops=1)",
+        "                      Filter: (sr <= 10)",
+        "                      Buffers: shared hit=70",
+        "  InitPlan 10 (returns $9)",
+        "    ->  Aggregate  (cost=0.05..0.06 rows=1 width=32) (actual time=0.060..0.061 rows=1 loops=1)",
+        "          ->  Sort  (cost=0.03..0.04 rows=1 width=40) (actual time=0.034..0.034 rows=2 loops=1)",
+        "                Sort Key: r_1.ur",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                ->  CTE Scan on ranked r_1  (cost=0.00..0.02 rows=1 width=40) (actual time=0.003..0.005 rows=2 loops=1)",
+        "                      Filter: (ur <= 10)",
+        "  InitPlan 11 (returns $10)",
+        "    ->  Aggregate  (cost=0.02..0.04 rows=1 width=32) (actual time=0.005..0.006 rows=1 loops=1)",
+        "          ->  CTE Scan on products products_1  (cost=0.00..0.02 rows=1 width=32) (actual time=0.001..0.001 rows=2 loops=1)",
+        "  InitPlan 12 (returns $11)",
+        "    ->  Aggregate  (cost=132.12..132.13 rows=1 width=32) (actual time=1.614..1.617 rows=1 loops=1)",
+        "          Buffers: shared hit=2",
+        "          ->  Sort  (cost=132.08..132.08 rows=2 width=144) (actual time=1.580..1.583 rows=3 loops=1)",
+        "                Sort Key: b_1.name, b_1.id",
+        "                Sort Method: quicksort  Memory: 25kB",
+        "                Buffers: shared hit=2",
+        "                ->  Hash Right Join  (cost=126.53..132.07 rows=2 width=144) (actual time=1.557..1.563 rows=3 loops=1)",
+        "                      Hash Cond: (sales_1.\"branchId\" = b_1.id)",
+        "                      Buffers: shared hit=2",
+        "                      ->  HashAggregate  (cost=117.00..120.00 rows=200 width=112) (actual time=1.434..1.436 rows=2 loops=1)",
+        "                            Group Key: sales_1.\"branchId\"",
+        "                            Batches: 1  Memory Usage: 40kB",
+        "                            ->  CTE Scan on sales sales_1  (cost=0.00..72.00 rows=3600 width=65) (actual time=0.001..0.315 rows=3600 loops=1)",
+        "                      ->  Hash  (cost=9.50..9.50 rows=2 width=64) (actual time=0.040..0.041 rows=3 loops=1)",
+        "                            Buckets: 1024  Batches: 1  Memory Usage: 9kB",
+        "                            Buffers: shared hit=2",
+        "                            ->  Bitmap Heap Scan on \"Branch\" b_1  (cost=4.16..9.50 rows=2 width=64) (actual time=0.028..0.030 rows=3 loops=1)",
+        "                                  Recheck Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                  Heap Blocks: exact=1",
+        "                                  Buffers: shared hit=2",
+        "                                  ->  Bitmap Index Scan on \"Branch_storeId_idx\"  (cost=0.00..4.16 rows=2 width=0) (actual time=0.019..0.019 rows=3 loops=1)",
+        "                                        Index Cond: (\"storeId\" = '00000000-0000-4000-8000-000000000001'::text)",
+        "                                        Buffers: shared hit=1",
+        "  InitPlan 13 (returns $12)",
+        "    ->  Aggregate  (cost=4.14..4.15 rows=1 width=8) (actual time=1.826..1.826 rows=1 loops=1)",
+        "          Buffers: shared hit=92",
+        "          ->  CTE Scan on classified  (cost=0.00..3.90 rows=98 width=0) (actual time=1.824..1.824 rows=0 loops=1)",
+        "                Filter: (NOT prior_purchase)",
+        "                Rows Removed by Filter: 50",
+        "                Buffers: shared hit=92",
+        "  InitPlan 14 (returns $13)",
+        "    ->  Aggregate  (cost=4.14..4.15 rows=1 width=8) (actual time=0.011..0.012 rows=1 loops=1)",
+        "          ->  CTE Scan on classified classified_1  (cost=0.00..3.90 rows=98 width=0) (actual time=0.001..0.006 rows=50 loops=1)",
+        "                Filter: prior_purchase",
+        "  ->  CTE Scan on period  (cost=0.00..36.00 rows=1800 width=64) (actual time=0.020..4.663 rows=1800 loops=1)",
+        "        Buffers: shared hit=92",
+        "Planning:",
+        "  Buffers: shared hit=10",
+        "Planning Time: 1.461 ms",
+        "Execution Time: 35.551 ms"
+      ]
+    }
+  }
+]

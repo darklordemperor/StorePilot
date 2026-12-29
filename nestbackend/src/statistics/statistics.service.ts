@@ -1,4 +1,9 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import {
+  resolveCursorOption,
+  resolvePaginationSkip,
+} from '../common/dto/pagination-query.dto';
+import type { RefundDayQueryDto } from './dto/refund-day-query.dto';
 import { Decimal } from '@prisma/client/runtime/client';
 import {
   calculateShiftTotals,
@@ -6,7 +11,12 @@ import {
   unreviewedVariance,
 } from '../cash-shifts/shift-totals';
 import { CacheService } from '../common/scale/cache.service';
-import { resolveStoreTimezone, zonedCalendarDay } from '../common/timezone';
+import {
+  resolveStoreTimezone,
+  zonedCalendarDay,
+  zonedDayStart,
+  zonedNextDayStart,
+} from '../common/timezone';
 import { findStockLevels, summarizeStock } from '../inventory/stock-levels';
 import { PrismaService } from '../prisma/prisma.service';
 import { SalesOrderStatus } from '../generated/prisma/enums';
@@ -14,6 +24,7 @@ import { resolveFxRate } from '../fx-rates/fx-rates.service';
 import { getBranchPerformance, writtenOffReasons } from './branch-performance';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
 import { getTaxReport } from './tax-report';
+import { getSalesTrends } from './sales-trends';
 import { withoutTax } from './tax-share';
 
 export type StatisticsPeriod = 'week' | 'month' | 'year';
@@ -46,6 +57,53 @@ export class StatisticsService {
     private readonly prisma: PrismaService,
     @Optional() private readonly cache?: CacheService,
   ) {}
+
+  async refundDay(query: RefundDayQueryDto) {
+    const { storeId, date, limit = 20 } = query;
+    if (!storeId) throw new BadRequestException('Select one store');
+    const zone = await resolveStoreTimezone(this.prisma, storeId);
+    const rows = await this.prisma.salesOrder.findMany({
+      where: {
+        storeId,
+        branchId: query.branchId,
+        completedAt: {
+          gte: zonedDayStart(date, zone),
+          lt: zonedNextDayStart(date, zone),
+        },
+        OR: [
+          { status: 'REFUNDED' },
+          { status: 'COMPLETED', refundedAmount: { gt: 0 } },
+        ],
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        totalAmount: true,
+        refundedAmount: true,
+      },
+      take: limit + 1,
+      skip: resolvePaginationSkip({ ...query, limit }),
+      cursor: resolveCursorOption(query),
+    });
+    return {
+      hasMore: rows.length > limit,
+      items: rows.slice(0, limit).map((row) => ({
+        id: row.id,
+        orderNumber: row.orderNumber,
+        full: row.status === 'REFUNDED',
+        amount: (row.status === 'REFUNDED'
+          ? row.totalAmount
+          : row.refundedAmount
+        ).toFixed(2),
+      })),
+    };
+  }
+
+  salesTrends(query: BranchPerformanceQueryDto) {
+    return getSalesTrends(this.prisma, query);
+  }
 
   branchPerformance(query: BranchPerformanceQueryDto) {
     if (!this.cache) {

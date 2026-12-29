@@ -109,9 +109,19 @@ async function fetchResource<T>(path: string, options: RequestInit, accessToken?
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
 
+  // Propagate only random IDs. The server controls sampling.
+  if (typeof window !== "undefined" && !headers.has("traceparent")) {
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, "0")).join("");
+    headers.set("traceparent", "00-" + hex.slice(0, 32) + "-" + hex.slice(32) + "-00");
+  }
+  const started = performance.now();
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers,
+  }).finally(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("storepilot:fetch", { detail: performance.now() - started }));
+    }
   });
 
   const payload = await response.json().catch(() => null);
@@ -126,7 +136,9 @@ async function fetchResource<T>(path: string, options: RequestInit, accessToken?
     throw new ApiError(message, response.status, payload?.code, payload?.path, response.headers.get("X-Error-Id") ?? undefined);
   }
 
-  if (accessToken && options.method && options.method !== "GET") notifyResourceMutation();
+  if (accessToken && options.method && options.method !== "GET") {
+    notifyResourceMutation(path);
+  }
   return payload as T;
 }
 
@@ -421,6 +433,16 @@ export const api = {
   executiveSummary(accessToken: string, storeId?: string) {
     const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : "";
     return request<ExecutiveSummary>(`/statistics/executive-summary${query}`, { accessToken });
+  },
+  refundDay(accessToken: string, storeId: string, date: string, page: number) {
+    const params = new URLSearchParams({ storeId, date, page: String(page), limit: "20" });
+    return request<{ hasMore: boolean; items: { id: string; orderNumber: string; full: boolean; amount: string }[] }>(
+      `/statistics/refund-day?${params}`, { accessToken, cacheRead: false },
+    );
+  },
+  salesTrends(accessToken: string, input: Required<BranchPerformanceQuery>) {
+    const params = new URLSearchParams(input);
+    return request<SalesTrends>(`/statistics/sales-trends?${params}`, { accessToken });
   },
   branchPerformance(accessToken: string, input: BranchPerformanceQuery) {
     const params = new URLSearchParams({ startDate: input.startDate, endDate: input.endDate });
@@ -1431,6 +1453,19 @@ export type StatisticsQuery = {
 };
 
 export type BranchPerformanceQuery = { startDate: string; endDate: string; storeId?: string };
+type SalesPoint = {
+  orders: number; gross: string; refunds: string; net: string; fullRefunds: number;
+  partialRefunds: number; netPerOrder: string | null; refundPct: string | null;
+};
+type ProductRank = { id: string; name: string; units: number; net: string; sharePct: string | null };
+export type SalesTrends = {
+  storeId: string; currency: string; timezone: string;
+  current: SalesPoint & BranchPerformanceQuery; previous: SalesPoint & BranchPerformanceQuery;
+  netChange: string; netChangePct: string | null; series: (SalesPoint & { date: string })[];
+  bySales: ProductRank[]; byUnits: ProductRank[]; productNet: string; unallocatedNet: string;
+  customers: { newBuyers: number; returningBuyers: number; guestOrders: number; guestNet: string; identifiedNet: string };
+  branches: { id: string; name: string; current: string; previous: string; orders: number; previousOrders: number }[];
+};
 
 export type CashShiftMovement = {
   id: string;

@@ -1,7 +1,8 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { CardsSkeleton, FormSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -20,7 +21,10 @@ import { OrderActionDialog, type OrderConfirmation } from "./order-action-dialog
 import type { OrderDetailsPanel as DetailsComponent } from "./order-details-panel";
 import { OrderQueue, type OrderAction } from "./order-queue";
 
+const LinkedDetails = lazy(async () => ({ default: (await import("./order-details-panel")).OrderDetailsPanel }));
+
 export default function SalesOrdersPage() {
+  const linkedId = useSearchParams().get("orderId");
   const { auth } = useAuth();
   const { t } = usePreferences();
   const { activeStoreId } = useStoreContext();
@@ -160,6 +164,14 @@ export default function SalesOrdersPage() {
           </Section>
         )}
       </div>
+      {canEdit && linkedId && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(linkedId) && (
+        <Suspense fallback={<p role="status">{t("loading")}</p>}>
+          <LinkedDetails key={auth?.user.id + linkedId} order={{ id: linkedId, orderNumber: "" }}
+          canManageOrder={canEdit} canRemoveDraftItems={canDelete}
+          onDraftSaved={() => refreshOrders(false)} onRefundSaved={() => refreshOrders(true)}
+          onClose={() => window.history.replaceState(null, "", window.location.pathname)} />
+        </Suspense>
+      )}
       {selectedOrder && !OrderDetailsPanel ? <p role="status">{t("loading")}</p> : null}
       {selectedOrder && OrderDetailsPanel ? <OrderDetailsPanel key={selectedOrder.id} order={selectedOrder} canManageOrder={canEdit} canRemoveDraftItems={canDelete} onDraftSaved={() => refreshOrders(false)} onRefundSaved={() => refreshOrders(true)} onClose={closeDetails} /> : null}
       {confirmation ? <OrderActionDialog confirmation={confirmation} onConfirm={() => changeOrder(confirmation.order, confirmation.action)} onClose={closeConfirmation} /> : null}

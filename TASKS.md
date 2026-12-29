@@ -513,6 +513,61 @@ Local gate passed, including 162/162 checks across six users, two stores and thr
 - Inject database, Redis, process, latency, pool and storage faults in disposable infrastructure only. Define abort conditions and recovery targets before each run.
 - Acceptance: publish detection and recovery times, reconcile orders and inventory after each drill and verify cleanup without affecting developer or production services.
 
+## Business Intelligence & Data Analytics
+
+[BI-01 through BI-05 definitions, before/after and verification](docs/performance/bi-01-05.md). The first five cover the backend sales trends report. Client integration follows in BI-06.
+
+### [x] BI-01 — Sales metric definitions (P1)
+
+- Define which orders qualify, the time basis, currency, refunds, order value and rounding. Explain differences from the existing daily ledger.
+- Acceptance: document formulas and demonstrate exact cents above the JavaScript safe integer limit. Missing denominators must return null.
+
+### [x] BI-02 — Store access and reporting window (P1)
+
+- Add a JWT-protected statistics route using the tenant resolver and existing date DTO. Limit each report to one store and 1–90 inclusive calendar days.
+- Acceptance: test assigned manager access, cross-store denial, staff denial, unassigned owner selection, unknown store, reversed dates and 90/91-day limits.
+
+### [x] BI-03 — Daily sales series (P1)
+
+- Aggregate by local completion date in PostgreSQL. Return ordered points including empty days with currency and timezone metadata.
+- Acceptance: test real orders around a DST transition, include local midnight, exclude the next window and fill gaps without fetching individual orders.
+
+### [x] BI-04 — Previous period comparison (P1)
+
+- Compare the immediately preceding equal number of local dates. Return both ranges, monetary difference and signed percentage change.
+- Acceptance: use one aggregate query across both windows, verify a decline against a known baseline and return null for growth from zero.
+
+### [x] BI-05 — Refund breakdown (P1)
+
+- Count partially and fully refunded orders separately and calculate refunded share of gross receipts. Exclude cancelled sales.
+- Acceptance: reconcile actual partial and full refund transactions to gross, net, refund percentage and per-order values in disposable PostgreSQL.
+
+### [x] BI-06 — Sales trends dashboard (P1)
+
+- Connect the typed client to sales trends with store selection, date controls, localized labels and comparison cards. Invalidate after sale or refund mutations.
+- Acceptance: test Thai and English, loading, errors, empty results and switching stores without stale values. Hide from staff and verify mobile and desktop layouts.
+
+### [x] BI-07 — Product contribution (P2)
+
+- Rank products by retained units and net sales. Define order discount allocation and refund handling before calculating shares.
+- Acceptance: fixture with two products, discount and partial return reconciles to order cents. Bound response size and use stable tie breaking.
+
+### [x] BI-08 — Repeat customer analysis (P2)
+
+- Separate guest sales from identified buyers. Define first purchase within each store and compare new and returning buyers without exposing contact data.
+- Acceptance: test earlier purchases, repeat visits within the window, refunds and store isolation. Count unique buyers once per period.
+
+### [x] BI-09 — Branch comparison (P2)
+
+- Extend the existing branch performance view with comparable periods and drill-down by branch. Explain differences between event and original-sale dates.
+- Acceptance: reconcile branch totals for one store, include branches with no activity and prevent cross-store access.
+
+### [x] BI-10 — Analytics validation and performance (P1)
+
+- Build deterministic reconciliation fixtures for BI reports and capture EXPLAIN ANALYZE, response bytes and p95 on a documented dataset and workload.
+- Acceptance: fail on unexplained cent differences or tenant leaks. Record cold and warm measurements for 1, 30 and 90 days and investigate p95 above 300 ms before rollout.
+- Local authenticated HTTP p95 (cold / warm) for 1, 30 and 90 days was 164.50 / 54.01, 110.42 / 115.05 and 210.23 / 99.49 ms. [Workload and results](docs/performance/bi-06-10.md) · [Samples and plans](docs/performance/measurements-bi-10.json)
+
 ## Security Hardening & Access Control
 
 ### [x] SEC-06 — Input validation and data sanitization (P1)

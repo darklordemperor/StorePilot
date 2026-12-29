@@ -472,6 +472,41 @@ function ChartPanel({
   );
 }
 
+function ChartData({ title, headers, rows, selected, onSelect }: {
+  title: string; headers: string[]; rows: string[][]; selected: number; onSelect: (index: number) => void;
+}) {
+  const { t } = usePreferences();
+  if (!rows.length) return <p role="status">{t("empty")}</p>;
+  const active = rows[selected] ?? rows[0];
+  return <div className="mt-4 min-w-0 space-y-3 text-sm tabular-nums">
+    <select aria-label={title} className="min-h-11 w-full rounded-md border border-control-border bg-surface px-3"
+      onKeyDown={event => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        event.preventDefault();
+        onSelect(Math.max(0, Math.min(rows.length - 1, event.currentTarget.selectedIndex + step)));
+      }}
+      value={rows.indexOf(active)} onChange={e => onSelect(Number(e.target.value))}>
+      {rows.map(([key], i) => <option key={key} value={i}>{key}</option>)}
+    </select>
+    <output className="block rounded-md bg-surface-muted p-3">{active.map((v, i) => headers[i] + " " + v).join(" · ")}</output>
+    <details>
+      <summary className="cursor-pointer py-2 font-semibold">{t("chartDetails")} · {title}</summary>
+      <div className="max-h-64 overflow-auto" tabIndex={0} role="region" aria-label={title}>
+        <table className="w-full text-right text-xs">
+          <caption className="sr-only">{title}</caption>
+          <thead><tr>{headers.map(h => <th key={h} scope="col" className="p-2">{h}</th>)}</tr></thead>
+          <tbody>{rows.map(([key, ...values]) => <tr key={key} className="border-t border-ui-border">
+            <th scope="row" className="whitespace-nowrap p-2 text-left">{key}</th>
+            {values.map((v, i) => <td key={headers[i+1]} className="p-2">{v}</td>)}
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </details>
+  </div>;
+}
+
 function StackedActivityChart({
   statistics,
   labels,
@@ -479,6 +514,9 @@ function StackedActivityChart({
   statistics: StatisticsResponse;
   labels: string[];
 }) {
+  const { t, language } = usePreferences();
+  const [selected, select] = useState(0);
+  const rows = statistics.series.map(row => [row.date, ...[row.orderCount, row.productBuyCount, row.customerCount, row.productReturnCount].map(n => n.toLocaleString(language))]);
   const max = Math.max(
     ...statistics.series.map(
       (item) =>
@@ -520,7 +558,7 @@ function StackedActivityChart({
               </span>
             </div>
           ))}
-          {statistics.series.map((item) => {
+          {statistics.series.map((item, index) => {
             const segments = [
               item.orderCount,
               item.productBuyCount,
@@ -536,7 +574,7 @@ function StackedActivityChart({
             return (
               <div
                 key={item.date}
-                className="flex h-full min-w-0 flex-1 items-end justify-center"
+                className={`flex h-full min-w-0 flex-1 items-end justify-center ${index === selected ? "border-b-4 border-primary bg-surface-muted" : ""}`}
                 role="img"
                 aria-label={description}
                 title={description}
@@ -569,6 +607,7 @@ function StackedActivityChart({
         <span>{statistics.series[0]?.date}</span>
         <span>{statistics.series[statistics.series.length - 1]?.date}</span>
       </div>
+      <ChartData title={t("dailyOperationsStack")} headers={[t("chartDate"), ...labels]} rows={rows} selected={selected} onSelect={select} />
     </div>
   );
 }
@@ -580,6 +619,8 @@ function DonutShareChart({
   breakdown: MetricBreakdown[];
   totalLabel: string;
 }) {
+  const { t, language } = usePreferences();
+  const [selected, select] = useState(0);
   const total = breakdown.reduce((sum, item) => sum + item.value, 0);
   const stops: string[] = [];
   let cumulative = 0;
@@ -610,13 +651,13 @@ function DonutShareChart({
         </div>
       </div>
       <div className="space-y-3">
-        {breakdown.map((item) => {
+        {breakdown.map((item, index) => {
           const percent = total > 0 ? (item.value / total) * 100 : 0;
 
           return (
             <div
               key={item.label}
-              className="flex items-center justify-between gap-4 border-b border-ui-border pb-2 text-sm last:border-0"
+              className={`flex items-center justify-between gap-4 border-b border-ui-border pb-2 text-sm last:border-0 ${index === selected ? "font-bold underline underline-offset-4" : ""}`}
             >
               <span className="flex items-center gap-2 text-foreground-secondary">
                 <span
@@ -626,12 +667,15 @@ function DonutShareChart({
                 {item.label}
               </span>
               <span className="text-right font-semibold text-foreground">
-                {percent.toFixed(1)}% · {item.value.toLocaleString()}
+                {total > 0 ? percent.toFixed(1) + "%" : "—"} · {item.value.toLocaleString(language)}
               </span>
             </div>
           );
         })}
       </div>
+      <ChartData title={t("operationalShare")} headers={[t("chartLabel"), t("chartValue"), t("chartShare")]}
+        rows={total > 0 ? breakdown.map(item => [item.label, item.value.toLocaleString(language), (item.value / total * 100).toFixed(1) + "%"]) : []}
+        selected={selected} onSelect={select} />
     </div>
   );
 }

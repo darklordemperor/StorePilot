@@ -2,20 +2,22 @@
 
 import { Download } from "lucide-react";
 import { useCallback, useState, type FormEvent } from "react";
-import { ChartSkeleton, TableSkeleton } from "@/components/skeleton";
+import { ChartSkeleton, LoadingState, TableSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { SalesTrendsPanel } from "@/components/sales-trends-panel";
 import { StaffLeaderboardPanel } from "@/components/staff-leaderboard-panel";
 import { TaxReportPanel } from "@/components/tax-report-panel";
 import { Badge, DataTable, PageAction, Section } from "@/components/dashboard-ui";
-import { RequestErrorNotice } from "@/components/request-error-notice";
 import { ResourceState } from "@/components/resource-state";
 import { api, type BranchPerformanceQuery, type BranchPerformanceRow } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency, formatYmdInTimeZone } from "@/lib/dashboard-data";
 import { canManage } from "@/lib/roles";
+import { recentDates, reportUrl, validReport } from "@/lib/trend-visuals";
+import { useSearchParams } from "next/navigation";
 import { useApiResource } from "@/lib/use-api-resource";
 
 const fieldClass =
@@ -27,14 +29,45 @@ function currentMonth(timeZone: string): BranchPerformanceQuery {
 }
 
 export default function BranchPerformancePage() {
+  const params = useSearchParams();
+  const { auth } = useAuth();
+  const { t } = usePreferences();
+  const { timezone, activeStoreId } = useStoreContext();
+  const stores = useApiResource(api.stores);
+  const [now] = useState(() => Date.now());
+  if (!auth || !stores.data) return <DashboardShell title={t("branchPerformance")} description={t("branchPerformanceDescription")}>
+    {stores.error ? <button onClick={stores.reload}>{t("retry")}</button> : <LoadingState><ChartSkeleton /></LoadingState>}
+  </DashboardShell>;
+  const allowed = stores.data.filter(store => !auth.user.storeId || store.id === auth.user.storeId);
+  const storeId = params.get("storeId") ?? "";
+  const zone = allowed.find(store => store.id === storeId)?.timezone || timezone;
+  if (!validReport(new URLSearchParams(params.toString()), allowed.map(store => store.id), formatYmdInTimeZone(now, zone))) {
+    return <DashboardShell title={t("branchPerformance")} description={t("branchPerformanceDescription")}>
+      <p role="alert">{t("invalidReport")}</p>
+      <PageAction onClick={() => window.history.replaceState(null, "", window.location.pathname)}>{t("reportReset")}</PageAction>
+    </DashboardShell>;
+  }
+  const startDate = params.get("startDate");
+  const endDate = params.get("endDate");
+  const initial = startDate && endDate ? { startDate, endDate, storeId } : currentMonth(timezone);
+  const active = allowed.find(s => s.id === activeStoreId)?.id || auth.user.storeId || allowed[0]?.id || "";
+  return <Report key={[auth.user.id, auth.user.role, active, storeId || active, initial.startDate, initial.endDate].join(":")}
+    initial={initial} stores={allowed} activeStoreId={active} metric={params.get("metric") ?? "net"} />;
+}
+
+function Report({ initial, stores, activeStoreId, metric }: {
+  initial: BranchPerformanceQuery; stores: { id: string; name: string; timezone?: string }[];
+  activeStoreId: string; metric: string;
+}) {
   const { t } = usePreferences();
   const { auth } = useAuth();
-  const { activeStoreId, timezone } = useStoreContext();
-  const stores = useApiResource(api.stores);
-  const [today] = useState(() => formatYmdInTimeZone(Date.now(), timezone));
-  const [fields, setFields] = useState(() => currentMonth(timezone));
-  const [range, setRange] = useState(fields);
-  const invalid = !fields.startDate || !fields.endDate || fields.startDate > fields.endDate;
+  const { timezone } = useStoreContext();
+  const [openedAt] = useState(() => Date.now());
+  const [fields, setFields] = useState(initial);
+  const storeZone = stores.find(store => store.id === fields.storeId)?.timezone || timezone;
+  const today = formatYmdInTimeZone(openedAt, storeZone);
+  const [range] = useState(initial);
+  const invalid = !fields.startDate || !fields.endDate || fields.startDate > fields.endDate || fields.endDate > today;
   const modified =
     fields.startDate !== range.startDate ||
     fields.endDate !== range.endDate ||
@@ -48,7 +81,7 @@ export default function BranchPerformancePage() {
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!invalid && modified) setRange(fields);
+    if (!invalid && modified) window.history.pushState(null, "", reportUrl({ ...fields, storeId: fields.storeId || activeStoreId }, metric));
   }
 
   function exportCsv() {
@@ -85,6 +118,17 @@ export default function BranchPerformancePage() {
       <div className="space-y-6">
         <Section title={t("branchReportPeriod")}>
           <form onSubmit={apply} aria-label={t("branchReportPeriod")} className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {([7, 30, 90] as const).map((days, index) => {
+                const dates = recentDates(today, days);
+                const active = fields.startDate === dates.startDate && fields.endDate === today;
+                return <button key={days} type="button" aria-pressed={active}
+                  className="min-h-10 rounded-md border border-control-border px-3 text-sm font-semibold hover:bg-surface-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  onClick={() => setFields({ ...fields, ...dates })}>
+                  {t((["trendWeek", "trendMonth", "trendQuarter"] as const)[index])}
+                </button>;
+              })}
+            </div>
             <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
               <label className="min-w-0 text-sm font-semibold">
                 {t("reportStartDate")}
@@ -115,11 +159,10 @@ export default function BranchPerformancePage() {
                 <select
                   className={fieldClass}
                   value={fields.storeId}
-                  disabled={stores.isLoading || Boolean(stores.error)}
                   onChange={(event) => setFields((current) => ({ ...current, storeId: event.target.value }))}
                 >
                   <option value="">{t("allCustomerStores")}</option>
-                  {stores.data?.map((store) => (
+                  {stores.map((store) => (
                     <option key={store.id} value={store.id}>
                       {store.name}
                     </option>
@@ -131,16 +174,19 @@ export default function BranchPerformancePage() {
               </PageAction>
             </div>
             <p className="text-sm text-foreground-secondary">
-              {t("branchReportBangkok")} ({timezone})
+              {t("branchReportBangkok")} ({storeZone})
             </p>
             {fields.startDate && fields.endDate && invalid ? (
               <p role="alert" className="text-sm text-danger">
                 {t("reportInvalidDates")}
               </p>
             ) : null}
-            <RequestErrorNotice error={stores.error} />
           </form>
         </Section>
+
+        {canManage(auth?.user.role) ? (
+          <SalesTrendsPanel range={range} storeId={range.storeId || activeStoreId || auth?.user.storeId || ""} />
+        ) : null}
 
         <div aria-busy={report.isLoading}>
           <ResourceState
