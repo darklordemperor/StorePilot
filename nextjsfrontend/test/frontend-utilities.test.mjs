@@ -271,3 +271,9 @@ test("held carts and shift reviews refresh only what they change", () => {
   assert.deepEqual(invalidationPathsForLiveEvent("HELD_CARTS_CHANGED"), ["/held-carts"]);
   assert.deepEqual(invalidationPathsForLiveEvent("CASH_SHIFT_REVIEWED"), ["/cash-shifts", "/statistics"]);
 });
+
+test("checkout rounds half-cent tax up and disables points with no value", () => {
+  assert.equal(calculateOrderTotals({ subtotal: 100.5, taxRate: 1, manualDiscount: 0, promoDiscount: 0, points: 0, pointValue: 1, taxInclusive: false }).taxAmount, 1.01);
+  assert.equal(calculateOrderTotals({ subtotal: 0.35, taxRate: 10, manualDiscount: 0, promoDiscount: 0, points: 0, pointValue: 1, taxInclusive: false }).taxAmount, 0.04);
+  assert.equal(maxPointsFor(9, 0, 0, 0), 0);
+});

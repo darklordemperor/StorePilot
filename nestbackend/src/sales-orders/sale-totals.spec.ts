@@ -159,3 +159,20 @@ describe('repriceDraft', () => {
     });
   });
 });
+
+it('rounds half a cent up without floating point multiplication', () => {
+  const sale = {
+    subtotal: 100.5,
+    taxRate: 1,
+    pointsRedeemed: 0,
+    pointValue: 1,
+    promoDiscount: 0,
+    manualDiscount: 0,
+    taxInclusive: false,
+  };
+  expect(calculateSaleTotals(sale).taxAmount).toBe(1.01);
+  expect(
+    calculateSaleTotals({ ...sale, subtotal: 0.35, taxRate: 10 }).taxAmount,
+  ).toBe(0.04);
+  expect(maxPointsFor(9, 0, 0, 0)).toBe(0);
+});

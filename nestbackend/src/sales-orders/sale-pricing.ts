@@ -113,7 +113,9 @@ export async function priceSale(
   subtotal: number,
 ) {
   const { promoCodeId, promoDiscount } = await reservePromo(tx, dto, subtotal);
-  const manualDiscount = Math.round((dto.discountAmount ?? 0) * 100) / 100;
+  const manualDiscount = new Decimal(dto.discountAmount ?? 0)
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    .toNumber();
   if (manualDiscount > subtotal) {
     throw new BadRequestException('Discount cannot exceed order subtotal');
   }

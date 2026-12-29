@@ -1,3 +1,4 @@
+import { Decimal } from '@prisma/client/runtime/client';
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { joinCashShift } from '../cash-shifts/shift-lock';
@@ -113,7 +114,10 @@ export async function insertSale(
     const product = productById.get(item.productId)!;
     const unitPrice = item.unitPrice ?? Number(product.price);
     const unitCost = Number(product.cost ?? 0);
-    const lineTotal = Math.round(unitPrice * item.quantity * 100) / 100;
+    const lineTotal = new Decimal(unitPrice)
+      .times(item.quantity)
+      .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+      .toNumber();
 
     return {
       productId: item.productId,
@@ -124,9 +128,9 @@ export async function insertSale(
     };
   });
 
-  const subtotal =
-    Math.round(items.reduce((total, item) => total + item.lineTotal, 0) * 100) /
-    100;
+  const subtotal = items
+    .reduce((total, item) => total.plus(item.lineTotal), new Decimal(0))
+    .toNumber();
 
   const {
     totals,

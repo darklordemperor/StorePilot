@@ -817,9 +817,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Provide a read-only PostgreSQL audit scoped to a required store and optional branch. Compare line totals, subtotals and tax-inclusive or exclusive totals. Return bounded, deterministic findings and distinct exit codes for drift and execution failure.
 - PostgreSQL passed 2/2 scenarios. A fresh seed went from 2 findings to 0. The original focused unit baseline passed 63/63. [Evidence](docs/performance/fin-01-05.md#fin-01)
 
-### [ ] FIN-02 — Money precision and rounding
+### [x] FIN-02 — Money precision and rounding
 
 - Acceptance: Round line extensions and tax half up at the cent in both order editors and the API. Preserve four-place unit prices. Cover half-cent ties, zero point rates and inclusive tax.
+- Sale totals passed 8/8. Frontend passed 33/33 after the two regression failures. [Evidence](docs/performance/fin-01-05.md#fin-02)
 
 ### [ ] FIN-03 — Order and payment reconciliation
 

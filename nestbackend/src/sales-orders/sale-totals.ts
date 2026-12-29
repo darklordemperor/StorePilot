@@ -4,7 +4,8 @@ import { type PaymentMethod, PointEntryType } from '../generated/prisma/enums';
 import { promoDiscountFor } from '../promo-codes/promo-codes.service';
 import { rebalanceDraftPayments } from './draft-payments';
 
-const round = (value: number) => Math.round(value * 100) / 100;
+const round = (value: Decimal) =>
+  value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
 /** Using more points than this would lose the rest of their value. */
 export function maxPointsFor(
@@ -13,8 +14,12 @@ export function maxPointsFor(
   promoDiscount: number,
   pointValue: number,
 ) {
-  const cents = Math.round((subtotal - manualDiscount - promoDiscount) * 100);
-  return Math.max(0, Math.floor(cents / Math.round(pointValue * 100)));
+  const value = round(new Decimal(pointValue));
+  if (!value.isPositive() || value.isZero()) return 0;
+  const available = new Decimal(subtotal)
+    .minus(manualDiscount)
+    .minus(promoDiscount);
+  return Math.max(0, round(available).div(value).floor().toNumber());
 }
 
 /** Prices a sale. The order form shows the same calculation while it is filled in. */
@@ -28,23 +33,24 @@ export function calculateSaleTotals(sale: {
   /** The prices already contain the tax, so it is shown but not added. */
   taxInclusive: boolean;
 }) {
-  const discountAmount = Math.min(
-    sale.subtotal,
-    round(
-      sale.manualDiscount +
-        sale.promoDiscount +
-        sale.pointsRedeemed * sale.pointValue,
-    ),
+  const discount = new Decimal(sale.pointValue)
+    .times(sale.pointsRedeemed)
+    .plus(sale.manualDiscount)
+    .plus(sale.promoDiscount);
+  const applied = Decimal.min(sale.subtotal, round(discount));
+  const taxable = Decimal.max(
+    0,
+    round(new Decimal(sale.subtotal).minus(applied)),
   );
-  const taxable = Math.max(0, round(sale.subtotal - discountAmount));
-  const taxAmount = sale.taxInclusive
-    ? round((taxable * sale.taxRate) / (100 + sale.taxRate))
-    : round(taxable * (sale.taxRate / 100));
+  const denominator = new Decimal(100).plus(
+    sale.taxInclusive ? sale.taxRate : 0,
+  );
+  const tax = round(taxable.times(sale.taxRate).div(denominator));
   return {
     subtotal: sale.subtotal,
-    discountAmount,
-    taxAmount,
-    totalAmount: sale.taxInclusive ? taxable : round(taxable + taxAmount),
+    discountAmount: applied.toNumber(),
+    taxAmount: tax.toNumber(),
+    totalAmount: (sale.taxInclusive ? taxable : taxable.plus(tax)).toNumber(),
   };
 }
 

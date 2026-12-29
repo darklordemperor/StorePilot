@@ -12,12 +12,13 @@ export type DraftPricing = {
   } | null;
 };
 
-const round = (value: number) => Math.round(value * 100) / 100;
+// Sale input amounts and rates have at most two decimal places.
+const cents = (value: number) => Math.round(value * 100);
 
 /** Mirrors the API: using more points than this would lose the rest of their value. */
 export function maxPointsFor(subtotal: number, manualDiscount: number, promoDiscount: number, pointValue: number) {
-  const cents = Math.round((subtotal - manualDiscount - promoDiscount) * 100);
-  return Math.max(0, Math.floor(cents / Math.round(pointValue * 100)));
+  const available = cents(subtotal) - cents(manualDiscount) - cents(promoDiscount);
+  return cents(pointValue) > 0 ? Math.max(0, Math.floor(available / cents(pointValue))) : 0;
 }
 
 /** Mirrors calculateSaleTotals in the API. */
@@ -30,10 +31,11 @@ export function calculateOrderTotals({ subtotal, manualDiscount, promoDiscount, 
   taxRate: number;
   taxInclusive: boolean;
 }) {
-  const discountAmount = Math.min(subtotal, round(manualDiscount + promoDiscount + points * pointValue));
-  const taxable = Math.max(0, round(subtotal - discountAmount));
-  const taxAmount = taxInclusive ? round((taxable * taxRate) / (100 + taxRate)) : round(taxable * (taxRate / 100));
-  return { subtotal, discountAmount, taxAmount, totalAmount: taxInclusive ? taxable : round(taxable + taxAmount) };
+  const discount = Math.min(cents(subtotal), cents(manualDiscount) + cents(promoDiscount) + points * cents(pointValue));
+  const taxable = Math.max(0, cents(subtotal) - discount);
+  const rate = cents(taxRate);
+  const tax = Math.round((taxable * rate) / (10_000 + (taxInclusive ? rate : 0)));
+  return { subtotal, discountAmount: discount / 100, taxAmount: tax / 100, totalAmount: (taxable + (taxInclusive ? 0 : tax)) / 100 };
 }
 
 /** Mirrors the API, so the draft editor shows the total that saving will give. */
@@ -49,7 +51,7 @@ export function estimateDraftTotals(draft: DraftPricing, subtotal: number) {
   } else if (subtotal < Number(promo.minOrderAmount)) {
     promoDiscount = 0;
   } else if (promo.type === "PERCENTAGE") {
-    promoDiscount = round((subtotal * Number(promo.value)) / 100);
+    promoDiscount = Math.round(cents(subtotal) * cents(Number(promo.value)) / 10_000) / 100;
   } else {
     promoDiscount = Number(promo.value);
   }

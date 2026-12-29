@@ -21,7 +21,7 @@ export function priceOrderLines(lines: OrderLine[], products: ReadonlyMap<string
     return {
       line, product, quantity, unitPrice, valid, available,
       insufficient: requireStock && valid && available !== undefined && quantity > available,
-      cents: valid ? Math.round(Number(unitPrice) * quantity * 100) : 0,
+      cents: valid ? Math.round((Math.round(Number(unitPrice) * 10_000) * quantity) / 100) : 0,
     };
   });
 }

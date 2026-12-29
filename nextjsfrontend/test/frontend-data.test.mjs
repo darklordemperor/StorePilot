@@ -249,3 +249,8 @@ test("cached formatters follow the active store after switching back", () => {
     setActiveStoreFormatting({});
   }
 });
+
+test("line extensions round after multiplying the four-place price", () => {
+  const rows = priceOrderLines([{productId:"x", quantity:"1"}, {productId:"x", quantity:"3"}], new Map([["x", {price:"1.0050"}]]));
+  assert.deepEqual(rows.map(row=>row.cents), [101, 302]);
+});
