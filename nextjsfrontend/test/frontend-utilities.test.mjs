@@ -277,3 +277,14 @@ test("checkout rounds half-cent tax up and disables points with no value", () =>
   assert.equal(calculateOrderTotals({ subtotal: 0.35, taxRate: 10, manualDiscount: 0, promoDiscount: 0, points: 0, pointValue: 1, taxInclusive: false }).taxAmount, 0.04);
   assert.equal(maxPointsFor(9, 0, 0, 0), 0);
 });
+
+import { demand } from "../lib/supply-insights.ts";
+
+test("planning projects actual units without rounding the daily mean", () => {
+  const kpi = { sold: 2, observedDays: 7 };
+  assert.equal(demand(kpi, 7), 2);
+  assert.equal(demand(kpi, 14, 25), 5);
+  assert.equal(demand(kpi, 30, -50), 5);
+  assert.equal(demand({ ...kpi, sold: 0 }, 7), 0);
+  assert.equal(demand({ sold: null, observedDays: 0 }, 7), null);
+});

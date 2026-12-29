@@ -933,3 +933,25 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 ### [x] SCM-05 — Inter-branch stock optimization
 
 - Acceptance: Compare transfer cost and time against purchasing. Protect donor stock, prevent cross-store routing and double counting pending units. Use the existing approval/receipt flow. Exercise concurrent requests, receipts, ledger conservation and rollback.
+
+## Supply planning decisions
+
+### [x] SCM-06 — Demand scenarios
+
+- Acceptance: Show 7/14/30 day baseline and adjusted demand with -50%, flat, +25% or +50% demand, rounded up per SKU. Preserve unknown and observed zero. Never alter approvals.
+
+### [ ] SCM-07 — Inbound exposure
+
+- Acceptance: Show committed outbound, pending transfers, overdue orders and the unit gap before a new delivery under 0/3/7 days of delay. Do not credit uncertain receipts.
+
+### [ ] SCM-08 — Safety stock backtest
+
+- Acceptance: Show comparable weekly holdouts, units short and the lower-shortfall policy per SKU. Preserve ties and insufficient data.
+
+### [ ] SCM-09 — Exception queue
+
+- Acceptance: Rank data issues, late deliveries, gaps and blocked actions once per SKU. Jump to the line without hiding any approved items.
+
+### [ ] SCM-10 — Planning export and regression
+
+- Acceptance: Download the current page with scenario, branch, dates, actionable quantities, exceptions and currency in formula-safe CSV. Check manager, staff, mobile layout and approval on PostgreSQL.

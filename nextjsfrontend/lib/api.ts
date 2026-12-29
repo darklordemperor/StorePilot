@@ -1201,7 +1201,7 @@ export type SupplyPlan = {
     productId: string; sku: string; quantity: number; abc: string | null; trigger: number;
     supplier: { id: string; name: string; minimumOrderUnits: number; packSize: number; samples: number; p95Days: number | null; otifPct: number | null } | null;
     flow?: { ordered: number; eta: string | null };
-    kpi: { xyz: string | null; ledgerBalance: number; daysCover: number | null; dio: number | null; turnover: number | null; stockoutPct: number | null; carryingCost: string | null; overstock: number | null };
+    kpi: { sold: number | null; observedDays: number; xyz: string | null; ledgerBalance: number; daysCover: number | null; dio: number | null; turnover: number | null; stockoutPct: number | null; carryingCost: string | null; overstock: number | null };
     policy: { mode: string; buffer: number; fixed: number; leadDays: number };
     transfer: { quantity: number; floor: number; fee: string };
     purchase: { quantity: number; eoq: number };

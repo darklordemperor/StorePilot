@@ -6,7 +6,8 @@ import { PaginationBar } from "@/components/dashboard-ui";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
-import { api, type SupplyPlan } from "@/lib/api";
+import { api } from "@/lib/api";
+import { demand, type Line, type Scenario } from "@/lib/supply-insights";
 import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -17,12 +18,14 @@ const button =
 const panel = "rounded-xl border border-ui-border bg-surface p-4";
 const hint = "text-sm text-foreground-secondary";
 
-function Item({ line }: { line: SupplyPlan["items"][number] }) {
+function Item({ line, scenario }: { line: Line; scenario: Scenario }) {
   const { t } = usePreferences();
   const { supplier, kpi, policy, issue } = line;
   const { timezone } = useStoreContext();
   const arrival = line.flow?.eta ?? (supplier ? line.projectedArrival : null);
   const metrics = [
+    [t("scBase"), demand(kpi, scenario.horizon)],
+    [t("scAdjusted"), demand(kpi, scenario.horizon, scenario.change)],
     [t("scBalance"), kpi.ledgerBalance],
     [t("scCover"), kpi.daysCover],
     [t("scTurn"), kpi.turnover],
@@ -100,6 +103,7 @@ function Quote({ params }: { params: string }) {
   const { t } = usePreferences();
   const { currency } = useStoreContext();
   const [page, setPage] = useState(1);
+  const [scenario, setScenario] = useState<Scenario>({ horizon: 14, change: 0 });
   const [review, setReview] = useState<{ quote: string; id: string } | null>(
     null,
   );
@@ -164,11 +168,26 @@ function Quote({ params }: { params: string }) {
         ))}
       </section>
       <section className={panel}>
+        <p className={hint}>{t("scScenario")}</p>
+        <div className="mt-2 grid gap-3 text-sm sm:grid-cols-3">
+          <label>{t("scHorizon")}
+            <select className={control} value={scenario.horizon} onChange={e => setScenario({ ...scenario, horizon: Number(e.target.value) })}>
+              {[7, 14, 30].map(n => <option key={n}>{n}</option>)}
+            </select>
+          </label>
+          <label>{t("scChange")}
+            <select className={control} value={scenario.change} onChange={e => setScenario({ ...scenario, change: Number(e.target.value) })}>
+              {[-50, 0, 25, 50].map(n => <option value={n} key={n}>{n > 0 ? "+" : ""}{n}%</option>)}
+            </select>
+          </label>
+        </div>
+      </section>
+      <section className={panel}>
         <h2 className="mb-2 font-semibold">{t("scDetails")}</h2>
         <p className={hint + " mb-4"}>{t("scDesc")}</p>
         {data.items.length === 0 && <p>{t("scEmpty")}</p>}
         {data.items.map((line) => (
-          <Item key={line.productId} line={line} />
+          <Item key={line.productId} line={line} scenario={scenario} />
         ))}
         {review?.quote === data.quote ? (
           <div className="mt-4 space-y-3 border-t border-ui-border pt-4">
