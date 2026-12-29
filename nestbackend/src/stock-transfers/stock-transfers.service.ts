@@ -213,7 +213,9 @@ export class StockTransfersService {
     );
     if (
       transfer.items.some(
-        (item) => (quantities.get(item.productId) ?? 0) < item.quantity,
+        (item) =>
+          (quantities.get(item.productId) ?? 0) <
+          item.quantity + (item.reserveFloor ?? 0),
       )
     ) {
       throw new BadRequestException(

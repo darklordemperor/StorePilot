@@ -535,6 +535,7 @@ model StockTransfer {
 }
 
 model StockTransferLine {
+  reserveFloor    Int?
   stockTransferId String
   productId       String
   quantity        Int

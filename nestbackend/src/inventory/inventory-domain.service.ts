@@ -216,7 +216,11 @@ export class InventoryDomainService {
     tx: TransactionClient,
     transfer: {
       id: string;
-      items: Array<{ productId: string; quantity: number }>;
+      items: Array<{
+        productId: string;
+        quantity: number;
+        reserveFloor?: number | null;
+      }>;
       sourceBranchId: string;
       destinationBranchId: string;
     },
@@ -241,6 +245,27 @@ export class InventoryDomainService {
         if (branchId === sourceBranchId)
           await this.deductStock(tx, productId, branchId, quantity);
         else await this.increaseStock(tx, productId, branchId, quantity);
+      }
+    }
+    // Balance locks are held until commit. A depleted donor rolls back both legs.
+    const protectedItems = items.filter((i) => i.reserveFloor != null);
+    if (protectedItems.length) {
+      const balances = await tx.inventoryStock.findMany({
+        where: {
+          branchId: sourceBranchId,
+          productId: { in: protectedItems.map((i) => i.productId) },
+        },
+        select: { productId: true, quantity: true },
+      });
+      const remaining = new Map(balances.map((b) => [b.productId, b.quantity]));
+      if (
+        protectedItems.some(
+          (i) => (remaining.get(i.productId) ?? -1) < (i.reserveFloor ?? 0),
+        )
+      ) {
+        throw new BadRequestException(
+          'Replan transfer to protect source safety stock',
+        );
       }
     }
     await this.lowStock?.check(tx, sourceBranchId, stockItems);

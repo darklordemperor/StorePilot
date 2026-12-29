@@ -928,6 +928,6 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Preview EOQ, reorder point, outstanding PO timing, MOQ, packs, priority, supplier consolidation and costs within budget. Require manager/owner confirmation. Recheck the quote, prevent repeated purchases under retries and simultaneous requests.
 
-### [ ] SCM-05 — Inter-branch stock optimization
+### [x] SCM-05 — Inter-branch stock optimization
 
 - Acceptance: Compare transfer cost and time against purchasing. Protect donor stock, prevent cross-store routing and double counting pending units. Use the existing approval/receipt flow. Exercise concurrent requests, receipts, ledger conservation and rollback.
