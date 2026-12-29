@@ -920,7 +920,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Model demand and lead variation by SKU and branch at 90/95/99% service levels. Explain the calculation and fallback, guard zero and negative values and compare with three fixed days on historical observations.
 
-### [ ] SCM-03 — Supplier lead time intelligence
+### [x] SCM-03 — Supplier lead time intelligence
 
 - Acceptance: Snapshot lead days at purchase. Distinguish first and last receipts. Report average, median, P95, OTIF, partial rate, delay, reliability, risk, ETA and sample confidence. Feed measured lead time into safety stock.
 

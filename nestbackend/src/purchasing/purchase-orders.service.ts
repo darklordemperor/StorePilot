@@ -570,7 +570,8 @@ export class PurchaseOrdersService {
       ) {
         entry.evaluatedDeliveries += 1;
         const deadline =
-          order.createdAt.getTime() + entry.leadTimeDays * 86_400_000;
+          order.createdAt.getTime() +
+          (order.promisedDays ?? entry.leadTimeDays) * 86_400_000;
         if (order.receipts[0].createdAt.getTime() <= deadline) {
           entry.onTimeDeliveries += 1;
         }

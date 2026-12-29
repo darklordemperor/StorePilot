@@ -564,6 +564,7 @@ model Supplier {
 }
 
 model PurchaseOrder {
+  promisedDays  Int?
   id            String              @id @default(uuid())
   orderNumber   String
   status        PurchaseOrderStatus @default(ORDERED)
