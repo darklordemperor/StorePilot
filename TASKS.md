@@ -960,7 +960,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Customer intelligence and CRM optimization
 
-[CRM-01 to CRM-05 implementation, test results, historical assumptions and limitations](docs/performance/crm-01-05.md). Profile P95 was 28.18–32.30 ms on the small synthetic fixture. The 90-day model underperformed its baseline and churn recall was 0% on 24 buyers. Keep predictions advisory.
+[CRM-01 to CRM-05 implementation, test results, historical assumptions and limitations](docs/performance/crm-01-05.md). Profile P95 was 23.55–37.54 ms on the small synthetic fixture. The 90-day model underperformed its baseline and churn recall was 0% on 24 buyers. Keep predictions advisory.
 
 ### [x] CRM-01 — Customer 360 profile
 

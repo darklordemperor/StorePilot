@@ -36,10 +36,7 @@ import { RolesGuard } from '../../auth/roles.guard';
 import { PageQueryDto } from '../../common/dto/pagination-query.dto';
 import { resolveTenantStoreId } from '../../common/tenant-scope';
 import { Role } from '../../generated/prisma/enums';
-import { PrismaService } from '../../prisma/prisma.service';
-import { rfmDefaults } from '../../statistics/segments';
-import { profile } from './profile';
-import { readReport } from './reader';
+import { CrmService } from './crm.service';
 
 class ProfileQuery {
   @ApiPropertyOptional() @IsOptional() @IsUUID() storeId?: string;
@@ -112,7 +109,7 @@ function scope(user: Actor, id?: string) {
 @Roles(Role.OWNER, Role.MANAGER)
 @Controller('crm')
 export class CrmController {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly service: CrmService) {}
   @Get('profile')
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
@@ -120,34 +117,15 @@ export class CrmController {
       'Inspect one customer over closed store-local days and current point balance',
   })
   detail(@Query() q: ProfileQuery, @CurrentUser() actor: Actor) {
-    const storeId = scope(actor, q.storeId);
-    return this.db.$transaction(
-      (tx) => profile(tx, storeId, q.customerId, q.days ?? 90),
-      { isolationLevel: 'RepeatableRead' },
-    );
+    return this.service.detail(q, scope(actor, q.storeId));
   }
   @Post('snapshots')
   @ApiOperation({
     summary:
       'Save the current page of recomputed segment paths once per customer, cutoff and rule set',
   })
-  async save(@Query() q: ReportQuery, @CurrentUser() actor: Actor) {
-    const data = await this.report(q, actor);
-    const policy = [
-      q.idle ?? rfmDefaults.idle,
-      q.dormant ?? rfmDefaults.dormant,
-      q.frequency ?? rfmDefaults.frequency,
-      q.monetary ?? rfmDefaults.monetary,
-    ].join('/');
-    return this.db.customerSegmentSnapshot.createMany({
-      data: data.items.map((row) => ({
-        customerId: row.id,
-        until: data.until,
-        policy,
-        path: row.path,
-      })),
-      skipDuplicates: true,
-    });
+  save(@Query() q: ReportQuery, @CurrentUser() actor: Actor) {
+    return this.service.save(q, scope(actor, q.storeId));
   }
 
   @Get('report')
@@ -157,15 +135,6 @@ export class CrmController {
       'Review six closed cohorts, segment changes and a page of ranked customers',
   })
   report(@Query() q: ReportQuery, @CurrentUser() actor: Actor) {
-    const storeId = scope(actor, q.storeId);
-    if (
-      (q.idle ?? rfmDefaults.idle) >= (q.dormant ?? rfmDefaults.dormant) ||
-      !!q.cohort !== (q.column !== undefined)
-    )
-      throw new BadRequestException('Invalid thresholds or cohort selection');
-    return this.db.$transaction((tx) => readReport(tx, storeId, q), {
-      isolationLevel: 'RepeatableRead',
-      timeout: 30000,
-    });
+    return this.service.report(q, scope(actor, q.storeId));
   }
 }

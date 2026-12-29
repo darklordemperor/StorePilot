@@ -2,6 +2,7 @@ jest.mock('../../prisma/prisma.service', () => ({ PrismaService: class {} }));
 
 import { Decimal } from '@prisma/client/runtime/client';
 import { CrmController } from './crm.controller';
+import { CrmService } from './crm.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 const actor = {
@@ -47,7 +48,9 @@ function fixture() {
     },
   };
   return {
-    controller: new CrmController(db as unknown as PrismaService),
+    controller: new CrmController(
+      new CrmService(db as unknown as PrismaService),
+    ),
     db,
     save,
   };

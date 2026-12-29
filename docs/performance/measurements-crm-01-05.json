@@ -113,6 +113,70 @@
       "minFree": 12.39,
       "seconds": 106,
       "avgCPU": 19.2
+    },
+    {
+      "name": "cFixBoundary",
+      "code": 0,
+      "peak": 21.8,
+      "minFree": 26.79,
+      "seconds": 2,
+      "avgCPU": 19.8
+    },
+    {
+      "name": "cFixVerify",
+      "code": 0,
+      "peak": 99.6,
+      "minFree": 23.9,
+      "seconds": 243,
+      "avgCPU": 22.2
+    },
+    {
+      "name": "cFixSchema",
+      "code": 0,
+      "peak": 26.2,
+      "minFree": 27.01,
+      "seconds": 4,
+      "avgCPU": 18.9
+    },
+    {
+      "name": "cFixHttp",
+      "code": 0,
+      "peak": 23,
+      "minFree": 26.68,
+      "seconds": 9,
+      "avgCPU": 18.8
+    },
+    {
+      "name": "cFixBrowser",
+      "code": 0,
+      "peak": 24.5,
+      "minFree": 26.41,
+      "seconds": 12,
+      "avgCPU": 18.6
+    },
+    {
+      "name": "cFixDup",
+      "code": 0,
+      "peak": 20.5,
+      "minFree": 26.97,
+      "seconds": 3,
+      "avgCPU": 18.2
+    },
+    {
+      "name": "cFixPerf",
+      "code": 0,
+      "peak": 20.9,
+      "minFree": 26.84,
+      "seconds": 7,
+      "avgCPU": 16.9
+    },
+    {
+      "name": "cFixCoverage",
+      "code": 0,
+      "peak": 39.3,
+      "minFree": 26.71,
+      "seconds": 107,
+      "avgCPU": 17.3
     }
   ]
 }
