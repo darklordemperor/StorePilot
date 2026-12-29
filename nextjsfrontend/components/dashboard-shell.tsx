@@ -60,6 +60,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard/finance", labelKey: "financeTitle", icon: BarChart3, roles: ["OWNER", "MANAGER"] },
   { href: "/dashboard/executive", labelKey: "biTitle", icon: LayoutDashboard, roles: ["OWNER", "MANAGER"] },
   { href: "/dashboard/supply", labelKey: "scTitle", icon: Boxes, roles: ["OWNER", "MANAGER"] },
+  { href: "/dashboard/crm", labelKey: "crmTitle", icon: Users, roles: ["OWNER", "MANAGER"] },
   { href: "/dashboard/expenses", labelKey: "expenses", icon: Receipt },
   { href: "/dashboard/gift-cards", labelKey: "giftCards", icon: Gift },
   { href: "/dashboard/activity", labelKey: "activityHistory", icon: History, roles: ["OWNER"] },

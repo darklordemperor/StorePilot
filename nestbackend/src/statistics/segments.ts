@@ -1,5 +1,12 @@
 import type { Reader, Window } from './forecast-data';
 
+export const rfmDefaults = {
+  idle: 14,
+  dormant: 28,
+  frequency: 3,
+  monetary: 100,
+};
+
 export interface Segment {
   segment: 'CHAMPION' | 'ACTIVE' | 'AT_RISK' | 'DORMANT';
   customers: number;
@@ -19,8 +26,8 @@ export function segments(db: Reader, storeId: string, w: Window) {
  AND o."completedAt">=${w.from} AND o."completedAt"<${w.end}
  GROUP BY o."customerId"
  ), scores AS (
- SELECT *,CASE WHEN recency>28 THEN 'DORMANT' WHEN recency>14 THEN 'AT_RISK'
- WHEN frequency>=3 AND monetary>=100 THEN 'CHAMPION' ELSE 'ACTIVE' END AS segment
+ SELECT *,CASE WHEN recency>${rfmDefaults.dormant} THEN 'DORMANT' WHEN recency>${rfmDefaults.idle} THEN 'AT_RISK'
+ WHEN frequency>=${rfmDefaults.frequency} AND monetary>=${rfmDefaults.monetary} THEN 'CHAMPION' ELSE 'ACTIVE' END AS segment
  FROM purchases
  )
  SELECT segment,count(*)::int AS customers,sum(frequency)::int AS orders,

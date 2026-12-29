@@ -1,0 +1,118 @@
+{
+  "baseline": "0237f00",
+  "units": "Selected serial Windows runs. Per-second host CPU percent and minimum free GiB. Seconds are sample counts.",
+  "runs": [
+    {
+      "name": "cu1",
+      "code": 0,
+      "peak": 25.6,
+      "minFree": 12.48,
+      "seconds": 2,
+      "avgCPU": 19.8
+    },
+    {
+      "name": "cu2",
+      "code": 0,
+      "peak": 34.2,
+      "minFree": 12.55,
+      "seconds": 2,
+      "avgCPU": 28.3
+    },
+    {
+      "name": "cu3",
+      "code": 0,
+      "peak": 33.1,
+      "minFree": 12.57,
+      "seconds": 2,
+      "avgCPU": 29.8
+    },
+    {
+      "name": "cu4",
+      "code": 0,
+      "peak": 25,
+      "minFree": 12.55,
+      "seconds": 2,
+      "avgCPU": 21.8
+    },
+    {
+      "name": "cu5",
+      "code": 0,
+      "peak": 37.1,
+      "minFree": 12.49,
+      "seconds": 3,
+      "avgCPU": 34.1
+    },
+    {
+      "name": "cmigrate",
+      "code": 0,
+      "peak": 26.5,
+      "minFree": 12.36,
+      "seconds": 2,
+      "avgCPU": 21.6
+    },
+    {
+      "name": "cHttp2",
+      "code": 0,
+      "peak": 51.9,
+      "minFree": 11.69,
+      "seconds": 10,
+      "avgCPU": 28
+    },
+    {
+      "name": "cu6",
+      "code": 0,
+      "peak": 21.6,
+      "minFree": 12.7,
+      "seconds": 2,
+      "avgCPU": 18.5
+    },
+    {
+      "name": "cVerify2",
+      "code": 0,
+      "peak": 98.1,
+      "minFree": 9.88,
+      "seconds": 247,
+      "avgCPU": 22.5
+    },
+    {
+      "name": "cSchema",
+      "code": 0,
+      "peak": 29.7,
+      "minFree": 12.62,
+      "seconds": 4,
+      "avgCPU": 23.2
+    },
+    {
+      "name": "cBrowser3",
+      "code": 0,
+      "peak": 33,
+      "minFree": 11.92,
+      "seconds": 11,
+      "avgCPU": 18.3
+    },
+    {
+      "name": "cDup",
+      "code": 0,
+      "peak": 26.8,
+      "minFree": 12.54,
+      "seconds": 3,
+      "avgCPU": 21.4
+    },
+    {
+      "name": "cPerfFinal",
+      "code": 0,
+      "peak": 22.9,
+      "minFree": 12.53,
+      "seconds": 6,
+      "avgCPU": 17.8
+    },
+    {
+      "name": "cCoverage",
+      "code": 0,
+      "peak": 40.2,
+      "minFree": 12.39,
+      "seconds": 106,
+      "avgCPU": 19.2
+    }
+  ]
+}

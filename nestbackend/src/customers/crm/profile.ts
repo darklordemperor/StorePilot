@@ -143,6 +143,12 @@ export async function profile(
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, 30);
   return {
+    snapshots: await tx.customerSegmentSnapshot.findMany({
+      where: { customerId },
+      orderBy: [{ createdAt: 'desc' }, { policy: 'asc' }],
+      take: 12,
+      select: { until: true, policy: true, path: true },
+    }),
     name: customer.name,
     start: w.start,
     until: w.until,

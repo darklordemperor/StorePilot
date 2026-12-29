@@ -960,6 +960,8 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Customer intelligence and CRM optimization
 
+[CRM-01 to CRM-05 implementation, test results, historical assumptions and limitations](docs/performance/crm-01-05.md). Profile P95 was 28.18–32.30 ms on the small synthetic fixture. The 90-day model underperformed its baseline and churn recall was 0% on 24 buyers. Keep predictions advisory.
+
 ### [x] CRM-01 — Customer 360 profile
 
 - Acceptance: Store-scoped owner and manager profile for 30/90/180/365 days, retained sales, profit, order frequency, top products and categories, points, purchases and refunds. Reconcile against PostgreSQL and measure authenticated profile P95 below 300 ms on the documented fixture.
@@ -976,6 +978,6 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Weekly and monthly customer and revenue retention heatmaps with cell drill-down, CSV, closed-period boundaries and unknown versus zero.
 
-### [ ] CRM-05 — Segment migration
+### [x] CRM-05 — Segment migration
 
 - Acceptance: Reuse BI2 RFM defaults, offer custom thresholds, reconstruct historical segments from dated purchases and refunds, show migration counts and individual paths. Verify permissions, UI and CSV.

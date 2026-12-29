@@ -441,6 +441,16 @@ export const api = {
       `/statistics/refund-day?${params}`, { accessToken, cacheRead: false },
     );
   },
+  saveCrm(accessToken: string, query: string) {
+    return request<{ count: number }>("/crm/snapshots?" + query, { accessToken, method: "POST" });
+  },
+  crmReport(accessToken: string, query: string) {
+    return request<CrmReport>("/crm/report?" + query, { accessToken, cacheRead: false });
+  },
+  crmProfile(accessToken: string, storeId: string, customerId: string, days: number) {
+    const query = new URLSearchParams({ storeId, customerId, days: String(days) });
+    return request<CrmProfile>("/crm/profile?" + query, { accessToken, cacheRead: false });
+  },
   supplyPlan(accessToken: string, params: string) {
     return request<SupplyPlan>(`/supply/plan?${params}`, { accessToken, cacheRead: false });
   },
@@ -2176,4 +2186,23 @@ export type StatisticsResponse = {
     productReturnCount: number;
     customerCount: number;
   }>;
+};
+
+export type SegmentCode = "ACTIVE" | "CHAMPION" | "AT_RISK" | "DORMANT" | "LAPSED" | "NONE";
+export type CrmReport = {
+  until: string;
+  count: number;
+  cohorts: { start: string; cells: { period: string; count: number; revenue: string; retention: number | null; revenueRetention: number | null }[] }[];
+  moves: { from: SegmentCode; to: SegmentCode; count: number }[];
+  valueTest: { samples: number; mae: string | null; baselineMae: string | null };
+  riskTest: { precision: number | null; recall: number | null; tp: number; tn: number; fp: number; fn: number };
+  items: { id: string; name: string; profit: string; revenue: string; forecast: string | null; orders: number; activeDays: number; path: SegmentCode[];
+    risk: { idle: number | null; cadence: number | null; score: number | null; band: "LOW" | "HIGH" | "MEDIUM" | "CRITICAL" | "NEW" } }[];
+};
+type TopUnits = { name: string; units: number }[];
+export type CrmProfile = {
+  snapshots: { until: string; policy: string; path: SegmentCode[] }[];
+  name: string; start: string; until: string; points: number; count: number; retained: string; profit: string; average: string | null; per30: number;
+  products: TopUnits; categories: TopUnits;
+  events: { at: string; kind: "sale" | "refund" | "points"; reference: string; value: string }[];
 };

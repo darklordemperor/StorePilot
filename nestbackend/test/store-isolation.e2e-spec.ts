@@ -182,11 +182,128 @@ describeWithDatabase('Store isolation (e2e)', () => {
       where: { sourceBranch: inStores },
     });
     await prisma?.expense.deleteMany({ where: inStores });
+    await prisma?.salesRefund.deleteMany({ where: { branch } });
     await prisma?.salesOrder.deleteMany({ where: inStores });
     await prisma?.cashShift.deleteMany({ where: { branch } });
     await prisma?.inventoryStock.deleteMany({ where: { branch } });
     await prisma?.store.deleteMany({ where: { id: { in: storeIds } } });
     await app?.close();
+  });
+
+  it('scopes CRM analytics and reconciles retained revenue, temporal segments and points', async () => {
+    const shop = await createStore('CRM');
+    const storeId = shop.id;
+    const customerId = shop.customer;
+    const manager = await createUser(Role.MANAGER, storeId);
+    const staff = await createUser(Role.STAFF, storeId);
+    const owner = await createUser(Role.OWNER, null);
+    await prisma.store.update({
+      where: { id: storeId },
+      data: { timezone: 'UTC' },
+    });
+    const ago = (days: number) => new Date(Date.now() - days * 86400000);
+    const report = '/crm/report?storeId=' + storeId;
+    const profile = '/crm/profile?customerId=' + customerId;
+    await staff.send('GET', report).expect(403);
+    await staff.send('GET', profile).expect(403);
+    await manager.send('GET', '/crm/report?storeId=' + theirs.id).expect(403);
+    await manager
+      .send('GET', '/crm/profile?customerId=' + theirs.customer)
+      .expect(404);
+    await owner.send('GET', '/crm/report').expect(400);
+    await manager.send('GET', profile + '&days=31').expect(400);
+    await manager.send('GET', report + '&idle=28').expect(400);
+    await prisma.product.update({
+      where: { id: shop.product },
+      data: { categoryId: shop.category },
+    });
+    const orderNumber = randomUUID();
+    await prisma.salesOrder.create({
+      data: {
+        storeId,
+        customerId,
+        orderNumber,
+        branchId: shop.branch,
+        completedAt: ago(40),
+        totalAmount: 214,
+        refundedAmount: 107,
+        taxAmount: 14,
+        items: {
+          create: {
+            productId: shop.product,
+            quantity: 2,
+            refundedQuantity: 1,
+            unitPrice: 100,
+            unitCost: 60.05,
+            lineTotal: 200,
+          },
+        },
+        refunds: {
+          create: {
+            orderNumber,
+            branchId: shop.branch,
+            createdAt: ago(4),
+            amount: 107,
+          },
+        },
+      },
+    });
+    await prisma.customerPointEntry.create({
+      data: { customerId, points: 20, type: 'EARN', createdAt: ago(2) },
+    });
+    const result = await manager.send('GET', profile).expect(200);
+    expect(result.body).toMatchObject({
+      retained: '107.00',
+      profit: '39.95',
+      average: '107.00',
+      points: 20,
+      categories: [{ name: 'Drinks', units: 1 }],
+      events: [{ kind: 'points' }, { kind: 'refund' }, { kind: 'sale' }],
+    });
+    expect(
+      (await manager.send('GET', profile + '&days=30').expect(200)).body,
+    ).toMatchObject({ retained: '0.00', count: 0 });
+    const summary = await owner
+      .send('GET', report + '&frequency=1&monetary=150')
+      .expect(200);
+    expect(summary.body).toMatchObject({
+      count: 1,
+      items: [
+        {
+          revenue: '107.00',
+          profit: '39.95',
+          path: ['NONE', 'CHAMPION', 'DORMANT'],
+        },
+      ],
+    });
+    const save = '/crm/snapshots?storeId=' + storeId;
+    await staff.send('POST', save).expect(403);
+    await manager
+      .send('POST', '/crm/snapshots?storeId=' + theirs.id)
+      .expect(403);
+    expect((await manager.send('POST', save).expect(201)).body).toEqual({
+      count: 1,
+    });
+    expect((await manager.send('POST', save).expect(201)).body).toEqual({
+      count: 0,
+    });
+    expect((await manager.send('GET', profile).expect(200)).body).toMatchObject(
+      {
+        snapshots: [
+          { policy: '14/28/3/100', path: ['NONE', 'ACTIVE', 'DORMANT'] },
+        ],
+      },
+    );
+    const monday = ago(40);
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    const start = monday.toISOString().slice(0, 10);
+    expect(
+      (
+        await manager
+          .send('GET', report + '&unit=week&cohort=' + start + '&column=0')
+          .expect(200)
+      ).body,
+    ).toMatchObject({ count: 1 });
   });
 
   async function supplyFixture() {

@@ -633,7 +633,20 @@ model PurchaseReceiptLine {
   @@index([productId])
 }
 
+model CustomerSegmentSnapshot {
+  customerId String
+  until      String
+  policy     String
+  path       String[]
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, until, policy])
+  @@index([customerId, createdAt])
+}
+
 model Customer {
+  snapshots CustomerSegmentSnapshot[]
   id          String       @id @default(uuid())
   name        String
   email       String?

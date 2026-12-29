@@ -2348,3 +2348,63 @@ test('supply planner reviews a real order and blocks staff', {timeout:90000}, as
     await page.getByText('Owners and managers only',{exact:true}).waitFor();
   });
 });
+
+test('CRM manager saves a segment, opens the profile and downloads cohorts while staff is denied', {timeout:90000}, async () => {
+  await withPage(desktop, async page => {
+    const {accessToken:token}=await signIn(page,'manager');
+    const {storeId,id:branchId}=(await catalog(token)).branch;
+    const name='CRM-'+randomUUID().slice(0,8);
+    const customer=await call('/customers',{token,method:'POST',data:{storeId,name}});
+    assert.equal(customer.status,201);
+    const { Client } = await import('../../scripts/finance-audit.mjs');
+    const connectionString = process.env.STOREPILOT_BROWSER_DATABASE_URL;
+    assert(new URL(connectionString).pathname.endsWith('_test'));
+    const db = new Client({ connectionString });
+    await db.connect();
+    try {
+      for (const age of [32,25,18,11]) {
+        await db.query(`INSERT INTO "SalesOrder" (id,"orderNumber","branchId","storeId","customerId","totalAmount","updatedAt","completedAt")
+          VALUES ($1,$1,$2,$3,$4,50,now(),now()-$5*interval '1 day')`, [randomUUID(),branchId,storeId,customer.body.id,age]);
+      }
+    } finally { await db.end(); }
+    await page.goto(site+'/dashboard/crm');
+    const main=page.getByRole('main');
+    await main.getByLabel('Find by name').fill(name);
+    await main.locator('select[name=unit]').selectOption('week');
+    await main.getByRole('button',{name:'Apply filters'}).click();
+    await main.getByText(name,{exact:true}).waitFor();
+    await main.getByRole('button',{name:'Revenue retention'}).click();
+    const weekly = await call('/crm/report?unit=week&storeId='+storeId+'&search='+name,{token});
+    const firstDay = new Date(Date.parse(weekly.body.until)-32*86400000);
+    firstDay.setUTCDate(firstDay.getUTCDate()-(firstDay.getUTCDay()+6)%7);
+    const cohort = weekly.body.cohorts.find(row=>row.start===firstDay.toISOString().slice(0,10));
+    assert.ok(cohort);
+    await main.locator('tr').filter({hasText:cohort.start}).getByRole('button').nth(3).click();
+    await main.getByRole('button',{name:/Clear cohort/}).waitFor();
+    await main.getByText(name,{exact:true}).waitFor();
+    await main.getByRole('button',{name:'Save page segments'}).click();
+    await main.getByText('New snapshots · 1',{exact:true}).waitFor();
+    await main.getByRole('button',{name:'View profile'}).click();
+    await main.getByLabel('Closed days').selectOption('365');
+    await main.getByText(/14\/28\/3\/100/).waitFor();
+    const download=page.waitForEvent('download');
+    await main.getByRole('button',{name:'Export cohort CSV'}).click();
+    const csv=await readFile(await (await download).path(),'utf8');
+    assert.equal(csv.trim().split(/\r?\n/).length,22);
+    assert.ok(csv.includes('revenue_pct')&&!csv.includes(name));
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await screenshot(page,'crm-desktop',{fullPage:true});
+  });
+  await withPage(mobile,async page=>{
+    await signIn(page,'manager','th');
+    await page.goto(site+'/dashboard/crm');
+    await page.getByRole('button',{name:'ดาวน์โหลดกลุ่ม CSV'}).waitFor();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await screenshot(page,'crm-mobile',{fullPage:false});
+  });
+  await withPage(mobile,async page=>{
+    await signIn(page,'staff');
+    await page.goto(site+'/dashboard/crm');
+    await page.getByText('Owners and managers only',{exact:true}).waitFor();
+  });
+});
