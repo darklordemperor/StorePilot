@@ -158,29 +158,32 @@ describe('SalesOrdersService', () => {
     });
   });
 
-  it('rejects mismatched split payments before writing a sale or stock', async () => {
-    tx.branch.findUnique.mockResolvedValueOnce(validBranch);
-    tx.product.findMany.mockResolvedValueOnce([validProduct]);
-    await expect(
-      service.create(
-        {
-          orderNumber: 'split',
-          storeId: validBranch.storeId,
-          branchId: validBranch.id,
-          items: [
-            { productId: validProduct.id, quantity: 3, unitPrice: 3.3333 },
-          ],
-          payments: [{ method: PaymentMethod.CASH, amount: 9 }],
-        },
-        'operator',
-      ),
-    ).rejects.toThrow(
-      'Split payment total (9.00) must match order total (10.00)',
-    );
-    expect(tx.salesOrder.create).not.toHaveBeenCalled();
-    expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
-    expect(tx.activityEvent.create).not.toHaveBeenCalled();
-  });
+  it.each([9, 9.99, 10.01])(
+    'rejects split amount %s before writing a sale or stock',
+    async (amount) => {
+      tx.branch.findUnique.mockResolvedValueOnce(validBranch);
+      tx.product.findMany.mockResolvedValueOnce([validProduct]);
+      await expect(
+        service.create(
+          {
+            orderNumber: 'split',
+            storeId: validBranch.storeId,
+            branchId: validBranch.id,
+            items: [
+              { productId: validProduct.id, quantity: 3, unitPrice: 3.3333 },
+            ],
+            payments: [{ method: PaymentMethod.CASH, amount }],
+          },
+          'operator',
+        ),
+      ).rejects.toThrow(
+        `Split payment total (${amount.toFixed(2)}) must match order total (10.00)`,
+      );
+      expect(tx.salesOrder.create).not.toHaveBeenCalled();
+      expect(inventoryDomainService.deductStockBatch).not.toHaveBeenCalled();
+      expect(tx.activityEvent.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('creates a DRAFT sales order without deducting stock or syncing metrics', async () => {
     tx.branch.findUnique.mockResolvedValue(validBranch);

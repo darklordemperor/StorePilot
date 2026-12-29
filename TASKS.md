@@ -822,9 +822,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Round line extensions and tax half up at the cent in both order editors and the API. Preserve four-place unit prices. Cover half-cent ties, zero point rates and inclusive tax.
 - Sale totals passed 8/8. Frontend passed 33/33 after the two regression failures. [Evidence](docs/performance/fin-01-05.md#fin-02)
 
-### [ ] FIN-03 — Order and payment reconciliation
+### [x] FIN-03 — Order and payment reconciliation
 
 - Acceptance: Reject one-cent underpayments and overpayments before stock or payment writes. Check persisted split tenders independently of original payment method and exclude drafts. Preserve implicit single-method sales.
+- SalesOrdersService passed 26/26 including both one-cent mismatches. PostgreSQL passed 3/3 scenarios. [Evidence](docs/performance/fin-01-05.md#fin-03)
 
 ### [ ] FIN-04 — Refund integrity
 

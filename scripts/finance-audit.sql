@@ -19,6 +19,11 @@ WITH branches AS (
   FROM orders CROSS JOIN LATERAL (
     SELECT subtotal - "discountAmount" + CASE WHEN "taxInclusive" THEN 0 ELSE "taxAmount" END AS due
   ) d WHERE due <> "totalAmount" OR "totalAmount" < 0
+  UNION ALL
+  SELECT 'PAYMENT_TOTAL', o."branchId", o.id, o."totalAmount", sum(p.amount)
+  FROM orders o JOIN "SalesOrderPayment" p ON p."salesOrderId" = o.id
+  GROUP BY o.id, o."branchId", o."totalAmount"
+  HAVING sum(p.amount) <> o."totalAmount" OR min(p.amount) < 0
 ), sample AS (
   SELECT code, branch, subject, expected::text, actual::text
   FROM findings ORDER BY code, branch, subject LIMIT $3

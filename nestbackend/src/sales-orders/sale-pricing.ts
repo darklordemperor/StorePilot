@@ -157,16 +157,18 @@ export async function salePayments(
   const splitPayments = dto.payments?.length
     ? dto.payments.map((payment) => ({
         method: payment.method,
-        amount: Math.round(payment.amount * 100) / 100,
+        amount: new Decimal(payment.amount)
+          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+          .toNumber(),
         reference: payment.reference?.trim() || null,
       }))
     : null;
   if (splitPayments) {
-    const splitSum =
-      Math.round(
-        splitPayments.reduce((sum, item) => sum + item.amount, 0) * 100,
-      ) / 100;
-    if (Math.abs(splitSum - totalAmount) > 0.01) {
+    const splitSum = splitPayments.reduce(
+      (sum, item) => sum.plus(item.amount),
+      new Decimal(0),
+    );
+    if (!splitSum.equals(totalAmount)) {
       throw new BadRequestException(
         `Split payment total (${splitSum.toFixed(2)}) must match order total (${totalAmount.toFixed(2)})`,
       );

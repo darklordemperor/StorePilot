@@ -47,3 +47,13 @@ scenario('count all discrepancies even with a bounded sample', async db => {
   assert.deepEqual(result.findings.map(f=>f.code), ['LINE_AMOUNT']);
   assert.equal(typeof result.findings[0].expected, 'string');
 });
+
+scenario('split payments reconcile to original gross, even after a refund', async db => {
+  await db.query(`INSERT INTO "SalesOrderPayment" ("salesOrderId", amount)
+    VALUES ('o', 3.33),('o', 6.67),('bad', 1),('d', 88)`);
+  assert.equal((await audit(db,scope)).count, 0);
+  await db.query(`UPDATE "SalesOrderPayment" SET amount=3.32 WHERE amount=3.33`);
+  assert.deepEqual((await audit(db,scope)).findings.map(f=>f.code), ['PAYMENT_TOTAL']);
+  await db.query(`UPDATE "SalesOrderPayment" SET amount=3.34 WHERE amount=3.32`);
+  assert.equal((await audit(db,scope)).count, 1);
+});
