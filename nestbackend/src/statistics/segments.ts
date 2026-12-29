@@ -1,16 +1,16 @@
-import type {Reader,Window} from './forecast-data';
+import type { Reader, Window } from './forecast-data';
 
 export interface Segment {
- segment:'CHAMPION'|'ACTIVE'|'AT_RISK'|'DORMANT';
- customers:number;
- orders:number;
- retained:string;
- meanRecency:number;
+  segment: 'CHAMPION' | 'ACTIVE' | 'AT_RISK' | 'DORMANT';
+  customers: number;
+  orders: number;
+  retained: string;
+  meanRecency: number;
 }
 
 // Fixed thresholds keep tied shoppers together. No identity leaves PostgreSQL.
-export function segments(db:Reader,storeId:string,w:Window){
- return db.$queryRaw<Segment[]>`
+export function segments(db: Reader, storeId: string, w: Window) {
+  return db.$queryRaw<Segment[]>`
  WITH purchases AS (
  SELECT o."customerId",(${w.until}::date-max((o."completedAt" AT TIME ZONE ${w.timezone})::date)) AS recency,
  count(*) AS frequency,sum(o."totalAmount"-o."refundedAmount") AS monetary

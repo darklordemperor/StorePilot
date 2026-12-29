@@ -10,10 +10,10 @@ import {
   reorder,
 } from './forecast';
 import { dailySales, stockHistory } from './forecast-data';
-import {anomalies} from './anomalies';
+import { anomalies } from './anomalies';
 import type { ForecastQuery } from './dto/forecast-query.dto';
 import { profitability } from './profitability';
-import {segments} from './segments';
+import { segments } from './segments';
 
 export function forecastReport(db: PrismaService, query: ForecastQuery) {
   const {
@@ -37,8 +37,8 @@ export function forecastReport(db: PrismaService, query: ForecastQuery) {
       const timezone = await resolveStoreTimezone(tx, storeId);
       const window = observationWindow(new Date(), timezone);
       const { start, until } = window;
-      const daily=await dailySales(tx,storeId,branchId,window);
-      const sales=forecastSales(daily,window);
+      const daily = await dailySales(tx, storeId, branchId, window);
+      const sales = forecastSales(daily, window);
       const rows = await stockHistory(
         tx,
         storeId,
@@ -76,8 +76,8 @@ export function forecastReport(db: PrismaService, query: ForecastQuery) {
         safetyDays,
         idleDays,
         ...sales,
-        anomalies:anomalies(daily,until),
-        storeSegments:await segments(tx,storeId,window),
+        anomalies: anomalies(daily, until),
+        storeSegments: await segments(tx, storeId, window),
         margins: await profitability(
           tx,
           storeId,

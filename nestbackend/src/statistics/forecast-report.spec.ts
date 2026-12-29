@@ -93,7 +93,8 @@ it('shares one read snapshot and suppresses orders for dormant products', async 
         { ...item, lastSale: null, units: 0 },
         item,
       ])
-      .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
     const report = await api.forecast(
       { ...query, limit: 2, leadDays: 8, safetyDays: 0 },
       actor,
