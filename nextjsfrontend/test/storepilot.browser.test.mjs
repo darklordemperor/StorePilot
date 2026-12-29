@@ -2170,3 +2170,57 @@ test('owner reviews a cash variance, corrects records, and restores archived one
     await screenshot(page, 'sales-tax-report', { fullPage: true });
   });
 });
+
+test('managers investigate a finance discrepancy and staff cannot see its history', { timeout: 90000 }, async () => {
+  const { Client } = await import('../../scripts/finance-audit.mjs');
+  const connectionString = process.env.STOREPILOT_BROWSER_DATABASE_URL;
+  assert(new URL(connectionString).pathname.endsWith('_test'));
+  const db = new Client({ connectionString });
+  const id = randomUUID();
+  const note = 'Checked drawer ' + id.slice(0, 8);
+  const { scanStore } = await import('../../scripts/finance-scan.mjs');
+  let storeId;
+  await db.connect();
+  try {
+    await withPage(desktop, async page => {
+      const { accessToken } = await signIn(page, 'manager');
+      const { branch } = await catalog(accessToken);
+      storeId = branch.storeId;
+      await db.query(`INSERT INTO "CashShift" (id,"branchId",status,"openingFloat","expectedCash","countedCash",variance,"openedAt","closedAt")
+        VALUES ($1,$2,'CLOSED',150,155,150,0,'2000-01-01T08:00Z','2000-01-01T10:00Z')`, [id,branch.id]);
+      assert((await scanStore(db,storeId)).driftCount > 0);
+      await openDashboardPage(page, '/dashboard/finance');
+      await page.getByRole('combobox', {name:'Branch',exact:true}).selectOption(branch.id);
+      const row = page.getByRole('button', {name:/Shift cash.*Riverside/});
+      await row.click();
+      await page.getByText('155.00',{exact:true}).waitFor();
+      await page.getByRole('textbox', {name:'Decision and follow-up'}).fill(note);
+      await page.getByRole('button',{name:'Record review'}).click();
+      await page.getByText(note,{exact:true}).waitFor();
+      await screenshot(page,'finance-review');
+      await page.getByLabel('Last seen through').fill('2001-01-01');
+      await page.getByText('No matching findings').waitFor();
+    });
+    await withPage(mobile, async page => {
+      await signIn(page,'manager','th');
+      await page.goto(site+'/dashboard/finance');
+      await page.getByRole('button',{name:/ยอดเงินสดในกะ.*Riverside/}).click();
+      await page.getByText(note,{exact:true}).waitFor();
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await screenshot(page,'finance-mobile',{fullPage:true});
+    });
+    await withPage(desktop, async page => {
+      await signIn(page,'staff');
+      await page.goto(site+'/dashboard/finance');
+      await page.getByText('Owners and managers only',{exact:true}).waitFor();
+      assert.equal(await page.getByText(note).count(),0);
+    });
+  } finally {
+    try {
+      await db.query('DELETE FROM "CashShift" WHERE id=$1',[id]);
+      await db.query('DELETE FROM "FinanceFinding" WHERE subject=$1',[id]);
+      if (storeId) await scanStore(db,storeId);
+    } finally { await db.end(); }
+  }
+});

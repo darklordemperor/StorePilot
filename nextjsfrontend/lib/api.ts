@@ -125,7 +125,31 @@ async function fetchResource<T>(path: string, options: RequestInit, accessToken?
   return payload as T;
 }
 
+type Evidence = { expected: string | null; actual: string | null; version: number };
+export type FinanceFinding = Evidence & {
+  id: string; code: string; subject: string; branchId: string;
+  lastSeen: string; reviewedAt: string | null; clearedAt: string | null;
+};
+type FinanceReview = Evidence & { id: string; note: string; actorId: string; createdAt: string };
+type FinanceList = {
+  scan: { lastSuccess: string; driftCount: number; truncated: boolean } | null;
+  items: FinanceFinding[]; hasNext: boolean;
+};
+
 export const api = {
+  finance(accessToken: string, storeId: string, branchId: string, startDate: string, endDate: string, page: number) {
+    const params = new URLSearchParams({storeId,page:String(page),limit:"12"});
+    if (branchId) params.set("branchId",branchId);
+    if (startDate) params.set("startDate",startDate);
+    if (endDate) params.set("endDate",endDate);
+    return request<FinanceList>(`/finance?${params}`, {accessToken,cacheRead:false});
+  },
+  financeDetail(accessToken:string, storeId:string, id:string, page:number) {
+    return request<FinanceFinding & {reviews:FinanceReview[];hasNext:boolean}>(`/finance/${id}${toQueryString({storeId,page,limit:10})}`,{accessToken,cacheRead:false});
+  },
+  reviewFinance(accessToken:string,storeId:string,id:string,version:number,note:string) {
+    return request<FinanceReview>(`/finance/${id}/reviews${toQueryString({storeId})}`,{accessToken,method:"POST",body:JSON.stringify({version,note})});
+  },
   activity(accessToken: string, query: ActivityQuery) {
     return request<{ events: ActivityEvent[]; hasMore: boolean }>(
       `/activity${toQueryString(query)}`,

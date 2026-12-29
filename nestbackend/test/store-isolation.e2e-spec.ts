@@ -245,6 +245,64 @@ describeWithDatabase('Store isolation (e2e)', () => {
     );
   });
 
+  it('scopes financial evidence and atomically reviews one version once', async () => {
+    const manager = await createUser(Role.MANAGER, mine.id);
+    const other = await createUser(Role.OWNER, theirs.id);
+    const staff = await createUser(Role.STAFF, mine.id);
+    const seen = new Date('2026-01-01T17:00:00Z');
+    const row = await prisma.financeFinding.create({
+      data: {
+        storeId: mine.id,
+        branchId: mine.branch,
+        code: 'SHIFT_EXPECTED',
+        subject: mine.shift,
+        expected: '10',
+        actual: '11',
+        lastSeen: seen,
+      },
+    });
+    const path = '/finance/' + row.id;
+    expect((await staff.send('GET', '/finance')).status).toBe(403);
+    expect((await other.send('GET', path)).status).toBe(404);
+    expect(
+      (await manager.send('GET', '/finance?storeId=' + theirs.id)).status,
+    ).toBe(403);
+    expect(
+      (await manager.send('GET', '/finance?branchId=' + theirs.branch)).body,
+    ).toMatchObject({ items: [] });
+    expect(
+      (await manager.send('GET', '/finance?endDate=2026-01-01')).body,
+    ).toMatchObject({ items: [] });
+    expect(
+      (
+        await manager.send(
+          'GET',
+          '/finance?startDate=2026-01-02&branchId=' + mine.branch,
+        )
+      ).body,
+    ).toMatchObject({ items: [{ id: row.id }] });
+    const review = path + '/reviews';
+    const input = { version: 1, note: 'Checked drawer' };
+    expect((await other.send('POST', review, input)).status).toBe(404);
+    expect((await staff.send('POST', review, input)).status).toBe(403);
+    expect(
+      (await manager.send('POST', review, { ...input, note: '  ' })).status,
+    ).toBe(400);
+    expect(
+      (await manager.send('POST', review, { ...input, version: 2 })).status,
+    ).toBe(409);
+    const responses = await Promise.all([
+      manager.send('POST', review, input),
+      manager.send('POST', review, input),
+    ]);
+    expect(responses.map((x) => x.status).sort()).toEqual([201, 409]);
+    expect((await manager.send('GET', path)).body).toMatchObject({
+      reviews: [
+        { ...input, actorId: manager.id, expected: '10', actual: '11' },
+      ],
+    });
+  });
+
   it('rejects invalid nested writes before changing stock or sales', async () => {
     const manager = await createUser(Role.MANAGER, mine.id);
     const snapshot = async () => ({

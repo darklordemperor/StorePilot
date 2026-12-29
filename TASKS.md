@@ -852,9 +852,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Run bounded checks per store, deduplicate alerts and expose last successful execution and drift counts.
 - PostgreSQL passed 11/11, including a 501-finding sample and replay/change/clear/reopen. A manual scan recorded zero drift in the seeded store. [Evidence](docs/performance/fin-06-10.md#fin-08)
 
-### [ ] FIN-09 — Investigation dashboard
+### [x] FIN-09 — Investigation dashboard
 
 - Acceptance: Give permitted managers a localized discrepancy list with branch and date filters, drill-downs and an audited resolution history.
+- Store isolation HTTP suite 10/10. Chromium passed 1/1 using a real scanned shift, English review, date and branch filters, Thai mobile history and denied staff access. TypeScript and targeted lint passed. [Evidence](docs/performance/fin-06-10.md#fin-09)
 
 ### [ ] FIN-10 — Financial failure simulations
 

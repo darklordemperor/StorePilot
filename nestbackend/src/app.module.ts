@@ -15,6 +15,8 @@ import {
 } from './common/user-throttler.guard';
 import { AuthModule } from './auth/auth.module';
 import { BranchesModule } from './branches/branches.module';
+import { FinanceController } from './finance/finance.controller';
+import { FinanceService } from './finance/finance.service';
 import { CashShiftsModule } from './cash-shifts/cash-shifts.module';
 import { CategoriesModule } from './categories/categories.module';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
@@ -111,8 +113,12 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     SalesOrderItemsModule,
     HeldCartsModule,
   ],
-  controllers: [AppController],
-  providers: [AppService, { provide: APP_GUARD, useClass: UserThrottlerGuard }],
+  controllers: [AppController, FinanceController],
+  providers: [
+    AppService,
+    FinanceService,
+    { provide: APP_GUARD, useClass: UserThrottlerGuard },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

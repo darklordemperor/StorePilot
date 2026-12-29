@@ -57,6 +57,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard/customers", labelKey: "customers", icon: Users },
   { href: "/dashboard/sales-orders", labelKey: "salesOrders", icon: ReceiptText },
   { href: "/dashboard/cash-shifts", labelKey: "cashShifts", icon: Wallet },
+  { href: "/dashboard/finance", labelKey: "financeTitle", icon: BarChart3, roles: ["OWNER", "MANAGER"] },
   { href: "/dashboard/expenses", labelKey: "expenses", icon: Receipt },
   { href: "/dashboard/gift-cards", labelKey: "giftCards", icon: Gift },
   { href: "/dashboard/activity", labelKey: "activityHistory", icon: History, roles: ["OWNER"] },
