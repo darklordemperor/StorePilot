@@ -968,7 +968,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Separate actual lifetime revenue and gross profit from a 90-day profit projection. Rank eligible buyers, show lifespan, gate short histories and compare against a recent run-rate baseline on held-out sales.
 
-### [ ] CRM-03 — Churn risk
+### [x] CRM-03 — Churn risk
 
 - Acceptance: Score 0–100 using personal purchase cadence, explain inactivity, distinguish insufficient evidence and backtest 30-day inactivity with precision and recall.
 
