@@ -7,7 +7,6 @@ import type { RefundDayQueryDto } from './dto/refund-day-query.dto';
 import { Decimal } from '@prisma/client/runtime/client';
 import {
   calculateShiftTotals,
-  shiftOrderSelect,
   unreviewedVariance,
 } from '../cash-shifts/shift-totals';
 import { CacheService } from '../common/scale/cache.service';
@@ -28,6 +27,7 @@ import { getSalesTrends } from './sales-trends';
 import { forecastReport } from './forecast-report';
 import type { ForecastQuery } from './dto/forecast-query.dto';
 import { withoutTax } from './tax-share';
+import { summaryOrders } from './summary-orders';
 
 export type StatisticsPeriod = 'week' | 'month' | 'year';
 
@@ -237,21 +237,8 @@ export class StatisticsService {
 
   /** Sales and profit without the sales tax, which belongs to the state. */
   async executiveSummary(storeId?: string) {
-    const orderWhere = {
-      ...(storeId ? { storeId } : {}),
-      status: { in: ['COMPLETED' as const, 'REFUNDED' as const] },
-    };
-    const [orders, expensesAgg, [losses]] = await Promise.all([
-      this.prisma.salesOrder.findMany({
-        where: orderWhere,
-        select: {
-          ...shiftOrderSelect,
-          createdAt: true,
-          items: {
-            select: { quantity: true, refundedQuantity: true, unitCost: true },
-          },
-        },
-      }),
+    const [{ orders, cost }, expensesAgg, [losses]] = await Promise.all([
+      summaryOrders(this.prisma, storeId),
       this.prisma.expense.aggregate({
         where: storeId ? { storeId } : undefined,
         _sum: { amount: true },
@@ -266,23 +253,16 @@ export class StatisticsService {
 
     let received = new Decimal(0);
     let sales = new Decimal(0);
-    let cogs = new Decimal(0);
+    const cogs = new Decimal(cost);
     for (const order of orders) {
       const kept = new Decimal(order.totalAmount).sub(order.refundedAmount);
       received = received.add(kept);
       sales = sales.add(withoutTax(kept, order));
-      for (const item of order.items) {
-        const activeQty = Math.max(0, item.quantity - item.refundedQuantity);
-        cogs = cogs.add(new Decimal(item.unitCost ?? 0).mul(activeQty));
-      }
     }
     // Refunds leave the method that a cash shift takes them from, so the
     // methods add up to the net sales and their tax.
     const { byMethod } = calculateShiftTotals(
-      orders.map((order) => ({
-        ...order,
-        completedAt: order.completedAt ?? order.createdAt,
-      })),
+      orders,
       new Date(0),
       new Date(8.64e15),
     );

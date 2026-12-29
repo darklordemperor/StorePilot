@@ -330,8 +330,22 @@ describe('StatisticsService', () => {
   });
 
   describe('executiveSummary', () => {
+    it('keeps zero totals when there are no retained orders', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ value: '0' }]);
+      prisma.expense.aggregate.mockResolvedValueOnce({
+        _sum: { amount: null },
+      });
+      expect(await service.executiveSummary()).toMatchObject({
+        netSales: 0,
+        totalCogs: 0,
+        netProfit: 0,
+        paymentMix: { CASH: 0, CARD: 0 },
+      });
+    });
     it('computes net sales, COGS, gross profit, operating expenses, net profit, and payment mix', async () => {
-      prisma.salesOrder.findMany.mockResolvedValue([
+      prisma.$queryRaw.mockResolvedValueOnce([
         {
           paymentMethod: 'CASH',
           totalAmount: '100.00',
@@ -347,7 +361,7 @@ describe('StatisticsService', () => {
           ],
           completedAt: new Date(),
           cancelledAt: null,
-          items: [{ quantity: 4, refundedQuantity: 1, unitCost: '10.00' }],
+          totalCost: '46',
         },
         {
           paymentMethod: 'CARD',
@@ -357,10 +371,10 @@ describe('StatisticsService', () => {
           taxAmount: '3.50',
           payments: [],
           refunds: [],
-          completedAt: null,
+          completedAt: new Date(),
           createdAt: new Date(),
           cancelledAt: null,
-          items: [{ quantity: 2, refundedQuantity: 0, unitCost: '8.00' }],
+          totalCost: '46',
         },
       ]);
       prisma.expense.aggregate.mockResolvedValue({
@@ -399,7 +413,7 @@ describe('StatisticsService', () => {
             { baseCurrency: 'USD', quoteCurrency: 'THB', rate: '35.000000' },
           ]),
       };
-      prisma.salesOrder.findMany
+      prisma.$queryRaw
         .mockResolvedValueOnce([
           {
             paymentMethod: 'CASH',
@@ -410,9 +424,11 @@ describe('StatisticsService', () => {
             payments: [],
             refunds: [],
             createdAt: new Date(),
-            items: [{ quantity: 1, refundedQuantity: 0, unitCost: '40.00' }],
+            totalCost: '40',
+            completedAt: new Date(),
           },
         ])
+        .mockResolvedValueOnce([{ value: '5' }])
         .mockResolvedValueOnce([
           {
             paymentMethod: 'QR',
@@ -423,15 +439,14 @@ describe('StatisticsService', () => {
             payments: [],
             refunds: [],
             createdAt: new Date(),
-            items: [{ quantity: 1, refundedQuantity: 0, unitCost: '1400.00' }],
+            totalCost: '1400',
+            completedAt: new Date(),
           },
         ]);
       prisma.expense.aggregate
         .mockResolvedValueOnce({ _sum: { amount: '10.00' } })
         .mockResolvedValueOnce({ _sum: { amount: '350.00' } });
-      prisma.$queryRaw
-        .mockResolvedValueOnce([{ value: '5' }])
-        .mockResolvedValueOnce([{ value: '175' }]);
+      prisma.$queryRaw.mockResolvedValueOnce([{ value: '175' }]);
 
       const result = await service.consolidatedPnl('USD');
       expect(result.baseCurrency).toBe('USD');

@@ -1,0 +1,471 @@
+{
+  "orders": 1000000,
+  "pageRows": {
+    "sales-orders/5": [
+      5,
+      5,
+      5
+    ],
+    "sales-orders/50": [
+      50,
+      50,
+      50
+    ],
+    "customers/5": [
+      5,
+      5,
+      5
+    ],
+    "customers/50": [
+      50,
+      50,
+      50
+    ],
+    "stock-movements/5": [
+      5,
+      5,
+      5
+    ],
+    "stock-movements/50": [
+      50,
+      50,
+      50
+    ],
+    "inventory-stock/5": [
+      5,
+      5,
+      5
+    ],
+    "inventory-stock/50": [
+      50,
+      50,
+      50
+    ]
+  },
+  "queriesPerRequest": {
+    "sales-orders/5": [
+      7,
+      7,
+      7
+    ],
+    "sales-orders/50": [
+      7,
+      7,
+      7
+    ],
+    "customers/5": [
+      3,
+      3,
+      3
+    ],
+    "customers/50": [
+      3,
+      3,
+      3
+    ],
+    "stock-movements/5": [
+      7,
+      7,
+      7
+    ],
+    "stock-movements/50": [
+      7,
+      7,
+      7
+    ],
+    "inventory-stock/5": [
+      4,
+      4,
+      4
+    ],
+    "inventory-stock/50": [
+      4,
+      4,
+      4
+    ],
+    "sales-orders/summary": [
+      2,
+      2,
+      2
+    ],
+    "statistics/executive-summary": [
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7,
+      7
+    ],
+    "statistics/inventory-valuation": [
+      4,
+      4,
+      4
+    ],
+    "customers/directory": [
+      2,
+      2,
+      2
+    ],
+    "finance": [
+      4,
+      4,
+      4
+    ],
+    "crm/report": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+    ],
+    "statistics/forecast": [
+      7,
+      7,
+      7
+    ],
+    "supply/plan": [
+      6,
+      6,
+      6
+    ],
+    "crm/profile": [
+      12,
+      12,
+      12
+    ],
+    "crm/benefits": [
+      9,
+      9,
+      9
+    ]
+  },
+  "hashes": {
+    "sales-orders/5": "382c5497478b9524e4d272e91d8fc51b4f633898f16a93802cc3ee284f1f7629",
+    "sales-orders/5/cursor": "25fb20f2740c3c7db90d2b94beb7698113289060647c1eed72e91f2e2188279a",
+    "sales-orders/50": "54f259b1b5f631cf698e9eca44e72d49d932cb61bba21eddc8c41d9e79fe00f8",
+    "customers/5": "a1a3ef2ec13a7ae799b340df7e50d1d1c6211ecacd8eff7b9d15cebd9260bf4d",
+    "customers/5/cursor": "53906edef742bda25e662991d352312f6d4c75e622b251f1e2a6d3d3042e601a",
+    "customers/50": "edb4cffac302d3351fa8cf810ba34258b75dcfed447110c89213433ccf4f028e",
+    "stock-movements/5": "c9d17a6d740fadf753062860fad7cf3decddf6d4655ba050a688a6603c866800",
+    "stock-movements/50": "3de7dc55ae76c0355f89d49cf43889222d93ef7c24916ce793d1febb6f6b1ea5",
+    "inventory-stock/5": "078565dff9216ce0b028672b5ef24e77bc38c2ef6d3c8b7baffd4b289da590c5",
+    "inventory-stock/50": "a6b66247459e825b7f4cb2cc7f5265cc808ff6785bac3dbd6bb5ee2c13a88f0a",
+    "statistics/executive-summary": "b21edf77fa38276b979b8a9f84b697b1e039400d167425903ca163c0e0cb4a4a",
+    "crm/report": "4580bee0960596372f2bb5899d0c86dd032baf2cf0c3878a99a51d6dcfd1c42f"
+  },
+  "execution": {
+    "statistics/executive-summary": [
+      51.26,
+      49.092,
+      61.098,
+      45.019,
+      36.22,
+      36.933,
+      35.949,
+      36.132,
+      34.944
+    ],
+    "crm/report": [
+      89.732,
+      77.516,
+      78.34,
+      81.242,
+      97.947,
+      71.506,
+      86.085,
+      69.604,
+      70.314
+    ]
+  },
+  "plans": {
+    "SalesOrder": {
+      "times": [
+        8.98,
+        8.841,
+        8.828,
+        8.714,
+        9.366,
+        8.788,
+        9.727,
+        8.882,
+        8.777
+      ],
+      "median": 8.841,
+      "hits": 356,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesOrder",
+          "rows": 10001,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesOrder_storeId_idempotencyKey_key",
+          "rows": 10002,
+          "loops": 1
+        }
+      ]
+    },
+    "SalesOrderPayment": {
+      "times": [
+        0.336,
+        0.363,
+        0.356,
+        0.339,
+        0.289,
+        0.354,
+        0.356,
+        0.351,
+        0.346
+      ],
+      "median": 0.351,
+      "hits": 1,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "Seq Scan",
+          "table": "SalesOrderPayment",
+          "rows": 0,
+          "loops": 1
+        }
+      ]
+    },
+    "SalesRefund": {
+      "times": [
+        0.315,
+        0.329,
+        0.467,
+        0.359,
+        0.337,
+        0.297,
+        0.391,
+        0.3,
+        0.415
+      ],
+      "median": 0.337,
+      "hits": 1,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Seq Scan",
+          "table": "SalesRefund",
+          "rows": 0,
+          "loops": 1
+        }
+      ]
+    },
+    "SalesOrderItem": {
+      "times": [
+        20.751,
+        21.757,
+        21.957,
+        21.671,
+        21.449,
+        21.975,
+        22.203,
+        20.866,
+        21.311
+      ],
+      "median": 21.671,
+      "hits": 17159,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesOrderItem",
+          "rows": 10002,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesOrderItem_salesOrderId_idx",
+          "rows": 10218,
+          "loops": 1
+        }
+      ]
+    },
+    "buyers": {
+      "times": [
+        41.323,
+        35.759,
+        33.51,
+        36.79,
+        34.473,
+        32.608,
+        35.423,
+        37,
+        41.607
+      ],
+      "median": 35.759,
+      "hits": 26472,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "Aggregate",
+          "rows": 500,
+          "loops": 1
+        },
+        {
+          "op": "Incremental Sort",
+          "rows": 4991,
+          "loops": 1
+        },
+        {
+          "op": "Nested Loop",
+          "rows": 4991,
+          "loops": 1
+        },
+        {
+          "op": "Limit",
+          "rows": 500,
+          "loops": 1
+        },
+        {
+          "op": "Sort",
+          "rows": 500,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "Customer",
+          "rows": 1002,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "Customer_storeId_idx",
+          "rows": 1002,
+          "loops": 1
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrder",
+          "index": "SalesOrder_customerId_idx",
+          "rows": 9.98,
+          "loops": 500
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 4990
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrderItem",
+          "index": "SalesOrderItem_salesOrderId_idx",
+          "rows": 1,
+          "loops": 4990
+        },
+        {
+          "op": "Aggregate",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesRefund",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesRefund_salesOrderId_createdAt_id_idx",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Aggregate",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Nested Loop",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrderItem",
+          "index": "SalesOrderItem_salesOrderId_idx",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesRefundLine",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesRefundLine_salesRefundId_salesOrderItemId_key",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    }
+  },
+  "writes": {
+    "indexBytes": "160849920",
+    "insert": [
+      {
+        "ms": 7.149,
+        "wal": 254166
+      },
+      {
+        "ms": 7.249,
+        "wal": 232098
+      },
+      {
+        "ms": 7.229,
+        "wal": 231323
+      },
+      {
+        "ms": 7.176,
+        "wal": 232693
+      },
+      {
+        "ms": 10.345,
+        "wal": 232767
+      }
+    ],
+    "update": [
+      {
+        "ms": 8.138,
+        "wal": 264547
+      },
+      {
+        "ms": 9.722,
+        "wal": 272354
+      },
+      {
+        "ms": 7.858,
+        "wal": 264739
+      },
+      {
+        "ms": 10.006,
+        "wal": 264493
+      },
+      {
+        "ms": 8.491,
+        "wal": 264403
+      }
+    ]
+  }
+}

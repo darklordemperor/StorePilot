@@ -1,0 +1,466 @@
+{
+  "orders": 1000000,
+  "pageRows": {
+    "sales-orders/5": [
+      5,
+      5,
+      5
+    ],
+    "sales-orders/50": [
+      50,
+      50,
+      50
+    ],
+    "customers/5": [
+      5,
+      5,
+      5
+    ],
+    "customers/50": [
+      50,
+      50,
+      50
+    ],
+    "stock-movements/5": [
+      5,
+      5,
+      5
+    ],
+    "stock-movements/50": [
+      50,
+      50,
+      50
+    ],
+    "inventory-stock/5": [
+      5,
+      5,
+      5
+    ],
+    "inventory-stock/50": [
+      50,
+      50,
+      50
+    ]
+  },
+  "queriesPerRequest": {
+    "sales-orders/5": [
+      7,
+      7,
+      7
+    ],
+    "sales-orders/50": [
+      7,
+      7,
+      7
+    ],
+    "customers/5": [
+      3,
+      3,
+      3
+    ],
+    "customers/50": [
+      3,
+      3,
+      3
+    ],
+    "stock-movements/5": [
+      7,
+      7,
+      7
+    ],
+    "stock-movements/50": [
+      7,
+      7,
+      7
+    ],
+    "inventory-stock/5": [
+      4,
+      4,
+      4
+    ],
+    "inventory-stock/50": [
+      4,
+      4,
+      4
+    ],
+    "sales-orders/summary": [
+      2,
+      2,
+      2
+    ],
+    "statistics/executive-summary": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "statistics/inventory-valuation": [
+      4,
+      4,
+      4
+    ],
+    "customers/directory": [
+      2,
+      2,
+      2
+    ],
+    "finance": [
+      4,
+      4,
+      4
+    ],
+    "crm/report": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+    ],
+    "statistics/forecast": [
+      7,
+      7,
+      7
+    ],
+    "supply/plan": [
+      6,
+      6,
+      6
+    ],
+    "crm/profile": [
+      12,
+      12,
+      12
+    ],
+    "crm/benefits": [
+      9,
+      9,
+      9
+    ]
+  },
+  "hashes": {
+    "sales-orders/5": "382c5497478b9524e4d272e91d8fc51b4f633898f16a93802cc3ee284f1f7629",
+    "sales-orders/5/cursor": "25fb20f2740c3c7db90d2b94beb7698113289060647c1eed72e91f2e2188279a",
+    "sales-orders/50": "54f259b1b5f631cf698e9eca44e72d49d932cb61bba21eddc8c41d9e79fe00f8",
+    "customers/5": "a1a3ef2ec13a7ae799b340df7e50d1d1c6211ecacd8eff7b9d15cebd9260bf4d",
+    "customers/5/cursor": "53906edef742bda25e662991d352312f6d4c75e622b251f1e2a6d3d3042e601a",
+    "customers/50": "edb4cffac302d3351fa8cf810ba34258b75dcfed447110c89213433ccf4f028e",
+    "stock-movements/5": "c9d17a6d740fadf753062860fad7cf3decddf6d4655ba050a688a6603c866800",
+    "stock-movements/50": "3de7dc55ae76c0355f89d49cf43889222d93ef7c24916ce793d1febb6f6b1ea5",
+    "inventory-stock/5": "078565dff9216ce0b028672b5ef24e77bc38c2ef6d3c8b7baffd4b289da590c5",
+    "inventory-stock/50": "a6b66247459e825b7f4cb2cc7f5265cc808ff6785bac3dbd6bb5ee2c13a88f0a",
+    "statistics/executive-summary": "b21edf77fa38276b979b8a9f84b697b1e039400d167425903ca163c0e0cb4a4a",
+    "crm/report": "4580bee0960596372f2bb5899d0c86dd032baf2cf0c3878a99a51d6dcfd1c42f"
+  },
+  "execution": {
+    "statistics/executive-summary": [
+      31.786,
+      36.012,
+      25.772,
+      23.605,
+      23.733,
+      24.294,
+      24.512,
+      24.09,
+      24.139
+    ],
+    "crm/report": [
+      56.044,
+      59.331,
+      50.366,
+      42.163,
+      44.077,
+      42.871,
+      42.61,
+      42.21,
+      50.158
+    ]
+  },
+  "plans": {
+    "summary": {
+      "times": [
+        29.78,
+        26.99,
+        27.34,
+        25.698,
+        26.492,
+        30.171,
+        35.555,
+        36.414,
+        34.894
+      ],
+      "median": 29.78,
+      "hits": 22812,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "WindowAgg",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "op": "Sort",
+          "rows": 10001,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesOrder",
+          "rows": 10001,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesOrder_storeId_idempotencyKey_key",
+          "rows": 10002,
+          "loops": 1
+        },
+        {
+          "op": "Seq Scan",
+          "table": "SalesOrderPayment",
+          "rows": 2,
+          "loops": 1
+        },
+        {
+          "op": "Seq Scan",
+          "table": "SalesRefund",
+          "rows": 14,
+          "loops": 1
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "op": "Nested Loop",
+          "rows": 10002,
+          "loops": 1
+        },
+        {
+          "op": "Function Scan",
+          "rows": 10001,
+          "loops": 1
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrderItem",
+          "index": "SalesOrderItem_order_hash",
+          "rows": 1,
+          "loops": 10001
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesOrderPayment",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesOrderPayment_salesOrderId_idx",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "op": "Sort",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesRefund",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesRefund_salesOrderId_createdAt_id_idx",
+          "rows": 0,
+          "loops": 1
+        }
+      ]
+    },
+    "buyers": {
+      "times": [
+        21.436,
+        21.982,
+        20.941,
+        24.386,
+        24.985,
+        21.46,
+        24.782,
+        22.29,
+        20.455
+      ],
+      "median": 21.982,
+      "hits": 17746,
+      "reads": 0,
+      "nodes": [
+        {
+          "op": "Nested Loop",
+          "rows": 4991,
+          "loops": 1
+        },
+        {
+          "op": "Limit",
+          "rows": 500,
+          "loops": 1
+        },
+        {
+          "op": "Sort",
+          "rows": 500,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "Customer",
+          "rows": 1002,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "Customer_storeId_idx",
+          "rows": 1002,
+          "loops": 1
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrder",
+          "index": "SalesOrder_customerId_idx",
+          "rows": 9.98,
+          "loops": 500
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 4991
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrderItem",
+          "index": "SalesOrderItem_order_hash",
+          "rows": 1,
+          "loops": 4991
+        },
+        {
+          "op": "Aggregate",
+          "rows": 1,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesRefund",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesRefund_salesOrderId_createdAt_id_idx",
+          "rows": 0,
+          "loops": 1
+        },
+        {
+          "op": "Aggregate",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Nested Loop",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Index Scan",
+          "table": "SalesOrderItem",
+          "index": "SalesOrderItem_order_hash",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Bitmap Heap Scan",
+          "table": "SalesRefundLine",
+          "rows": 0,
+          "loops": 0
+        },
+        {
+          "op": "Bitmap Index Scan",
+          "index": "SalesRefundLine_salesRefundId_salesOrderItemId_key",
+          "rows": 0,
+          "loops": 0
+        }
+      ]
+    }
+  },
+  "writes": {
+    "indexBytes": "194715648",
+    "insert": [
+      {
+        "ms": 7.632,
+        "wal": 267874
+      },
+      {
+        "ms": 7.565,
+        "wal": 267567
+      },
+      {
+        "ms": 7.64,
+        "wal": 269119
+      },
+      {
+        "ms": 7.511,
+        "wal": 269799
+      },
+      {
+        "ms": 7.834,
+        "wal": 269249
+      }
+    ],
+    "update": [
+      {
+        "ms": 8.538,
+        "wal": 304321
+      },
+      {
+        "ms": 9.152,
+        "wal": 305556
+      },
+      {
+        "ms": 19.037,
+        "wal": 301947
+      },
+      {
+        "ms": 8.119,
+        "wal": 301326
+      },
+      {
+        "ms": 9.004,
+        "wal": 304044
+      }
+    ]
+  }
+}

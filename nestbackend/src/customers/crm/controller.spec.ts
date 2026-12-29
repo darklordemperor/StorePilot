@@ -22,11 +22,11 @@ function fixture() {
     taxAmount: new Decimal(0),
     items: [],
   };
-  const buyer = { id: 'buyer', name: 'Jo', sales: [] };
+  const buyer = { id: 'buyer', name: 'Jo' };
   const save = jest.fn().mockResolvedValue({ count: 1 });
   const db = {
     $transaction: (read: (tx: unknown) => Promise<unknown>) => read(db),
-    $queryRaw: jest.fn().mockResolvedValue([buyer]),
+    $queryRaw: jest.fn().mockResolvedValue([{ ...buyer, totalAmount: null }]),
     customer: { findFirst: jest.fn().mockResolvedValue(buyer) },
     salesOrder: { findMany: jest.fn().mockResolvedValue([order]) },
     salesRefund: {
@@ -82,4 +82,36 @@ it('recomputes the membership before writing snapshots with the applied threshol
   expect(() =>
     controller.report({}, { ...actor, role: 'OWNER', storeId: null }),
   ).toThrow('Select a store');
+});
+
+it('counts distinct buyers, including empty histories, when advancing the batch cursor', async () => {
+  const { controller, db } = fixture();
+  const rows = Array.from({ length: 501 }, (_, i) => ({
+    id: 'buyer-' + (1000 + i),
+    name: 'Jo',
+    totalAmount: null,
+  }));
+  const sale = {
+    ...rows[0],
+    totalAmount: '80',
+    age: 1,
+    taxAmount: '0',
+    cost: '20',
+    cancelled: null,
+    refund: '0',
+    reversals: [],
+  };
+  db.$queryRaw
+    .mockResolvedValueOnce([sale, { ...sale, age: 2 }, ...rows.slice(1, 500)])
+    .mockResolvedValueOnce(rows.slice(500));
+  const report = await controller.report({ frequency: 2 }, actor);
+  expect(db.$queryRaw).toHaveBeenCalledTimes(2);
+  expect(db.$queryRaw.mock.calls[1]).toContain('buyer-1499');
+  expect(report.count).toBe(501);
+  expect(report.items).toHaveLength(20);
+  expect(report.items[0]).toMatchObject({
+    id: 'buyer-1000',
+    path: ['NONE', 'NONE', 'CHAMPION'],
+  });
+  expect(report.items[1].path).toEqual(['NONE', 'NONE', 'NONE']);
 });

@@ -1003,3 +1003,70 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 ### [x] CRM-10 — CRM dashboard and validation
 
 - Acceptance: Integrate bilingual UI, manager and staff checks, coverage and serial load, stress and soak probes. Evaluate alternative CLV and churn rules on larger varied histories against held-out outcomes and document limits.
+
+## Advanced Backend Architecture & Infrastructure Optimization (ARCH)
+
+MKT remains on hold. ARCH-01 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
+
+Run suites serially against disposable test data. Sample host CPU and available RAM every second. Wait for 10 seconds below 45% CPU with over 12 GiB free before each suite. Stop on five consecutive samples at or above 85% CPU or any sample below 8 GiB free. Ramp gradually, preflight disk and move oversized tests to a suitable runner. Never mark an unrun gate as passed.
+
+### Phase 1 — Database and backend reliability
+
+### [x] ARCH-01 — Advanced database query optimization (P0, High, verified locally)
+
+- Review sales list filters and cursors, inventory balances and movements, CRM history and segments, BI2 forecasts and profit, SCM reorder, FIN reconciliation and dashboard aggregates. Check projection, joins, repeated queries, index usage and bloat before proposing composite, covering or partial indexes.
+- [x] Ranked 20 application statements using pg_stat_statements on 1,000,000 added orders. Recorded calls, execution times and workload scope in the [before/after results](docs/performance/arch-01.md).
+- [x] Compare EXPLAIN (ANALYZE, BUFFERS) before and after on the same fixture and inputs. Reduce execution time of selected slow queries by at least 30% each.
+- [x] Verify bounded query counts as page size grows, including relations. Compare rows, ordering, pagination, store boundaries and monetary totals. No N+1 or business result drift on selected paths.
+- [x] Measure INSERT and UPDATE cost, index bytes and write amplification before accepting any index change.
+
+### [ ] ARCH-02 — Database connection pool and resource management (P0, High)
+
+- Budget PostgreSQL connections across API replicas, workers and scheduled processes. Reserve admin and monitoring capacity. Separate pool settings, bound connection and statement waits, expose saturation and drain on shutdown.
+- Acceptance: Stay within the global budget. Normal-load pool wait P95 below 50 ms. No leak after a 30-minute soak and cooldown. Saturation must produce a bounded error. Compare PgBouncer transaction pooling with direct access for throughput and latency. Verify transactions and migration paths before adoption.
+
+### [ ] ARCH-03 — Advanced transaction and concurrency control (P0, Very high)
+
+- Review transaction boundaries, isolation and lock order. Use version checks or locks as appropriate. Preserve InventoryDomainService and order locks. Retry only safe transient conflicts with bounded exponential backoff and jitter.
+- Acceptance: Race 100 single-unit checkouts for 10 units, 20 debits of 100 against 1,000, 10 redemptions of 100 against 500 points and 50 claims for a single-use promo. Expect 10, 10, 5 and 1 successes respectively. Race 20 refunds on one order, 100 unit transfers against 50 units and 10 closes on one shift.
+- Require no excess refunds or transfers, one shift closure, no negative balances or duplicate ledger entries, controlled conflict handling and 100% financial and inventory reconciliation on real PostgreSQL.
+
+### [ ] ARCH-04 — Shared idempotency and duplicate request protection (P0, High)
+
+- Extend checkout protection to refunds, purchase receipts, transfers, gift cards, loyalty, shift closing and later campaign creation. Persist scoped keys, payload fingerprints and safe response data. Define expiry, cleanup and crash recovery per operation.
+- Acceptance: Across replicas and restarts, 100 identical requests cause one mutation and replay the original result. Changed payload with the same scoped key returns 409. Recover abandoned work without double posting. Recheck authorization, isolate stores and users, and exclude secrets from records.
+
+### [ ] ARCH-05 — Distributed Redis caching and consistency (P0, Very high)
+
+- Coordinate invalidation, versioning and concurrent cache fills across replicas. Test TTL jitter, appropriate negative caching, bounded stale reports, late writes and Redis outage fallback. Start with TTLs of 60s for products and CRM, 300s for categories, 30s for statistics, 120s for BI and 5s for inventory display.
+- Acceptance: On three or more replicas achieve at least 85% hits and 40% fewer DB queries on matched read-heavy runs. Invalidate within two seconds with healthy Redis. Test synchronized expiry, stale loader completion, outage and recovery. No cross-store leakage. Always validate checkout stock and payments against the database.
+
+### Phase 2 — Distributed architecture and scalability
+
+### [ ] ARCH-06 — Background jobs and worker architecture (P1, Very high)
+
+- Extend the PostgreSQL queue with dedicated worker operation, priority lanes, concurrency caps, deduplication, schedule coordination, backpressure, history and controlled dead-letter replay. Protect webhook, finance and inventory jobs from bulk exports.
+- Acceptance: Run at least 10,000 synthetic jobs across three workers separately from the API. Recover abandoned leases, prevent duplicate business effects, enforce retry limits and demonstrate high-priority progress during exports. Expose depth, duration, retries and failures. Benchmark BullMQ before switching if the current queue is a measured bottleneck.
+
+### [ ] ARCH-07 — Domain events and transactional outbox (P0, Very high)
+
+- Persist versioned events in the business transaction, starting with SALE_COMPLETED. Cover cancellations, refunds, stock changes, purchase receipts, gift cards, points and shift closes. Build an ordered per-aggregate dispatcher with consumer deduplication, retry, dead letters, monitoring and replay.
+- Acceptance: Rollbacks leave no event. Crash immediately after commit and prove eventual delivery. Test at-least-once delivery without repeated effects in controlled consumers. Normal-load delivery P95 below two seconds. Inspect and replay stalled events. Keep stock and financial writes atomic in the original transaction.
+
+### [ ] ARCH-08 — API resilience and fault tolerance (P1, High)
+
+- Set network deadlines, retry budgets, backoff and jitter. Isolate resource pools, shed excess load and monitor dependencies. Exercise closed, open and half-open circuit states.
+- Acceptance: Inject Redis loss, SMTP outage, webhook timeout, database saturation, analytics overload, worker loss and metrics outage separately. Demonstrate bounded failures, automatic recovery and no retry storms. Checkout must not wait for notification delivery or report false payment success. Preserve the standard API error envelope.
+
+### [ ] ARCH-09 — Horizontal scaling and workload isolation (P1, Very high)
+
+- Separate transactional, reporting and worker capacity. Validate stateless routing, connection budgets, balancing and graceful draining. Evaluate read replicas only for eligible reports with defined staleness limits and lag monitoring.
+- Acceptance: Compare 1, 2 and 3 replicas under matching workloads. Record throughput, P95, P99, CPU and RAM. Target at least 1.8x single-replica throughput at three replicas when API-bound. Keep checkout P95 below 300 ms under the defined analytics load without pool starvation. Remove one replica without session loss, duplicate writes or loss of new request service.
+
+### [ ] ARCH-10 — Capacity planning and architecture validation (P0, Very high)
+
+- Target 100 stores, 250,000 customers, 2M orders, 5M items, 5M stock movements, 100k jobs and 100k outbox events. Baseline against the smaller 100-store, 100k-customer, 1M-order fixture and compare changes at equal scale.
+- Mix: 30% products and inventory, 15% dashboards, 15% order reads, 15% checkout, 10% CRM and analytics, 5% stock writes, 5% refunds and 5% other.
+- Sequential stages (virtual users / minutes): smoke 5/1, baseline 10/3, load 25/5, stress 50/5, spike 100/1, soak 20/30, recovery 20/5.
+- Acceptance: Report aggregate and per-route results. Load, stress and soak P95 below 300 ms, load P99 below 600 ms, unexpected HTTP errors below 0.1%, pool wait P95 below 50 ms, read-heavy cache hits at least 85% and event delivery P95 below two seconds.
+- Require 100% reconciliation and store isolation, zero duplicate transactions, lost committed events or negative stock, new backend module line coverage at least 90%, duplication below 3% and all GitHub Actions jobs green.
