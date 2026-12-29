@@ -45,9 +45,15 @@ export function margins(rows: MarginRow[], skip: number, limit: number) {
     string | null,
     { name: string | null; margin: Margin }
   >();
-  const products: Array<
-    Pick<MarginRow, 'productId' | 'sku'> & ReturnType<Margin['totals']>
-  > = [];
+  const products: Array<{
+    productId: string | null;
+    sku: string | null;
+    net: string;
+    cogs: string | null;
+    expenses: string;
+    profit: string | null;
+    missingCost: boolean;
+  }> = [];
   let index = 0;
   for (const row of rows) {
     if (!row.productId && new Decimal(row.net).isZero()) continue;
