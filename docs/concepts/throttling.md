@@ -6,25 +6,31 @@ The global throttler defaults to 120 requests per 60 seconds. Individual endpoin
 
 ```mermaid
 flowchart TD
-    A["Request budget"] --> B["Verified subject"] --> C["Fallback tracker"]
+    A["Request budget"] --> B{"Public auth route?"}
+    B -->|Yes| C["Client IP"]
+    B -->|No| D{"Verified subject?"}
+    D -->|Yes| E["User ID"]
+    D -->|No| C
 ```
 
 ## Follow the implementation
 
-[app.module.ts · L87–92](../../nestbackend/src/app.module.ts#L87-L92)
+[app.module.ts](../../nestbackend/src/app.module.ts)
 
 ```ts
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,
-        limit: Number(process.env.API_THROTTLE_LIMIT) || 120,
+        limit: () => requestLimit(process.env.API_THROTTLE_LIMIT, 120),
         skipIf: () => process.env.THROTTLE_DISABLED === 'true',
       },
 ```
 
-A verified subject identifies a signed-in caller. Other requests use the framework tracker. TRUST_PROXY_HOPS defaults to zero, so check proxy topology before attributing shared limits.
+The [public authentication handlers](../../nestbackend/src/auth/auth.controller.ts) use the client IP even when a caller includes a bearer token. Each route has its own one-minute budget per API process. The default is 15 for registration, login, password recovery and email confirmation. Refresh and logout default to 120. Invalid, fractional or nonpositive limits fall back to the route default. TRUST_PROXY_HOPS defaults to zero. Match it to the deployed proxy chain.
 
-[user-throttler.guard.ts · L25–34](../../nestbackend/src/common/user-throttler.guard.ts#L25-L34)
+For other routes a verified subject identifies a signed-in caller. Requests without a verified subject use the framework tracker.
+
+[user-throttler.guard.ts](../../nestbackend/src/common/user-throttler.guard.ts)
 
 ```ts
       // Without this check, made-up tokens would each get a new limit.

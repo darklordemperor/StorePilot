@@ -471,6 +471,40 @@ describeWithDatabase('Store isolation (e2e)', () => {
     );
   });
 
+  it('scopes sales trends to one authorized store', async () => {
+    const manager = await createUser(Role.MANAGER, mine.id);
+    const owner = await createUser(Role.OWNER, null);
+    const staff = await createUser(Role.STAFF, mine.id);
+    const path =
+      '/statistics/sales-trends?startDate=2025-01-01&endDate=2025-01-02';
+    const day = '/statistics/refund-day?date=2025-01-01';
+    expect((await manager.send('GET', day)).status).toBe(200);
+    expect(
+      (await manager.send('GET', day + '&storeId=' + theirs.id)).status,
+    ).toBe(403);
+    expect((await staff.send('GET', day)).status).toBe(403);
+    expect((await owner.send('GET', day)).status).toBe(400);
+    expect(
+      (await manager.send('GET', '/statistics/refund-day?date=2025-02-30'))
+        .status,
+    ).toBe(400);
+    const result = await manager.send('GET', path);
+    expect(result.body).toMatchObject({ storeId: mine.id });
+    expect(result.text).not.toContain(theirs.branch);
+    expect(result.text).toContain(mine.branch);
+    expect(
+      (await manager.send('GET', path + '&storeId=' + theirs.id)).status,
+    ).toBe(403);
+    expect((await staff.send('GET', path)).status).toBe(403);
+    expect((await owner.send('GET', path)).status).toBe(400);
+    expect(
+      (await owner.send('GET', path + '&storeId=' + theirs.id)).status,
+    ).toBe(200);
+    expect(
+      (await owner.send('GET', path + '&storeId=' + randomUUID())).status,
+    ).toBe(404);
+  });
+
   it('adds up only the sales of your own store', async () => {
     const sale = (store: StoreRecords, totalAmount: number) =>
       prisma.salesOrder.create({

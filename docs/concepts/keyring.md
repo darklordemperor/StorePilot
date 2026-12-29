@@ -11,7 +11,7 @@ flowchart TD
 
 ## Follow the implementation
 
-[jwt-keyring.ts · L88–96](../../nestbackend/src/auth/jwt-keyring.ts#L88-L96)
+The [keyring parser](../../nestbackend/src/auth/jwt-keyring.ts) rejects malformed entries and duplicate IDs. In production every accepted key must be at least 32 UTF-8 bytes. Check the active key, older verification keys and the default fallback before restarting any instance.
 
 ```ts
   const kid = extractJwtKid(rawJwtToken);
@@ -27,7 +27,7 @@ flowchart TD
 
 An unknown or absent ID falls back to the active key. The verifier still checks the token before trusting the subject.
 
-[user-throttler.guard.ts · L26–32](../../nestbackend/src/common/user-throttler.guard.ts#L26-L32)
+[user-throttler.guard.ts](../../nestbackend/src/common/user-throttler.guard.ts)
 
 ```ts
       const claims = await this.jwtService

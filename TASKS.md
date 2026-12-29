@@ -691,6 +691,36 @@ Local gate passed, including 162/162 checks across six users, two stores and thr
 
 ## Security Hardening & Access Control
 
+[SEC-01–05 change log, verification and rollout notes](docs/performance/sec-01-05.md)
+
+SEC-01 through SEC-05 completed locally. The five focused suites improved from 22/31 to 31/31 on the same cases. PostgreSQL E2E passed 15/15 in the earlier run. The subsequent serial verification passed 341 backend and 31 frontend tests, lint, builds and Compose validation. [CPU and RAM samples](docs/performance/measurements-sec-05.json)
+
+### [x] SEC-01 — Security configuration and secrets (P0)
+
+- Validate the JWT signing keyring during backend initialization. Preserve the active first entry and the legacy default secret for rotation. Keep release secrets out of source control and validation errors.
+- Acceptance: reject malformed or duplicate key IDs, published example material and production keys below 32 UTF-8 bytes, including inactive accepted keys. Verify valid rotation and document deployment prerequisites.
+
+### [x] SEC-02 — Authentication and session hardening (P0)
+
+- Revalidate the role, store and branch on long-lived SSE subscriptions against the active refresh family. Reuse the existing revocation, expiry, user and ban filters.
+- Acceptance: keep an unchanged session open. End the stream at the next completed 30-second check on reassignment, role change, session end or database failure. Run sign-in and password-reset integration checks.
+
+### [x] SEC-03 — RBAC permission enforcement (P0)
+
+- Make role declarations nonempty at compile time. Distinguish absent policy from an explicitly empty list at runtime. Verify enforcement on HTTP handlers using the actual Nest module graph.
+- Acceptance: pass the OWNER, MANAGER and STAFF matrix, deny missing users on restricted routes, reject empty policies and require authentication before RolesGuard on every declared HTTP role policy. Include owner-only user and key management plus sales writes.
+
+### [x] SEC-04 — Multi-tenant data isolation (P0)
+
+- Require a principal in StoreRecordGuard. Keep the branch ID when resolving branch references, inventory, movements, counts and purchase orders. Preserve store-wide management and global owner semantics.
+- Acceptance: verify same-store and foreign-store cases against disposable PostgreSQL. With staff branch isolation enabled reject another branch’s stock and branch references, preserve manager access and retain the existing default when disabled.
+
+### [x] SEC-05 — API rate limiting and abuse prevention (P1)
+
+- Count public authentication requests by the proxy-aware client address per route even if a bearer is present. Keep authenticated routes per verified user. Reject invalid budgets by falling back to each route default.
+- Acceptance: with a budget of two, public recovery returns 202, 202, 429 and a positive Retry-After. Verify authenticated users behind one address retain separate budgets, forwarded IP handling and invalid limits. Document per-instance scope.
+- Verified 2026-12-28. Jest passed 5/5 including all seven limit inputs, client IP tracking, proxy handling, separate authenticated budgets and Retry-After. Counters are per route per API process. The first full retry stopped at the CPU threshold. Serial verification on one logical CPU passed with 44.8% peak system CPU and at least 22.52 GiB free RAM.
+
 ### [x] SEC-06 — Input validation and data sanitization (P1)
 
 - Inventory write DTOs and query parameters for orders, purchases, reports and inventory. Align nested validation, pagination bounds and documented field lengths. Keep business rules in services.

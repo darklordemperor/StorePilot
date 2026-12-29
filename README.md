@@ -2,6 +2,38 @@
 
 StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs a role-aware Next.js operations console with a NestJS API, PostgreSQL, Prisma migrations, JWT auth, Swagger docs, seeded demo data, dashboard statistics, and Docker Compose.
 
+## Single-host production rehearsal
+
+### Security regression checks
+
+After installing the workspace dependencies, run `npm.cmd run security:check` from the root with Docker available. The [security gate](scripts/security-check.mjs) runs checks sequentially, starts an isolated loopback PostgreSQL container, checks Prometheus rules, generates Prisma, applies migrations, runs Jest and database tests, builds the API and checks OpenAPI. It writes a sanitized summary to `output/security/results.json`. Use `npm.cmd run security:check -- --fail-fixture` to exercise the expected nonzero configuration failure and inspect `output/security/negative.json`. These commands use a temporary database and may pull the pinned images. See [SEC-06–10 changes, approval boundaries and triage](docs/performance/sec-06-10.md).
+
+Write requests for sale creation, draft lines, purchase creation and receiving, and inventory creation and updates reject extra fields. Error paths use route templates and omit query strings. Staff and scoped API keys receive a blank customer cell in sales CSV exports. Only owners can read the activity log. Store owners see error records for their own store, and unscoped owners retain global visibility.
+
+### Deployment
+
+Use [the INFRA-01–05 runbook](docs/performance/infra-01-05.md) for pinned release images, isolated PostgreSQL roles, one-shot migrations, a loopback gateway and encrypted local backup drills. The new stack is separate from development and staging. Build the drill images before running `node scripts/infra-drill.mjs`. Run `node --test scripts/production.test.mjs` to check the configuration rules without Docker.
+
+Use `GET /api/health/live` to check that Nest responds and `GET /api/health/ready` for database readiness. A failed or timed-out database probe returns 503. Existing diagnostics remain at `GET /api/health`. The production stack expects an external HTTPS terminator and a dedicated release environment file.
+
+For [INFRA-06–10 recovery, scaling and rollout drills](docs/performance/infra-06-10.md), also pull `redis:7-alpine` and run `node scripts/reliability-drill.mjs` from the repository root. The optional `compose.reliability.yml` overlay adds WAL archiving, shared Redis and switchable gateway routes. The local drill destroys only its temporary source and recovery projects. Independent host recovery and external traffic cutover still require a separate environment.
+
+## Sales trends
+
+Under **Dashboard → Branch performance**, apply a store and dates to compare sales, expand branch and daily figures, and rank retained products. Sales trends include unique new and returning buyers, guest orders and any unallocated net sales. Run `npm.cmd run build` then `pwsh -File scripts/perf-run.ps1 bi` to regenerate the [local benchmark and SQL plans](docs/performance/bi-06-10.md) in an isolated database.
+
+Owners and managers can request `GET /api/statistics/sales-trends?startDate=2025-03-09&endDate=2025-03-10` with a bearer token. Owners without an assigned store must append `&storeId=<uuid>`. Choose 1–90 local calendar days. Later refunds revise the original sale day. See [metric definitions and verification](docs/performance/bi-01-05.md).
+
+Managers and owners can select **Refunds** and inspect orders by their original sale day using `GET /api/statistics/refund-day?date=2025-03-09&page=1&limit=20`. Owners without an assignment must include `storeId`. Report URLs retain applied dates, store and metric. The dashboard overview charts have keyboard selectors and equivalent tables.
+
+After building both workspaces and installing Playwright Chromium, run `pwsh -File scripts/perf-run.ps1 ux` with Docker running. This checks local screenshots, labels, overflow, bundle size, requests and interaction timings against the [UX budgets and baselines](docs/performance/ux-06-10.md).
+
+## Observability
+
+[OBS-01 to OBS-05 setup, smoke test and rollback](docs/performance/obs-01-05.md) cover request correlation, optional OpenTelemetry export, API payload sizes, PostgreSQL and Redis metrics. Use the Grafana dashboard **StorePilot · API and dependencies**. Trace export is off unless an OTLP endpoint is set. Existing PostgreSQL volumes require a separate extension setup to enable statement aggregates.
+
+[OBS-06 to OBS-10 runbook and drill results](docs/performance/obs-06-10.md) cover optional browser samples, business anomalies, rolling 24-hour service levels and incident handling. Browser sampling and business snapshots default to off. For a local rollout set `RUM_SAMPLE_RATE=0.1` on the frontend and `OBS_BUSINESS_ENABLED=true` on one backend instance. The Grafana dashboard is **StorePilot · Reliability and customer experience**. Test in isolation with `node scripts/obs-rum.mjs`, `node scripts/obs-alerts.mjs` and `node scripts/obs-smoke.mjs --drills` after the builds described in the runbook.
+
 ## Performance checks
 
 [Realistic retail data](docs/performance/mock-data.md) covers 90 days in a disposable PostgreSQL database. After building the API, run `pwsh -File scripts/perf-run.ps1 mock` for the 1,200-order pilot. Preview the [100,000-order Small import](docs/performance/mock-small.md) with `pwsh -File scripts/perf-run.ps1 mock -Profile small -DryRun` and omit `-DryRun` to generate it. The database is removed after validation. The summary and daily analytics stay in `output/performance/`.
@@ -214,7 +246,7 @@ The Nest backend outside Docker reads `nestbackend/.env`, where `DATABASE_URL` u
 | Setting | Host behavior | Container or deployment check |
 | --- | --- | --- |
 | `DATABASE_URL` | Required by Prisma, local PostgreSQL on port 5433 | Use the configured database service address inside the network. |
-| `JWT_KEYS` or `JWT_SECRET` | Provide signing material outside source control | Keep the active key and accepted key IDs consistent across API instances. |
+| `JWT_KEYS` or `JWT_SECRET` | Provide signing material outside source control | Every production key must be at least 32 UTF-8 bytes. Keep active and accepted keys consistent across API instances. |
 | `ENABLE_SWAGGER` | Enabled outside production unless explicitly disabled | Production requires explicit enablement. Check exposure through the proxy. |
 | `FRONTEND_ORIGIN` | Defaults to `http://localhost:3000` | Match the browser origin, including scheme and port. |
 | `REDIS_URL` | Optional for shared cache and events | Check connectivity from each process. In-memory entries remain local. |
@@ -344,13 +376,13 @@ Run only the database for local development:
 docker compose up -d postgres
 ```
 
-The backend image runs in production mode and does not start while `JWT_SECRET` is empty or
-still the example value, because anyone could sign in with tokens made from it. To replace it in
-an existing `.env`, generate one:
+The backend image runs in production mode. It requires a signing key and rejects the example value and any accepted key shorter than 32 UTF-8 bytes. Generate a fresh random secret for each environment. If using `JWT_KEYS`, supply comma-separated `kid:secret` pairs with unique nonempty IDs, active first. Remove trailing commas. An additional `JWT_SECRET` supplies the default key unless the ring already defines it. Check old verification keys before deployment. Retiring one early can require another sign-in. Generate a secret for the ignored environment file with this command.
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
+
+See [SEC-01–05 rollout and test results](docs/performance/sec-01-05.md). Public authentication routes count requests by client IP per route per API process. Configure trusted proxy hops to match the deployment. Keep `THROTTLE_DISABLED` unset outside controlled tests. When `ENFORCE_STAFF_BRANCH_ISOLATION=true`, branch and inventory references checked by StoreRecordGuard also respect the staff member's assigned branch. SSE rechecks the session every 30 seconds and closes on changed scope or a failed database check.
 
 PostgreSQL, PgBouncer, Redis, Loki, Prometheus, Alertmanager, and Grafana only accept connections
 from this computer. The frontend, backend, and Nginx ports are open to the network.
@@ -366,7 +398,7 @@ Run with the optional Nginx proxy, scaling (Redis + PgBouncer + Worker), or obse
 ```powershell
 docker compose --profile proxy up --build
 docker compose --profile scale up -d
-docker compose --profile logging up -d loki alloy prometheus alertmanager grafana
+docker compose --profile logging up -d loki alloy prometheus alertmanager grafana collector tempo
 ```
 
 Background jobs (webhook deliveries and scheduled digests) are stored in the PostgreSQL
@@ -390,7 +422,7 @@ Alerts go to `ALERT_EMAIL_TO` (through the `SMTP_*` mail server) and to `ALERT_W
 (Slack, Discord, or any other webhook). With neither set, they only show in Alertmanager. They
 cover the backend being down, 5xx errors, slow responses, failed or waiting background jobs, a
 stopped worker or backup service, failed or missing backups, backups without a password or a second
-folder, copies that do not reach that folder, failed restore drills, and less than 10% free disk space.
+folder, copies that do not reach that folder, failed restore drills, repeated 401/403 responses, and less than 10% free disk space.
 
 ### Email and webhooks
 
@@ -534,9 +566,3 @@ Get-Content .\nestbackend\logs\api-errors.jsonl -Tail 25
 - `DELETE /api/products/:id` and `DELETE /api/branches/:id` archive the record and return its `archivedAt` timestamp. Catalog and branch reads include archived records. Archived products and branches cannot receive new manual stock movements or be used to complete sales. Completed orders can still be refunded. `PATCH /api/products/:id/restore` and `PATCH /api/branches/:id/restore` bring a record back; only owners can use them.
 - Branches and products with outstanding purchase quantities must receive them before archival. A branch with purchase history stays linked to its store.
 - A store with protected inventory or sales history returns `409` when deleted.
-
-## Security regression checks
-
-After installing the workspace dependencies, run `npm.cmd run security:check` from the root with Docker available. The [security gate](scripts/security-check.mjs) runs checks sequentially, starts an isolated loopback PostgreSQL container, checks Prometheus rules, generates Prisma, applies migrations, runs Jest and database tests, builds the API and checks OpenAPI. It writes a sanitized summary to `output/security/results.json`. Use `npm.cmd run security:check -- --fail-fixture` to exercise the expected nonzero configuration failure and inspect `output/security/negative.json`. These commands use a temporary database and may pull the pinned images. See [SEC-06–10 changes, approval boundaries and triage](docs/performance/sec-06-10.md).
-
-Write requests for sale creation, draft lines, purchase creation and receiving, and inventory creation and updates reject extra fields. Error paths use route templates and omit query strings. Staff and scoped API keys receive a blank customer cell in sales CSV exports. Only owners can read the activity log. Store owners see error records for their own store, and unscoped owners retain global visibility.
