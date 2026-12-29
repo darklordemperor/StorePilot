@@ -750,3 +750,12 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Bundle the focused checks, disposable PostgreSQL suite, configuration tests and redaction fixtures into a repeatable command and CI job with minimal permissions and sanitized reports.
 - Acceptance: a clean run succeeds, a deliberate failure in an isolated fixture makes the gate fail, teardown runs on either outcome and reports contain no test secrets. Record local and hosted CI evidence separately.
 - Verified in [SEC-06–10](docs/performance/sec-06-10.md). Hosted run [52341371771](https://github.com/darklordemperor/StorePilot/actions/runs/52341371771/job/161885300346) passed 103 unit and 17 database tests. Both scenarios cleaned up and both JSON reports were inspected. Local focused rerun passed 28/28 after 16/28, plus 33/33. The local full gate stopped at the CPU threshold.
+
+## Code Quality & Maintainability
+
+### [x] QUAL-01 — Codebase complexity audit (P0)
+
+- Measure production TypeScript on both sides. Separate function complexity from file length. Exclude tests, declarations and generated code.
+- Acceptance requires a reproducible snapshot, parser checks, a ranked list with file and line references, and specific follow-up recommendations. No runtime changes.
+- Verified 2026-12-29 on the local working tree. Two serial scans matched across 342 files and 2,941 units. 28 units exceeded 20 and 13 files exceeded 500 lines. These are review thresholds only.
+- [Before and after, scope and priorities](docs/performance/qual-01.md) · [Machine-readable baseline](docs/performance/qual-01.json) · [Repeatable audit](scripts/complexity-audit.mjs)
