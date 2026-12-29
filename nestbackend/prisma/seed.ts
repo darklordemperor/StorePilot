@@ -319,7 +319,8 @@ async function main() {
   });
 
   const shiftOpenedAt = new Date(Date.now() - 8 * 60 * 60 * 1000);
-  const shiftClosedAt = new Date(Date.now() - 1 * 60 * 60 * 1000);
+  // SO-1001 was just completed. Include it in the drawer that reports its cash.
+  const shiftClosedAt = new Date();
   await prisma.cashShift.create({
     data: {
       branchId: central.id,
@@ -339,6 +340,7 @@ async function main() {
             type: CashShiftMovementType.SAFE_DROP,
             amount: 50,
             reason: 'Mid-day safe drop',
+            createdAt: shiftClosedAt,
             userId: manager.id,
           },
         ],

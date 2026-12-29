@@ -842,9 +842,10 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 - Acceptance: Compare issued, redeemed and returned credits with current balances. Cover expiry, retries and concurrent use.
 - PostgreSQL 7/7 and HTTP 4/4 passed, including simultaneous replay, two competing debits, refusal after expiry and retry after expiry. [Evidence](docs/performance/fin-06-10.md#fin-06)
 
-### [ ] FIN-07 — Cash shift and revenue reconciliation
+### [x] FIN-07 — Cash shift and revenue reconciliation
 
 - Acceptance: Compare expected cash with shift movements and cash portions of split payments and refunds across closing boundaries.
+- PostgreSQL 9/9 and cash shift units 15/15 passed. Demo went from two shift findings to zero. [Evidence](docs/performance/fin-06-10.md#fin-07)
 
 ### [ ] FIN-08 — Scheduled anomaly detection
 

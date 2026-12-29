@@ -115,3 +115,35 @@ scenario('signed card ledger includes top-ups and expiry leaves unspent credit i
   assert.deepEqual((await audit(db,{store:'s'})).findings.map(x=>x.code),['CARD_BALANCE','CARD_EXPIRED_USE']);
   assert.equal((await audit(db,scope)).count,0);
 });
+
+scenario('drawer movements, capped cash refunds, credit and close boundaries',async db=>{
+  await db.query(`
+    UPDATE "SalesOrder" SET "completedAt"='2026-01-01T08:00Z', "refundedAmount"=8 WHERE id='o';
+    INSERT INTO "SalesOrderPayment" ("salesOrderId",method,amount) VALUES ('o','CASH',6),('o','CARD',4);
+    INSERT INTO "SalesRefund" (id,"salesOrderId","branchId",amount,"toGiftCard","createdAt") VALUES
+      ('r1','o','a',2,false,'2026-01-01T09:00Z'),('r2','o','a',1,true,'2026-01-01T10:00Z'),
+      ('r3','o','a',5,false,'2026-01-01T10:00:00.001Z');
+    INSERT INTO "CashShift" (id,"branchId",status,"openingFloat","openedAt","closedAt","expectedCash","countedCash",variance) VALUES
+      ('s1','a','CLOSED',50,'2026-01-01T08:00Z','2026-01-01T10:00Z',51,52,1),
+      ('s2','a','CLOSED',50,'2026-01-01T10:00:00.001Z','2026-01-01T11:00Z',46,46,0);
+    INSERT INTO "CashShiftMovement" ("cashShiftId",type,amount) VALUES ('s1','CASH_IN',5),('s1','CASH_OUT',2),('s1','SAFE_DROP',6);
+  `);
+  const cash=async()=> (await audit(db,scope)).findings.filter(f=>f.code.startsWith('SHIFT_'));
+  assert.deepEqual(await cash(),[]);
+  await db.query(`UPDATE "CashShift" SET "expectedCash"=49, variance=0 WHERE id='s1'`);
+  assert.deepEqual((await cash()).map(f=>f.code),['SHIFT_EXPECTED','SHIFT_VARIANCE']);
+});
+
+scenario('cancel returns remaining cash after prior refund, open shifts ignored',async db=>{
+  await db.query(`
+    UPDATE "SalesOrder" SET "completedAt"='2026-01-01T07:00Z', "cancelledAt"='2026-01-01T09:00Z',
+      "refundedAmount"=2,status='CANCELLED' WHERE id='o';
+    INSERT INTO "SalesOrderPayment" ("salesOrderId",method,amount) VALUES ('o','CASH',7),('o','GIFT_CARD',3);
+    INSERT INTO "SalesRefund" (id,"salesOrderId","branchId",amount,"toGiftCard","createdAt")
+      VALUES ('r','o','a',2,false,'2026-01-01T07:10Z');
+    INSERT INTO "CashShift" (id,"branchId",status,"openingFloat","openedAt","closedAt","expectedCash","countedCash",variance)
+      VALUES ('s1','a','CLOSED',50,'2026-01-01T08:00Z','2026-01-01T10:00Z',45,45,0),
+      ('s2','a','OPEN',50,'2026-01-01T12:00Z',NULL,NULL,NULL,NULL);
+  `);
+  assert.equal((await audit(db,scope)).count,0);
+});

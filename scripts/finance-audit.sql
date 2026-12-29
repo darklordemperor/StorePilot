@@ -26,6 +26,45 @@ WITH branches AS (
 ), stock AS (
   SELECT s."branchId", s."productId", s.quantity
   FROM "InventoryStock" s JOIN branches b ON b.id = s."branchId"
+), tender AS (
+  SELECT o.id, o."branchId", o."completedAt", o."cancelledAt", o."totalAmount" AS total,
+    o."refundedAmount" AS refunded,
+    CASE WHEN count(p."salesOrderId")=0 THEN CASE WHEN o."paymentMethod"='CASH' THEN o."totalAmount" ELSE 0 END
+         ELSE coalesce(sum(p.amount) FILTER (WHERE p.method='CASH'),0) END AS cash,
+    CASE WHEN count(p."salesOrderId")=0 THEN CASE WHEN o."paymentMethod"='GIFT_CARD' THEN o."totalAmount" ELSE 0 END
+         ELSE coalesce(sum(p.amount) FILTER (WHERE p.method='GIFT_CARD'),0) END AS gift
+  FROM "SalesOrder" o JOIN branches b ON b.id=o."branchId"
+  LEFT JOIN "SalesOrderPayment" p ON p."salesOrderId"=o.id
+  WHERE o."storeId"=$1 AND o."completedAt" IS NOT NULL
+  GROUP BY o.id,o."branchId",o."completedAt",o."cancelledAt",o."totalAmount",o."refundedAmount",o."paymentMethod"
+), cash_basis AS (
+  SELECT t.*, greatest(0,t.refunded-r.recorded) AS legacy,
+    greatest(0,t.refunded-r.recorded) + r.paid_back AS returned_cash_first
+  FROM tender t CROSS JOIN LATERAL (
+    SELECT coalesce(sum(amount),0) recorded, coalesce(sum(amount) FILTER (WHERE NOT "toGiftCard"),0) paid_back
+    FROM "SalesRefund" WHERE "salesOrderId"=t.id
+  ) r
+), cash_returns AS (
+  SELECT c."branchId", r."createdAt", c.cash, r.amount,
+    c.legacy + sum(r.amount) OVER (PARTITION BY c.id ORDER BY r."createdAt",r.id) AS running
+  FROM cash_basis c JOIN "SalesRefund" r ON r."salesOrderId"=c.id WHERE NOT r."toGiftCard"
+), cash_events AS (
+  SELECT "branchId", "completedAt" AS at_time, greatest(cash-legacy,0) AS delta FROM cash_basis
+  UNION ALL
+  SELECT "branchId","createdAt", least(cash,running-amount)-least(cash,running) FROM cash_returns
+  UNION ALL
+  SELECT "branchId","cancelledAt", -least(greatest(cash-returned_cash_first,0), greatest(total-refunded-gift,0))
+  FROM cash_basis WHERE "cancelledAt" IS NOT NULL
+), drawers AS (
+  SELECT s.id,s."branchId",s."countedCash",s."expectedCash",s.variance,
+    round(s."openingFloat" + coalesce(sum(e.delta),0) + coalesce((
+      SELECT sum(CASE WHEN m.type='CASH_IN' THEN m.amount ELSE -m.amount END)
+      FROM "CashShiftMovement" m WHERE m."cashShiftId"=s.id
+    ),0),2) AS expected
+  FROM "CashShift" s JOIN branches b ON b.id=s."branchId"
+  LEFT JOIN cash_events e ON e."branchId"=s."branchId" AND e.at_time BETWEEN s."openedAt" AND s."closedAt"
+  WHERE s.status='CLOSED'
+  GROUP BY s.id,s."branchId",s."countedCash",s."expectedCash",s.variance,s."openingFloat"
 ), findings(code, branch, subject, expected, actual) AS (
   SELECT 'LINE_AMOUNT', "branchId", id, round("unitPrice" * quantity, 2), "lineTotal"
   FROM items WHERE round("unitPrice" * quantity, 2) <> "lineTotal"
@@ -90,6 +129,12 @@ WITH branches AS (
   FROM "GiftCard" c JOIN "GiftCardTransaction" t ON t."giftCardId" = c.id
   WHERE c."storeId" = $1 AND $2 IS NULL AND t.type = 'REDEEM' AND t."createdAt" > c."expiresAt"
   GROUP BY c.id
+  UNION ALL
+  SELECT 'SHIFT_EXPECTED',"branchId",id,expected,"expectedCash"
+  FROM drawers WHERE expected IS DISTINCT FROM "expectedCash"
+  UNION ALL
+  SELECT 'SHIFT_VARIANCE',"branchId",id,"countedCash"-expected,variance
+  FROM drawers WHERE "countedCash" IS NULL OR variance IS DISTINCT FROM "countedCash"-expected
 ), sample AS (
   SELECT code, branch, subject, expected::text, actual::text
   FROM findings ORDER BY code, branch, subject LIMIT $3
