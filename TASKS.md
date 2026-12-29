@@ -809,3 +809,46 @@ SEC-01 through SEC-05 completed locally. The five focused suites improved from 2
 
 - Acceptance: Provide one local command, fail the verify job on quality regressions or high and critical production advisories, and document how to reproduce the checks.
 - Local quality:check, security:check and verify passed. Security covered 103 unit and 17 database tests. Verify covered 358 backend and 25 frontend tests. Seven selected browser scenarios passed. No hosted CI result is claimed. [Change log](docs/performance/qual-03-10.md#qual-10)
+
+## Financial Integrity & Reconciliation
+
+### [x] FIN-01 — Financial integrity audit
+
+- Acceptance: Provide a read-only PostgreSQL audit scoped to a required store and optional branch. Compare line totals, subtotals and tax-inclusive or exclusive totals. Return bounded, deterministic findings and distinct exit codes for drift and execution failure.
+- PostgreSQL passed 2/2 scenarios. A fresh seed went from 2 findings to 0. The original focused unit baseline passed 63/63. [Evidence](docs/performance/fin-01-05.md#fin-01)
+
+### [ ] FIN-02 — Money precision and rounding
+
+- Acceptance: Round line extensions and tax half up at the cent in both order editors and the API. Preserve four-place unit prices. Cover half-cent ties, zero point rates and inclusive tax.
+
+### [ ] FIN-03 — Order and payment reconciliation
+
+- Acceptance: Reject one-cent underpayments and overpayments before stock or payment writes. Check persisted split tenders independently of original payment method and exclude drafts. Preserve implicit single-method sales.
+
+### [ ] FIN-04 — Refund integrity
+
+- Acceptance: Reject duplicate and invalid requested units before side effects. Compare refund headers, amounts and line quantities against original sales and identify over-refunds. Preserve zero-value returns and idempotent retries.
+
+### [ ] FIN-05 — Inventory ledger reconciliation
+
+- Acceptance: Reconstruct product balances per branch from the latest absolute adjustment and subsequent signed movements. Flag ambiguous ordering and missing or negative balances. Never rewrite the ledger. Exercise discrepancies and clean seeds on PostgreSQL.
+
+### [ ] FIN-06 — Gift card balance reconciliation
+
+- Acceptance: Compare issued, redeemed and returned credits with current balances. Cover expiry, retries and concurrent use.
+
+### [ ] FIN-07 — Cash shift and revenue reconciliation
+
+- Acceptance: Compare expected cash with shift movements and cash portions of split payments and refunds across closing boundaries.
+
+### [ ] FIN-08 — Scheduled anomaly detection
+
+- Acceptance: Run bounded checks per store, deduplicate alerts and expose last successful execution and drift counts.
+
+### [ ] FIN-09 — Investigation dashboard
+
+- Acceptance: Give permitted managers a localized discrepancy list with branch and date filters, drill-downs and an audited resolution history.
+
+### [ ] FIN-10 — Financial failure simulations
+
+- Acceptance: Exercise retries, interruptions and concurrent transactions against disposable PostgreSQL and publish sanitized CI evidence.

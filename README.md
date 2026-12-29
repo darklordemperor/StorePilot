@@ -345,6 +345,10 @@ npm.cmd run db:deploy
 npm.cmd --workspace nestbackend run test:e2e -- --runInBand
 ```
 
+## Financial integrity
+
+With an authorized DATABASE_URL run `npm.cmd run finance:audit -- --store STORE_ID [--branch BRANCH_ID] [--limit 50]` (omit brackets). A read-only PostgreSQL snapshot uses a 60-second statement timeout. Exit 0 means clean, 1 means discrepancies and 2 means invalid scope or execution failure. The sample limit is 1–500 and never caps the total count. Keep internal identifiers private. Use a migrated disposable STOREPILOT_TEST_DATABASE_URL ending in _test for `npm.cmd run finance:test`. See [audit notes](docs/performance/fin-01-05.md).
+
 ## Continuous Integration & Quality Gates
 
 The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Node 22 and a disposable
