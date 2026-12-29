@@ -457,6 +457,62 @@ Seasonal Small and Medium passed interruption, replay, reconciliation and dump/r
 
 Local gate passed, including 162/162 checks across six users, two stores and three roles. Injecting a THB 1 discrepancy made the same command exit 1 for both sale and refund invariants. [Results](docs/performance/data-tenant.json) · [CI configuration](.github/workflows/performance.yml) · [Detailed log](docs/performance/data-06-10.md). Hosted CI and dedicated runner execution still pending.
 
+## Observability and production reliability
+
+[Setup, before/after results and limitations](docs/performance/obs-01-05.md) · [Dashboard](monitoring/dashboards/storepilot-dependencies.json) · [Disposable integration test](scripts/obs-smoke.mjs)
+
+### [x] OBS-01 — Distributed tracing (P0)
+
+- Propagate W3C trace context from the console through Nginx. Trace API, PostgreSQL and Redis operations with configurable server-side sampling. Export via an internal Collector to Tempo.
+- Acceptance: preserve a valid trace ID, reject invalid context, retrieve both dependencies under the same ID in Tempo and exclude statements, arguments, credentials and cache keys. Preserve API operation with export disabled.
+
+### [x] OBS-02 — Structured request logs (P0)
+
+- Emit one structured completion per API request with a validated correlation ID, trace and span IDs when enabled, error ID when present, route, duration, severity and outcome. Provision Loki-to-Tempo linking.
+- Acceptance: correlate a real API log with the response and trace ID. Assert that test credentials and arbitrary paths or query values do not appear in request logs. Keep identifiers out of metric and stream labels.
+
+### [x] OBS-03 — API metrics (P0)
+
+- Add per-route latency percentiles, throughput, error ratios, pre/post compression bytes, event loop lag and memory to Grafana.
+- Acceptance: expose a 300 ms histogram boundary, validate PromQL, compare both byte counters on a compressed response and bound unmatched route labels.
+
+### [x] OBS-04 — PostgreSQL visibility (P0)
+
+- Measure driver time and slow operations, pool saturation, waiting locks, deadlocks, scan rates, database size, WAL position and optional pg_stat_statements aggregates.
+- Acceptance: scrape a PostgreSQL 16 fixture with statement statistics enabled, export operation-only query spans and skip extra diagnostic queries when the pool is full.
+
+### [x] OBS-05 — Cache and Redis visibility (P1)
+
+- Distinguish memory and Redis hits, misses, joins, invalidation, eviction, source loads, Redis memory and failures.
+- Acceptance: validate a cold and warm read, concurrent joins and invalidation, then stop the disposable Redis server and verify a fresh report succeeds while exposing the read failure.
+
+[OBS-06 through OBS-10 runbook and verification](docs/performance/obs-06-10.md) · [Local measurements](docs/performance/measurements-obs-06-10.json) · [Reliability dashboard](monitoring/dashboards/storepilot-reliability.json). Verified locally, pending production rollout and validation with live traffic.
+
+### [x] OBS-06 — Real user monitoring (P1)
+
+- Capture sampled LCP, INP, CLS, navigation, client exceptions and fetch latency by route template and device class.
+- Acceptance: compare a mobile and desktop session, check opt-out and payload limits, and verify no raw URLs, customer identities or secrets leave the browser.
+
+### [x] OBS-07 — Business anomalies (P1)
+
+- Track completed sales, checkout failures, cancellations, refunds, shortages and ledger discrepancies. Compare hourly activity against weekday and campaign baselines.
+- Acceptance: reconcile a seeded day to the financial report, count retries once and detect an injected discrepancy without paging on an expected campaign.
+
+### [x] OBS-08 — Service levels and error budgets (P1)
+
+- Define valid events, exclusions and a rolling window. Evaluate 99.9% availability, core API p95 below 300 ms, p99 below 800 ms, 5xx below 0.1%, checkout success at least 99.5%, zero stock discrepancies, LCP at most 2.5 s and INP at most 200 ms.
+- Acceptance: document denominators, distinguish missing samples from success, show budget remaining and test a synthetic breach and recovery.
+
+### [x] OBS-09 — Incident response (P1)
+
+- Add multi-window burn-rate rules, P1–P4 severity, deduplication, dashboard links and incident runbooks alongside existing alerts.
+- Acceptance: exercise firing, suppression and resolution with promtool and a local notification sink. Document owner, triage, mitigation and rollback for each critical alert.
+
+### [x] OBS-10 — Failure and recovery drills (P1)
+
+- Inject database, Redis, process, latency, pool and storage faults in disposable infrastructure only. Define abort conditions and recovery targets before each run.
+- Acceptance: publish detection and recovery times, reconcile orders and inventory after each drill and verify cleanup without affecting developer or production services.
+
 ## Security Hardening & Access Control
 
 ### [x] SEC-06 — Input validation and data sanitization (P1)

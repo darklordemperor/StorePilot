@@ -90,3 +90,92 @@ tests:
             value: 1
           - labels: '{alertname="StorePilotLowDiskSpace", disk="docker"}'
             value: 1
+  # OBS-08 and OBS-09. No traffic must never look like a healthy service.
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_http_requests_total{route="/api/products",status_code="200",method="GET"}'
+        values: '0+98x15 1570+100x60'
+      - series: 'storepilot_http_requests_total{route="/api/products",status_code="500",method="GET"}'
+        values: '0+2x15 30+0x60'
+      - series: 'storepilot_business_anomaly'
+        values: '0x75'
+      - series: 'storepilot_business_discrepancies'
+        values: '0x3 1x8 0x65'
+    promql_expr_test:
+      - expr: storepilot:budget_remaining_24h < 0
+        eval_time: 10m
+        exp_samples:
+          - labels: 'storepilot:budget_remaining_24h'
+            value: -19
+      - expr: count(ALERTS{alertname="StorePilotFastBurn",alertstate="firing"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: ALERTS{alertname=~"StorePilotSalesAnomaly|StorePilotSlowBurn"}
+        eval_time: 10m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="StorePilotLedgerMismatch",alertstate="firing"})
+        eval_time: 9m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: ALERTS{alertname=~"StorePilotFastBurn|StorePilotSlowBurn|StorePilotLedgerMismatch"}
+        eval_time: 65m
+        exp_samples: []
+      - expr: storepilot:checkout_success_24h
+        eval_time: 10m
+        exp_samples: []
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_http_requests_total{route="/api/sales-orders",method="POST",status_code="201"}'
+        values: '0+99x30'
+      - series: 'storepilot_http_requests_total{route="/api/sales-orders",method="POST",status_code="503"}'
+        values: '0+1x30'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="StorePilotSlowBurn",alertstate="firing"})
+        eval_time: 20m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: storepilot:checkout_success_24h
+        eval_time: 20m
+        exp_samples:
+          - labels: 'storepilot:checkout_success_24h'
+            value: 0.99
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_http_requests_total{route="/api/products",method="GET",status_code="200"}'
+        values: '0+100x15'
+    promql_expr_test:
+      - expr: storepilot:budget_remaining_24h
+        eval_time: 10m
+        exp_samples:
+          - labels: 'storepilot:budget_remaining_24h'
+            value: 1
+  # The short-window burn clears first. As good traffic accumulates, the budget recovers too.
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_http_requests_total{route="/api/products",method="GET",status_code="200"}'
+        values: '0+98x10 1080+100x249'
+      - series: 'storepilot_http_requests_total{route="/api/products",method="GET",status_code="500"}'
+        values: '0+2x10 20+0x249'
+    promql_expr_test:
+      - expr: storepilot:budget_remaining_24h < bool 0
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: storepilot:budget_remaining_24h > bool 0
+        eval_time: 250m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_http_requests_total{route="/api/products",method="GET",status_code="200"}'
+        values: '100+0x10'
+    promql_expr_test:
+      - expr: storepilot:availability_24h
+        eval_time: 10m
+        exp_samples: []

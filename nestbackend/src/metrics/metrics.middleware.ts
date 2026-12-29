@@ -1,5 +1,5 @@
 import { routeName } from './tracing';
-
+import { bodySize } from './payload';
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { MetricsService } from './metrics.service';
@@ -24,6 +24,7 @@ export class MetricsMiddleware implements NestMiddleware {
         routePath,
         res.statusCode,
         elapsedSec,
+        bodySize(res),
       );
     });
 

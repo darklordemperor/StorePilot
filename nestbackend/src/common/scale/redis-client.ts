@@ -1,3 +1,4 @@
+import { dependency } from '../../metrics/tracing';
 import * as net from 'node:net';
 import * as tls from 'node:tls';
 
@@ -91,6 +92,16 @@ export class RedisMiniClient {
   }
 
   async command(args: string[], timeoutMs = 1_500): Promise<RespValue> {
+    const operation = args[0]?.toUpperCase();
+    return dependency(
+      'redis',
+      ['GET', 'SET', 'DEL', 'KEYS', 'INFO', 'PING'].includes(operation)
+        ? operation
+        : 'OTHER',
+      () => this.send(args, timeoutMs),
+    );
+  }
+  private send(args: string[], timeoutMs: number): Promise<RespValue> {
     return new Promise((resolve, reject) => {
       const socket = openRedisSocket(this.config);
       let buffer = Buffer.alloc(0);

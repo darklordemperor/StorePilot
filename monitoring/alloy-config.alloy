@@ -34,7 +34,7 @@ loki.process "storepilot" {
 
   // The API writes JSON through pino. Lines that are not JSON pass through unchanged.
   stage.json {
-    expressions = { level = "level", requestId = "requestId", errorId = "errorId" }
+    expressions = { level = "level", requestId = "requestId", errorId = "errorId", traceId = "traceId", spanId = "spanId" }
   }
 
   // pino levels are numbers: 10 trace, 20 debug, 30 info, 40 warn, 50 error, 60 fatal.
@@ -49,7 +49,7 @@ loki.process "storepilot" {
 
   // IDs are different on every request, so they must not become labels.
   stage.structured_metadata {
-    values = { requestId = "", errorId = "" }
+    values = { requestId = "", errorId = "", traceId = "", spanId = "" }
   }
 }
 

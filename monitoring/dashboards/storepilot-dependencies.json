@@ -1,0 +1,664 @@
+{
+  "title": "StorePilot · API and dependencies",
+  "uid": "storepilot-dependencies",
+  "schemaVersion": 39,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "Prometheus"
+        },
+        "query": "label_values(storepilot_http_requests_total,job)",
+        "refresh": 1,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "API p50 p95 p99",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5,sum by (le,method,route)(rate(storepilot_http_request_duration_seconds_bucket{job=~\"$job\"}[5m])))",
+          "legendFormat": "p50 {{method}} {{route}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95,sum by (le,method,route)(rate(storepilot_http_request_duration_seconds_bucket{job=~\"$job\"}[5m])))",
+          "legendFormat": "p95 {{method}} {{route}}",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99,sum by (le,method,route)(rate(storepilot_http_request_duration_seconds_bucket{job=~\"$job\"}[5m])))",
+          "legendFormat": "p99 {{method}} {{route}}",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Throughput by status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "sum by (method,route,status_code)(rate(storepilot_http_requests_total{job=~\"$job\"}[5m]))",
+          "legendFormat": "{{method}} {{route}} {{status_code}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HTTP error share",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "sum by (route)(rate(storepilot_http_requests_total{job=~\"$job\",status_code=~\"4..\"}[5m])) / sum by (route)(rate(storepilot_http_requests_total{job=~\"$job\"}[5m]))",
+          "legendFormat": "4xx {{route}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (route)(rate(storepilot_http_requests_total{job=~\"$job\",status_code=~\"5..\"}[5m])) / sum by (route)(rate(storepilot_http_requests_total{job=~\"$job\"}[5m]))",
+          "legendFormat": "5xx {{route}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Response bytes per second",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "sum by (route,side)(rate(storepilot_http_body_bytes_total{job=~\"$job\"}[5m]))",
+          "legendFormat": "{{side}} {{route}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Application compression savings",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "1 - sum by (route)(rate(storepilot_http_body_bytes_total{job=~\"$job\",side=\"wire\"}[5m])) / sum by (route)(rate(storepilot_http_body_bytes_total{job=~\"$job\",side=\"raw\"}[5m]))",
+          "legendFormat": "{{route}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Event loop lag",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_nodejs_eventloop_lag_p99_seconds{job=~\"$job\"}",
+          "legendFormat": "p99 {{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Resident memory",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_process_resident_memory_bytes{job=~\"$job\"}",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Database driver p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95,sum by (le,operation)(rate(storepilot_db_query_seconds_bucket{job=~\"$job\"}[5m])))",
+          "legendFormat": "{{operation}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Slow queries ≥ 250 ms",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "rate(storepilot_db_slow_queries_total{job=~\"$job\"}[5m])",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Connection pool",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_db_pool_connections{job=~\"$job\"}",
+          "legendFormat": "connections {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "storepilot_db_pool_limit{job=~\"$job\"}",
+          "legendFormat": "limit {{instance}}",
+          "refId": "B"
+        },
+        {
+          "expr": "storepilot_db_pool_idle{job=~\"$job\"}",
+          "legendFormat": "idle {{instance}}",
+          "refId": "C"
+        },
+        {
+          "expr": "storepilot_db_pool_waiting{job=~\"$job\"}",
+          "legendFormat": "waiting {{instance}}",
+          "refId": "D"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Waiting locks and new deadlocks",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_db_waiting_locks{job=~\"$job\"}",
+          "legendFormat": "waiting {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "increase(storepilot_db_deadlocks{job=~\"$job\"}[5m])",
+          "legendFormat": "deadlocks / 5m {{instance}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Scan rate",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "rate(storepilot_db_index_scans{job=~\"$job\"}[5m])",
+          "legendFormat": "index {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(storepilot_db_sequential_scans{job=~\"$job\"}[5m])",
+          "legendFormat": "sequential {{instance}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Database size",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_db_database_bytes{job=~\"$job\"}",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Cluster WAL generation",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "rate(storepilot_db_wal_position_bytes{job=~\"$job\"}[5m])",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "pg_stat_statements mean execution time",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "rate(storepilot_db_statement_seconds{job=~\"$job\"}[5m]) / rate(storepilot_db_statement_calls{job=~\"$job\"}[5m])",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Cache hit rate",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "rate(storepilot_cache_l1_hits{job=~\"$job\"}[5m]) / (rate(storepilot_cache_l1_hits{job=~\"$job\"}[5m])+rate(storepilot_cache_l1_misses{job=~\"$job\"}[5m]))",
+          "legendFormat": "l1 {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(storepilot_cache_l2_hits{job=~\"$job\"}[5m]) / (rate(storepilot_cache_l2_hits{job=~\"$job\"}[5m])+rate(storepilot_cache_l2_misses{job=~\"$job\"}[5m]))",
+          "legendFormat": "l2 {{instance}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Cache activity and fallback",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "rate(storepilot_cache_joined{job=~\"$job\"}[5m])",
+          "legendFormat": "joined {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(storepilot_cache_loads{job=~\"$job\"}[5m])",
+          "legendFormat": "loads {{instance}}",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(storepilot_cache_invalidations{job=~\"$job\"}[5m])",
+          "legendFormat": "invalidations {{instance}}",
+          "refId": "C"
+        },
+        {
+          "expr": "rate(storepilot_cache_read_errors{job=~\"$job\"}[5m])",
+          "legendFormat": "read_errors {{instance}}",
+          "refId": "D"
+        },
+        {
+          "expr": "rate(storepilot_cache_write_errors{job=~\"$job\"}[5m])",
+          "legendFormat": "write_errors {{instance}}",
+          "refId": "E"
+        },
+        {
+          "expr": "rate(storepilot_cache_invalidation_errors{job=~\"$job\"}[5m])",
+          "legendFormat": "invalidation_errors {{instance}}",
+          "refId": "F"
+        },
+        {
+          "expr": "rate(storepilot_cache_evictions{job=~\"$job\"}[5m])",
+          "legendFormat": "evictions {{instance}}",
+          "refId": "G"
+        },
+        {
+          "expr": "rate(storepilot_cache_redis_evicted_keys{job=~\"$job\"}[5m])",
+          "legendFormat": "redis_evicted_keys {{instance}}",
+          "refId": "H"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Redis memory",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 64,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_cache_redis_used_memory{job=~\"$job\"}",
+          "legendFormat": "used_memory {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "storepilot_cache_redis_maxmemory{job=~\"$job\"}",
+          "legendFormat": "maxmemory {{instance}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Scrape availability",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "Prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 72,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": {}
+      },
+      "targets": [
+        {
+          "expr": "storepilot_db_up{job=~\"$job\"}",
+          "legendFormat": "db_up {{instance}}",
+          "refId": "A"
+        },
+        {
+          "expr": "storepilot_db_statements_up{job=~\"$job\"}",
+          "legendFormat": "db_statements_up {{instance}}",
+          "refId": "B"
+        },
+        {
+          "expr": "storepilot_cache_redis_enabled{job=~\"$job\"}",
+          "legendFormat": "cache_redis_enabled {{instance}}",
+          "refId": "C"
+        },
+        {
+          "expr": "storepilot_cache_redis_up{job=~\"$job\"}",
+          "legendFormat": "cache_redis_up {{instance}}",
+          "refId": "D"
+        }
+      ]
+    }
+  ]
+}

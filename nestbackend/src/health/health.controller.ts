@@ -6,8 +6,10 @@ import {
   Optional,
   Param,
   Post,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -20,11 +22,42 @@ import { PrismaService } from '../prisma/prisma.service';
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
+  private probing?: Promise<void>;
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly jobQueue?: JobQueueService,
   ) {}
+
+  @SkipThrottle()
+  @Get('live')
+  live() {
+    return { status: 'live' };
+  }
+
+  @SkipThrottle()
+  @Get('ready')
+  async ready() {
+    // Share the database operation even when callers time out during an outage.
+    this.probing ??= this.prisma.probeDatabase().finally(() => {
+      this.probing = undefined;
+    });
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        this.probing,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Probe timeout')), 1500);
+        }),
+      ]);
+      return { status: 'ready' };
+    } catch {
+      throw new ServiceUnavailableException('Database unavailable');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   @Get()
   async check() {

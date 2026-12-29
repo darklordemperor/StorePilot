@@ -1,3 +1,4 @@
+import { countBody } from '../../metrics/payload';
 import { constants } from 'node:zlib';
 import compression from 'compression';
 import type { NextFunction, Request, Response } from 'express';
@@ -17,5 +18,11 @@ export function responseCompressionMiddleware(
   next: NextFunction,
 ) {
   if (req.path.includes('/events/stream')) return next();
-  compress(req, res, next);
+  if (req.method === 'HEAD' || req.path === '/api/metrics')
+    return compress(req, res, next);
+  countBody(res, 'wire');
+  compress(req, res, () => {
+    countBody(res, 'raw');
+    next();
+  });
 }

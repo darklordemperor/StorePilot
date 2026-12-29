@@ -30,7 +30,16 @@ jobs:
       - run: npm --workspace nextjsfrontend run build
       - run: npx playwright install --with-deps chromium
       - run: node scripts/perf-lighthouse.mjs
+      - run: node scripts/obs-rum.mjs
       - run: docker build -t storepilot-perf:api nestbackend
+      - name: Verify trace export, cache fallback and SQL visibility
+        run: |
+          docker tag storepilot-perf:api storepilot-obs:local
+          node scripts/obs-smoke.mjs
+          node scripts/obs-alerts.mjs
+      - name: Isolated failure drills
+        if: github.event_name == 'workflow_dispatch'
+        run: node scripts/obs-smoke.mjs --drills
       - run: docker pull grafana/k6:1.0.0
       - name: Retail pilot and tenant reconciliation
         run: |

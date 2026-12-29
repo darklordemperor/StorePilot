@@ -1,3 +1,4 @@
+import { Rum } from "../components/rum";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, IBM_Plex_Sans_Thai } from "next/font/google";
 import { connection } from "next/server";
@@ -41,6 +42,7 @@ export default async function RootLayout({
       className={`${fontEn.variable} ${fontTh.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <Rum rate={Math.min(1, Number(process.env.RUM_SAMPLE_RATE) || 0)} />
         <AppPreferencesProvider>
           <AuthProvider>
             <StoreContextProvider>

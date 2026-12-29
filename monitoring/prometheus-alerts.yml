@@ -165,3 +165,104 @@ groups:
         annotations:
           summary: "Less than 10% of the {{ $labels.disk }} disk is free"
           description: "PostgreSQL stops when its disk is full. Free some space, or lower BACKUP_KEEP_DAYS."
+
+  - name: storepilot-service-levels
+    interval: 1m
+    rules:
+      - record: storepilot:error_ratio_5m
+        expr: |
+          (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"5.."}[5m])) or 0 * sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[5m]))) / (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[5m])) > 0)
+      - record: storepilot:error_ratio_30m
+        expr: |
+          (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"5.."}[30m])) or 0 * sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[30m]))) / (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[30m])) > 0)
+      - record: storepilot:error_ratio_1h
+        expr: |
+          (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"5.."}[1h])) or 0 * sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[1h]))) / (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[1h])) > 0)
+      - record: storepilot:error_ratio_6h
+        expr: |
+          (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"5.."}[6h])) or 0 * sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[6h]))) / (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[6h])) > 0)
+      - record: storepilot:error_ratio_24h
+        expr: |
+          (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"5.."}[24h])) or 0 * sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[24h]))) / (sum(rate(storepilot_http_requests_total{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[235].."}[24h])) > 0)
+      - record: storepilot:availability_24h
+        expr: |
+          1 - storepilot:error_ratio_24h
+      - record: storepilot:budget_remaining_24h
+        expr: |
+          1 - storepilot:error_ratio_24h / 0.001
+      - record: storepilot:api_p95_24h
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(storepilot_http_request_duration_seconds_bucket{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[23].."}[24h])))
+      - record: storepilot:api_p99_24h
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(storepilot_http_request_duration_seconds_bucket{route=~"/api/(products|sales-orders|statistics|inventory)(/.*)?",status_code=~"[23].."}[24h])))
+      - record: storepilot:checkout_success_24h
+        expr: |
+          (sum(rate(storepilot_http_requests_total{route="/api/sales-orders",method="POST",status_code=~"2.."}[24h])) or 0 * sum(rate(storepilot_http_requests_total{route="/api/sales-orders",method="POST"}[24h]))) / (sum(rate(storepilot_http_requests_total{route="/api/sales-orders",method="POST"}[24h])) > 0)
+      - record: storepilot:checkout_failures_1h
+        expr: |
+          sum(increase(storepilot_http_requests_total{route="/api/sales-orders",method="POST",status_code=~"[45].."}[1h])) or 0 * sum(increase(storepilot_http_requests_total{route="/api/sales-orders",method="POST"}[1h]))
+      - record: storepilot:lcp_p75_24h
+        expr: |
+          histogram_quantile(0.75,sum by (le,device) (rate(storepilot_rum_value_bucket{name="LCP"}[24h])))
+      - record: storepilot:inp_p75_24h
+        expr: |
+          histogram_quantile(0.75,sum by (le,device) (rate(storepilot_rum_value_bucket{name="INP"}[24h])))
+      - record: storepilot:cls_p75_24h
+        expr: |
+          histogram_quantile(0.75,sum by (le,device) (rate(storepilot_rum_value_bucket{name="CLS"}[24h])))
+      - alert: StorePilotFastBurn
+        expr: |
+          storepilot:error_ratio_5m > 0.0144 and storepilot:error_ratio_1h > 0.0144
+        for: 2m
+        labels:
+          severity: P1
+          service: storepilot-api
+        annotations:
+          summary: Core API error budget burning above 14.4x
+          dashboard: /d/storepilot-reliability
+          runbook: docs/performance/obs-06-10.md#storepilotfastburn
+      - alert: StorePilotSlowBurn
+        expr: |
+          (storepilot:error_ratio_30m > 0.006 and storepilot:error_ratio_6h > 0.006) unless (storepilot:error_ratio_5m > 0.0144 and storepilot:error_ratio_1h > 0.0144)
+        for: 5m
+        labels:
+          severity: P2
+          service: storepilot-api
+        annotations:
+          summary: Core API error budget burning above 6x
+          dashboard: /d/storepilot-reliability
+          runbook: docs/performance/obs-06-10.md#storepilotslowburn
+      - alert: StorePilotLedgerMismatch
+        expr: |
+          max(storepilot_business_discrepancies) > 0
+        for: 1m
+        labels:
+          severity: P1
+          service: storepilot-api
+        annotations:
+          summary: Inventory and stock ledger disagree
+          dashboard: /d/storepilot-reliability
+          runbook: docs/performance/obs-06-10.md#storepilotledgermismatch
+      - alert: StorePilotSalesAnomaly
+        expr: |
+          max(storepilot_business_anomaly) > 0
+        for: 5m
+        labels:
+          severity: P3
+          service: storepilot-api
+        annotations:
+          summary: Sales outside weekday and campaign baseline
+          dashboard: /d/storepilot-reliability
+          runbook: docs/performance/obs-06-10.md#storepilotsalesanomaly
+      - alert: StorePilotBusinessMissing
+        expr: |
+          min(storepilot_business_up) == 0 or time() - min(storepilot_business_updated_seconds) > 660
+        for: 2m
+        labels:
+          severity: P4
+          service: storepilot-api
+        annotations:
+          summary: Business snapshot stale or failed
+          dashboard: /d/storepilot-reliability
+          runbook: docs/performance/obs-06-10.md#storepilotbusinessmissing

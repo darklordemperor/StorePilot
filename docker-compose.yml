@@ -6,6 +6,8 @@ services:
     command:
       - postgres
       - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
       - shared_buffers=256MB
       - -c
       - effective_cache_size=768MB
@@ -22,6 +24,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./monitoring/pg-stat-statements.sql:/docker-entrypoint-initdb.d/obs.sql:ro
     mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-storepilot} -d ${POSTGRES_DB:-storepilot}"]
@@ -120,6 +123,9 @@ services:
     env_file:
       - .env
     environment:
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+      OBS_BUSINESS_ENABLED: ${OBS_BUSINESS_ENABLED:-false}
+      TRACE_SAMPLE_RATIO: ${TRACE_SAMPLE_RATIO:-0.1}
       PORT: 3001
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-storepilot}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-storepilot}?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -191,6 +197,7 @@ services:
       storepilot.logs: "true"
     restart: unless-stopped
     environment:
+      RUM_SAMPLE_RATE: ${RUM_SAMPLE_RATE:-0}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
@@ -212,6 +219,22 @@ services:
     depends_on:
       - frontend
       - backend
+
+  tempo:
+    image: grafana/tempo@sha256:1ce31d6d7ffab62189685e8c47881d4a561c5d38bd0dbd66e40ca83cef07923d
+    profiles: [logging]
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./monitoring/tempo.yml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+
+  collector:
+    image: otel/opentelemetry-collector@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83
+    profiles: [logging]
+    command: ["--config=/etc/collector.yaml"]
+    volumes:
+      - ./monitoring/collector.yml:/etc/collector.yaml:ro
+    depends_on: [tempo]
 
   loki:
     image: grafana/loki:3.3.2
@@ -313,6 +336,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  tempo_data:
   loki_data:
   alloy_data:
   alertmanager_data:

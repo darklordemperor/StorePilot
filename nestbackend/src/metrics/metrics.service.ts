@@ -1,3 +1,6 @@
+import { BrowserMetrics } from './rum';
+import { PrismaService } from '../prisma/prisma.service';
+import { stopTracing } from './tracing';
 import { Injectable, Optional } from '@nestjs/common';
 import {
   collectDefaultMetrics,
@@ -20,6 +23,7 @@ export function normalizeMetricsRoute(rawPath: string): string {
 @Injectable()
 export class MetricsService {
   readonly registry = new Registry();
+  readonly browser = new BrowserMetrics(this.registry);
   private readonly httpRequestsTotal: Counter<
     'method' | 'route' | 'status_code'
   >;
@@ -27,9 +31,21 @@ export class MetricsService {
     'method' | 'route' | 'status_code'
   >;
 
+  private readonly payload = new Counter({
+    name: 'storepilot_http_body_bytes_total',
+    help: 'Body bytes before and after application compression',
+    labelNames: ['route', 'side'],
+    registers: [this.registry],
+  });
+
+  async onApplicationShutdown() {
+    await stopTracing();
+  }
+
   constructor(
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly jobQueue?: JobQueueService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {
     if (process.env.NODE_ENV !== 'test') {
       collectDefaultMetrics({
@@ -49,7 +65,7 @@ export class MetricsService {
       name: 'storepilot_http_request_duration_seconds',
       help: 'HTTP request latency in seconds',
       labelNames: ['method', 'route', 'status_code'],
-      buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+      buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 0.8, 1, 2.5, 5],
       registers: [this.registry],
     });
 
@@ -137,18 +153,44 @@ export class MetricsService {
     rawPath: string,
     statusCode: number,
     durationSeconds: number,
+    bytes?: { raw: number; wire: number },
   ): void {
     const labels = {
       method: method.toUpperCase(),
       route: normalizeMetricsRoute(rawPath),
       status_code: String(statusCode),
     };
+    if (bytes)
+      for (const side of ['raw', 'wire'] as const)
+        this.payload.inc({ route: labels.route, side }, bytes[side]);
     this.httpRequestsTotal.inc(labels);
     this.httpRequestDuration.observe(labels, Math.max(0, durationSeconds));
   }
 
   async scrape(): Promise<string> {
-    return this.registry.metrics();
+    const [db, cache] = await Promise.all([
+      this.prisma?.snapshot(),
+      this.cache?.snapshot(),
+    ]);
+    const registry = Registry.merge(
+      this.prisma
+        ? [this.registry, this.prisma.driver.registry]
+        : [this.registry],
+    );
+    for (const [prefix, values] of [
+      ['db', db],
+      ['cache', cache],
+      ['business', this.prisma?.business],
+    ] as const) {
+      for (const [key, value] of Object.entries(values ?? {})) {
+        new Gauge({
+          name: 'storepilot_' + prefix + '_' + key,
+          help: prefix + ' ' + key.replaceAll('_', ' '),
+          registers: [registry],
+        }).set(value);
+      }
+    }
+    return registry.metrics();
   }
 
   contentType(): string {

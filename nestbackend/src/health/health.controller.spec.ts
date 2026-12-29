@@ -9,6 +9,43 @@ import { PrismaService } from '../prisma/prisma.service';
 import { HealthController } from './health.controller';
 
 describe('HealthController', () => {
+  it('keeps liveness independent and hides database errors during recovery', async () => {
+    const query = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('private connection'))
+      .mockResolvedValue([]);
+    const controller = new HealthController({
+      probeDatabase: query,
+    } as unknown as PrismaService);
+    expect(controller.live()).toEqual({ status: 'live' });
+    expect(query).not.toHaveBeenCalled();
+    await expect(controller.ready()).rejects.toMatchObject({
+      status: 503,
+      message: 'Database unavailable',
+    });
+    await expect(controller.ready()).resolves.toEqual({ status: 'ready' });
+  });
+
+  it('times out stalled probes without queuing more SQL', async () => {
+    jest.useFakeTimers();
+    try {
+      const query = jest.fn().mockReturnValue(new Promise(() => {}));
+      const controller = new HealthController({
+        probeDatabase: query,
+      } as unknown as PrismaService);
+      const pending = Promise.all(
+        [controller.ready(), controller.ready()].map((p) =>
+          expect(p).rejects.toMatchObject({ status: 503 }),
+        ),
+      );
+      await jest.advanceTimersByTimeAsync(1500);
+      await pending;
+      expect(query).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('returns public health, owner system status, and manages DLQ and cache', async () => {
     const prisma = {
       $queryRaw: jest.fn().mockResolvedValue([1]),

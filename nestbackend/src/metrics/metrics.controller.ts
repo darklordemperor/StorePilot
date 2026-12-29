@@ -1,21 +1,31 @@
 import {
+  Body,
+  Post,
+  HttpCode,
   Controller,
   Get,
   Headers,
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeEndpoint, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { MetricsService } from './metrics.service';
 
 @ApiTags('metrics')
-@SkipThrottle()
 @Controller('metrics')
 export class MetricsController {
   constructor(private readonly metricsService: MetricsService) {}
 
+  @Post('rum')
+  @ApiExcludeEndpoint()
+  @HttpCode(204)
+  record(@Body() body: unknown, @Headers('content-length') length: string) {
+    this.metricsService.browser.record(body, Number(length));
+  }
+
+  @SkipThrottle()
   @Get()
   @ApiOperation({
     summary: 'Expose Prometheus metrics for scraping (optionally token-gated)',

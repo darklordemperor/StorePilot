@@ -1,4 +1,4 @@
-param([ValidateSet('prepare','suite','e2e','mock','render','media','browser','stop')][string]$Mode='suite',
+param([ValidateSet('prepare','suite','e2e','mock','render','media','browser','ux','bi','stop')][string]$Mode='suite',
   [ValidateSet('pilot','small','medium','large','enterprise')][string]$Profile='pilot', [switch]$DryRun,[switch]$Scenarios)
 $ErrorActionPreference = 'Stop'
 $npm = if ($IsWindows -or $env:OS -eq 'Windows_NT') { 'npm.cmd' } else { 'npm' }
@@ -14,7 +14,7 @@ try {
     if ($LASTEXITCODE) { throw 'Invalid mock configuration' }
     if ($DryRun) { return }
   } elseif ($Scenarios -or $DryRun -or $PSBoundParameters.ContainsKey('Profile')) { throw 'Use -Profile, -Scenarios or -DryRun only with mock' }
-  if ($Mode -in 'prepare','e2e','mock','render','media','browser') {
+  if ($Mode -in 'prepare','e2e','mock','render','media','browser','ux','bi') {
     if ($Mode -eq 'prepare' -and (Test-Path $state)) { throw 'Run stop first' }
     $secret = [guid]::NewGuid().ToString('N')
     $id = docker run --rm -d --label storepilot.perf=isolated --label storepilot.fixture=$Mode -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=$secret -e POSTGRES_DB=perf_test postgres:16-alpine
@@ -68,10 +68,16 @@ try {
       Push-Location ..
       try { & $npm run test:browser } finally { Pop-Location }
     }
+    'ux' {
+      & $npm run prisma:seed
+      if ($LASTEXITCODE) { throw 'Disposable seed failed' }
+      node ../scripts/ux-gate.mjs
+    }
+    'bi' { node bi-plan.cjs }
     'e2e' { & $npm run test:e2e -- --runInBand }
   }
   if ($LASTEXITCODE) { throw "Failed $Mode" }
 } finally {
-  if ($Mode -in 'e2e','mock','render','media','browser' -and $id -match '^[a-f0-9]{64}$') { docker stop -t 1 $id | Out-Null }
+  if ($Mode -in 'e2e','mock','render','media','browser','ux','bi' -and $id -match '^[a-f0-9]{64}$') { docker stop -t 1 $id | Out-Null }
   Pop-Location
 }

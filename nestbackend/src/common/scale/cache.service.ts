@@ -18,6 +18,18 @@ export class CacheService {
   private sharedCleanup: Promise<unknown> = Promise.resolve();
   private readonly pending = new Map<string, Promise<unknown>>();
   private joined = 0;
+  private readonly events = {
+    l1_hits: 0,
+    l2_hits: 0,
+    l2_misses: 0,
+    evictions: 0,
+    invalidations: 0,
+    removed: 0,
+    read_errors: 0,
+    write_errors: 0,
+    invalidation_errors: 0,
+    loads: 0,
+  };
   private hits = 0;
   private misses = 0;
 
@@ -44,6 +56,7 @@ export class CacheService {
     this.store.delete(key);
     this.store.set(key, entry);
     this.hits += 1;
+    this.events.l1_hits++;
     return entry.value as T;
   }
 
@@ -54,6 +67,7 @@ export class CacheService {
       const first = this.store.keys().next();
       if (!first.done) {
         this.store.delete(first.value);
+        this.events.evictions++;
       }
     }
     this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
@@ -97,14 +111,16 @@ export class CacheService {
           const parsed = JSON.parse(raw) as T;
           if (current()) this.set(key, parsed, ttlMs);
           this.hits += 1;
+          this.events.l2_hits++;
           return parsed;
         }
-      } catch (err) {
-        this.logger.debug(
-          `Redis L2 cache read fallback: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        this.events.l2_misses++;
+      } catch {
+        this.events.read_errors++;
+        this.logger.debug('Redis read failed, loading from source');
       }
     }
+    this.events.loads++;
     const fresh = await loader();
     if (!current()) return fresh;
     this.set(key, fresh, ttlMs);
@@ -113,7 +129,7 @@ export class CacheService {
       this.sharedCleanup = this.sharedCleanup
         .then(() => redis.setPx(key, JSON.stringify(fresh), ttlMs))
         .catch(() => {
-          // Fallback silently to L1 memory cache
+          this.events.write_errors++;
         });
     }
     return fresh;
@@ -125,7 +141,7 @@ export class CacheService {
       this.sharedCleanup = this.sharedCleanup
         .then(() => redis.delByPrefix(prefix))
         .catch(() => {
-          // Ignore transient Redis cleanup errors
+          this.events.invalidation_errors++;
         });
     }
     return this.invalidateLocal(prefix);
@@ -148,10 +164,14 @@ export class CacheService {
         removed += 1;
       }
     }
+    this.events.invalidations++;
+    this.events.removed += removed;
     return removed;
   }
 
   clear(): void {
+    this.events.invalidations++;
+    this.events.removed += this.store.size;
     this.pending.clear();
     this.store.clear();
     if (this.redis) {
@@ -159,9 +179,41 @@ export class CacheService {
       this.sharedCleanup = this.sharedCleanup
         .then(() => redis.delByPrefix(''))
         .catch(() => {
-          // Ignore transient Redis cleanup errors
+          this.events.invalidation_errors++;
         });
     }
+  }
+
+  async snapshot() {
+    const values: Record<string, number> = {
+      ...this.events,
+      joined: this.joined,
+      l1_misses: this.misses,
+      pending: this.pending.size,
+      redis_enabled: Number(!!this.redis),
+      redis_up: 0,
+    };
+    if (!this.redis) return values;
+    try {
+      const info = await this.redis.command(['INFO'], 500);
+      if (typeof info === 'string') {
+        for (const key of [
+          'used_memory',
+          'maxmemory',
+          'evicted_keys',
+          'connected_clients',
+        ]) {
+          const value = new RegExp('^' + key + ':([0-9]+)', 'm').exec(
+            info,
+          )?.[1];
+          if (value) values['redis_' + key] = Number(value);
+        }
+        values.redis_up = 1;
+      }
+    } catch {
+      /* INFO may be disabled by the Redis ACL. */
+    }
+    return values;
   }
 
   stats() {

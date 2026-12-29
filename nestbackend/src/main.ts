@@ -1,13 +1,19 @@
 import { startTracing } from './metrics/tracing';
 import { NestFactory } from '@nestjs/core';
-
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import {
   ExpressAdapter,
   type NestExpressApplication,
 } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiValidation } from './common/api-validation';
-import { json, urlencoded } from 'express';
+import {
+  json,
+  urlencoded,
+  type Request,
+  type Response,
+  type NextFunction,
+} from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
@@ -31,6 +37,22 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
   app.set('trust proxy', trustedProxyHops());
+  const parseRum = json({ limit: 256, inflate: false });
+  app.use(
+    '/api/metrics/rum',
+    (req: Request, res: Response, next: NextFunction) => {
+      parseRum(req, res, (err?: unknown) => {
+        if (!err) return next();
+        if (
+          typeof err === 'object' &&
+          'type' in err &&
+          err.type === 'entity.too.large'
+        )
+          return next(new PayloadTooLargeException());
+        next(new BadRequestException('Invalid telemetry body'));
+      });
+    },
+  );
   app.use(json({ limit: '4mb' }));
   app.use(urlencoded({ extended: true, limit: '4mb' }));
   app.use(responseCompressionMiddleware);

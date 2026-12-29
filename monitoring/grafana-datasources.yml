@@ -6,6 +6,12 @@ datasources:
     type: loki
     access: proxy
     url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: TraceID
+          matcherRegex: '"traceId"\s*:\s*"([0-9a-f]{32})"'
+          datasourceUid: Tempo
+          url: '$${__value.raw}'
     isDefault: true
     editable: false
 
@@ -15,4 +21,11 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: false
+    editable: false
+
+  - name: Tempo
+    uid: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
     editable: false

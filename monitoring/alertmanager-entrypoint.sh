@@ -10,8 +10,12 @@ quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
   echo "  receiver: storepilot"
   echo "  group_by: [alertname]"
   echo "  group_wait: ${ALERT_GROUP_WAIT:-30s}"
-  echo "  group_interval: 5m"
+  echo "  group_interval: ${ALERT_GROUP_INTERVAL:-5m}"
   echo "  repeat_interval: 4h"
+  echo "inhibit_rules:"
+  echo '  - source_matchers: [alertname=StorePilotFastBurn]'
+  echo '    target_matchers: [alertname=StorePilotSlowBurn]'
+  echo '    equal: [service]'
   echo "receivers:"
   echo "  - name: storepilot"
 

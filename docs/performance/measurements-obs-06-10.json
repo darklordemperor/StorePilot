@@ -1,0 +1,50 @@
+{
+  "environment": "Disposable local Docker, 2026-12-27",
+  "browser": [
+    "desktop sampled [ 'navigation', 'fetch', 'LCP', 'exception', 'INP', 'CLS' ] [ 69, 64, 62, 66, 61, 60 ]",
+    "mobile sampled [ 'navigation', 'fetch', 'LCP', 'exception', 'INP', 'CLS' ] [ 70, 61, 60, 65, 60, 59 ]",
+    "mobile opt-out [] []"
+  ],
+  "business": "Campaign expected and actual 220, 8 weeks, no anomaly. Discrepancy detected: 1",
+  "localWebhook": [
+    "firing StorePilotFastBurn",
+    "resolved StorePilotFastBurn"
+  ],
+  "thresholdsMs": {
+    "detect": 10000,
+    "recover": 30000
+  },
+  "drills": {
+    "redis": {
+      "detectMs": 1160,
+      "recoverMs": 565,
+      "reconciled": true
+    },
+    "postgres": {
+      "detectMs": 2723,
+      "recoverMs": 955,
+      "reconciled": true
+    },
+    "process": {
+      "detectMs": 5431,
+      "recoverMs": 3665,
+      "reconciled": true
+    },
+    "latency": {
+      "detectMs": 195,
+      "recoverMs": 331,
+      "reconciled": true
+    },
+    "pool": {
+      "detectMs": 789,
+      "recoverMs": 3654,
+      "reconciled": true
+    },
+    "storage": {
+      "detectMs": 118,
+      "recoverMs": 510,
+      "reconciled": true
+    }
+  },
+  "redisFallback": true
+}
