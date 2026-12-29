@@ -30,6 +30,8 @@ Open `/dashboard/executive` as owner or manager for branch margin, replenishment
 
 Supply planning is available to owners and managers at `/dashboard/supply`. Run `npm.cmd run db:deploy` and `npm.cmd run db:generate` before using the new API. Configure supplier lead days, minimum units per SKU and pack size under Purchasing. Set preferred suppliers and unit costs on products. Review a branch with `GET /api/supply/plan?branchId=<uuid>&days=60&serviceLevel=95`. An owner without an assigned store must also pass `storeId`. Only an explicit `POST /api/supply/confirm` with the same query and the returned quote creates orders or transfer requests from this plan. See [planning rules, API and evidence](docs/performance/scm-01-05.md).
 
+On the supply page, use the [scenario controls, review queue and CSV](docs/performance/scm-06-10.md) to inspect one page of a quote. Scenario changes are local estimates. Approval always uses the original quantities and costs.
+
 Managers and owners can select **Refunds** and inspect orders by their original sale day using `GET /api/statistics/refund-day?date=2025-03-09&page=1&limit=20`. Owners without an assignment must include `storeId`. Report URLs retain applied dates, store and metric. The dashboard overview charts have keyboard selectors and equivalent tables.
 
 After building both workspaces and installing Playwright Chromium, run `pwsh -File scripts/perf-run.ps1 ux` with Docker running. This checks local screenshots, labels, overflow, bundle size, requests and interaction timings against the [UX budgets and baselines](docs/performance/ux-06-10.md).

@@ -2305,9 +2305,24 @@ test('supply planner reviews a real order and blocks staff', {timeout:90000}, as
     await calculate.click();
     const line=main.locator('details').filter({hasText:product.sku});
     await line.getByText('Over budget, excluded').waitFor();
+    await main.getByRole('button',{name:product.sku+' · Over budget, excluded'}).click();
+    assert.equal(await line.getAttribute('open'),'');
+    async function exportPlan() {
+      const file=page.waitForEvent('download');
+      await main.getByRole('button',{name:'Download page plan (CSV)'}).click();
+      return readFile(await (await file).path(),'utf8');
+    }
+    const excluded=await exportPlan();
+    assert.ok(excluded.includes(branch.id) && excluded.includes('"BUDGET",0,0,"USD","0.00"'));
     await main.getByLabel('Page budget').fill('60');
     await calculate.click();
+    await main.getByLabel('Demand change').selectOption('50');
+    await main.getByLabel('Extra delay (days)').selectOption('7');
+    await main.getByLabel('Forecast days').selectOption('30');
+    const included=await exportPlan();
+    assert.ok(included.includes(',30,50,7,') && included.includes(',12,0,"USD","60.00"'));
     await line.locator('summary').click();
+    await line.getByText('Not enough history',{exact:true}).waitFor();
     await main.getByRole('button',{name:'Review actions'}).click();
     await page.evaluate(()=>window.scrollTo(0,0));
     await screenshot(page,'supply-desktop',{fullPage:true});

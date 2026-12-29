@@ -936,6 +936,8 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Supply planning decisions
 
+[SCM-06 to SCM-10 before and after, limitations and test results](docs/performance/scm-06-10.md)
+
 ### [x] SCM-06 — Demand scenarios
 
 - Acceptance: Show 7/14/30 day baseline and adjusted demand with -50%, flat, +25% or +50% demand, rounded up per SKU. Preserve unknown and observed zero. Never alter approvals.
@@ -952,6 +954,6 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 - Acceptance: Rank data issues, late deliveries, gaps and blocked actions once per SKU. Jump to the line without hiding any approved items.
 
-### [ ] SCM-10 — Planning export and regression
+### [x] SCM-10 — Planning export and regression
 
 - Acceptance: Download the current page with scenario, branch, dates, actionable quantities, exceptions and currency in formula-safe CSV. Check manager, staff, mobile layout and approval on PostgreSQL.

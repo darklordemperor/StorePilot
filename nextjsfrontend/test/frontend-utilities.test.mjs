@@ -1,3 +1,4 @@
+import { demand, exposure, backtest, exceptions, priority, planningRows } from "../lib/supply-insights.ts";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
@@ -278,8 +279,6 @@ test("checkout rounds half-cent tax up and disables points with no value", () =>
   assert.equal(maxPointsFor(9, 0, 0, 0), 0);
 });
 
-import { demand } from "../lib/supply-insights.ts";
-
 test("planning projects actual units without rounding the daily mean", () => {
   const kpi = { sold: 2, observedDays: 7 };
   assert.equal(demand(kpi, 7), 2);
@@ -288,8 +287,6 @@ test("planning projects actual units without rounding the daily mean", () => {
   assert.equal(demand({ ...kpi, sold: 0 }, 7), 0);
   assert.equal(demand({ sold: null, observedDays: 0 }, 7), null);
 });
-
-import { exposure } from "../lib/supply-insights.ts";
 
 test("delivery stress reserves outbound but never credits unreceived supply", () => {
   const line = { quantity: 10, flow: { outbound: 3, inbound: 10, ordered: 20, late: 5 },
@@ -300,8 +297,6 @@ test("delivery stress reserves outbound but never credits unreceived supply", ()
   assert.equal(exposure({ ...line, kpi: { sold: null, observedDays: 0 } }, scenario).gap, null);
 });
 
-import { backtest } from "../lib/supply-insights.ts";
-
 test("weekly shortfalls preserve unknown, ties and both policy outcomes", () => {
   const result = { folds: 1, dynamicShort: 7, fixedShort: 1 };
   assert.equal(backtest(null), "scNoSample");
@@ -310,8 +305,6 @@ test("weekly shortfalls preserve unknown, ties and both policy outcomes", () => 
   assert.equal(backtest({ ...result, dynamicShort: 0 }), "scDynamicWins");
   assert.equal(backtest({ ...result, dynamicShort: 1 }), "scTie");
 });
-
-import { exceptions, priority } from "../lib/supply-insights.ts";
 
 test("one primary exception per SKU leaves the order unchanged", () => {
   const row = { quantity: 0, kpi: { sold: 7, observedDays: 7 }, policy: { leadDays: 2 } };
@@ -322,4 +315,18 @@ test("one primary exception per SKU leaves the order unchanged", () => {
   assert.deepEqual(result.map(x => x.rank), [0, 1, 3, 4]);
   assert.equal(priority("CHECK_SUPPLIER_COST_OR_LIMIT", 0, false, 8).rank, 2);
   assert.deepEqual(lines, before);
+});
+
+test("supply CSV protects identifiers and excludes blocked spend and private quotes", () => {
+  const line = { sku: "=1+1", supplier: { name: "@vendor" }, quantity: 1,
+    policy: { leadDays: 3 }, kpi: { sold: 7, observedDays: 7 }, purchase: { quantity: 12 },
+    transfer: { quantity: 1 }, estimatedCost: "60.50" };
+  const rows = planningRows({ branchId: "branch", start: "2026-01-01", until: "2026-02-01", timezone: "UTC",
+    quote: "private", items: [line, { ...line, issue: "BUDGET" }] }, { horizon: 7, change: 50, delay: 3 }, 2, "USD");
+  assert.deepEqual(rows[1].slice(-4), [12, 1, "USD", "60.50"]);
+  assert.deepEqual(rows[2].slice(-4), [0, 0, "USD", "0.00"]);
+  assert.equal(rows[1].length, rows[0].length);
+  const csv = encodeCsv(rows);
+  assert.ok(csv.includes("'=1+1") && csv.includes("'@vendor"));
+  assert.ok(!csv.includes("private"));
 });

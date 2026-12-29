@@ -1192,6 +1192,7 @@ export type StockCountDetail = StockCount & {
 
 export type SupplierInput = { storeId: string; name: string; email: string | null; phone: string | null; leadTimeDays?: number; minimumOrderUnits?: number; packSize?: number };
 export type SupplyPlan = {
+  branchId: string; sourceBranchId?: string; start: string; until: string; timezone: string;
   total: string;
   quote: string;
   hasNext: boolean;

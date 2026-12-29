@@ -1,0 +1,69 @@
+{
+  "baseline": "7ed55ea",
+  "units": "Host CPU percent and free GiB per sampled run. Initial scm6 completed before first sample. scm10 and verify10 include SCM-06.",
+  "runs": [
+    {
+      "name": "scm7",
+      "exit": 0,
+      "intervalMs": 100,
+      "samples": 9,
+      "peakCPU": 65.3,
+      "minFreeGiB": 12.93,
+      "avgCPU": 36.5
+    },
+    {
+      "name": "scm8",
+      "exit": 0,
+      "intervalMs": 100,
+      "samples": 9,
+      "peakCPU": 48,
+      "minFreeGiB": 12.85,
+      "avgCPU": 35
+    },
+    {
+      "name": "scm9",
+      "exit": 0,
+      "intervalMs": 100,
+      "samples": 9,
+      "peakCPU": 45.3,
+      "minFreeGiB": 12.8,
+      "avgCPU": 29.1
+    },
+    {
+      "name": "scm10",
+      "exit": 0,
+      "intervalMs": 100,
+      "samples": 10,
+      "peakCPU": 58.7,
+      "minFreeGiB": 12.51,
+      "avgCPU": 40.8
+    },
+    {
+      "name": "verify10",
+      "exit": 0,
+      "intervalMs": 1000,
+      "samples": 277,
+      "peakCPU": 98.4,
+      "minFreeGiB": 8.52,
+      "avgCPU": 33.8
+    },
+    {
+      "name": "browser10",
+      "exit": 0,
+      "intervalMs": 1000,
+      "samples": 15,
+      "peakCPU": 36.2,
+      "minFreeGiB": 12.19,
+      "avgCPU": 24.4
+    },
+    {
+      "name": "cpd10",
+      "exit": 0,
+      "intervalMs": 1000,
+      "samples": 4,
+      "peakCPU": 33.7,
+      "minFreeGiB": 12.67,
+      "avgCPU": 21.8
+    }
+  ]
+}

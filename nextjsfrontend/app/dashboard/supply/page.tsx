@@ -7,7 +7,16 @@ import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useStoreContext } from "@/components/store-context-provider";
 import { api } from "@/lib/api";
-import { backtest, demand, exposure, exceptions, type Line, type Scenario } from "@/lib/supply-insights";
+import {
+  backtest,
+  demand,
+  exposure,
+  exceptions,
+  planningRows,
+  type Line,
+  type Scenario,
+} from "@/lib/supply-insights";
+import { downloadCsv } from "@/lib/csv";
 import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -59,15 +68,25 @@ function Item({ line, scenario }: { line: Line; scenario: Scenario }) {
     [t("scFloor"), line.transfer.floor],
     [t("scUnit"), line.unitCost],
     ["EOQ", line.purchase.eoq],
-    [t("scArrival"), arrival ? new Date(arrival).toLocaleDateString("sv-SE", { timeZone: timezone }) : null],
+    [
+      t("scArrival"),
+      arrival
+        ? new Date(arrival).toLocaleDateString("sv-SE", { timeZone: timezone })
+        : null,
+    ],
   ] as const;
   return (
-    <details id={"sku-" + line.productId} className="min-w-0 scroll-mt-56 border-t border-ui-border py-3">
+    <details
+      id={"sku-" + line.productId}
+      className="min-w-0 scroll-mt-56 border-t border-ui-border py-3"
+    >
       <summary className="cursor-pointer text-sm">
         <span className="inline-grid w-[92%] grid-cols-2 items-center gap-3 align-middle md:grid-cols-5">
           <strong className="break-all">
             {line.sku}
-            {line.abc || kpi.xyz ? ` · ${line.abc ?? "–"}${kpi.xyz ?? "–"}` : ""}
+            {line.abc || kpi.xyz
+              ? ` · ${line.abc ?? "–"}${kpi.xyz ?? "–"}`
+              : ""}
           </strong>
           <span>{supplier?.name ?? "—"}</span>
           <span>
@@ -114,7 +133,11 @@ function Quote({ params }: { params: string }) {
   const { t } = usePreferences();
   const { currency } = useStoreContext();
   const [page, setPage] = useState(1);
-  const [scenario, setScenario] = useState<Scenario>({ horizon: 14, change: 0, delay: 0 });
+  const [scenario, setScenario] = useState<Scenario>({
+    horizon: 14,
+    change: 0,
+    delay: 0,
+  });
   const [review, setReview] = useState<{ quote: string; id: string } | null>(
     null,
   );
@@ -180,30 +203,79 @@ function Quote({ params }: { params: string }) {
         ))}
       </section>
       <section className={panel}>
-        <p className={hint}>{t("scScenario")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className={hint}>{t("scScenario")}</p>
+          <button
+            className={button}
+            disabled={busy || !data.items.length}
+            onClick={() =>
+              downloadCsv(
+                "supply-" + data.branchId + "-" + page + ".csv",
+                planningRows(data, scenario, page, currency),
+              )
+            }
+          >
+            {t("scExportPlan")}
+          </button>
+        </div>
         <div className="mt-2 grid gap-3 text-sm sm:grid-cols-3">
-          <label>{t("scHorizon")}
-            <select className={control} value={scenario.horizon} onChange={e => setScenario({ ...scenario, horizon: Number(e.target.value) })}>
-              {[7, 14, 30].map(n => <option key={n}>{n}</option>)}
+          <label>
+            {t("scHorizon")}
+            <select
+              className={control}
+              value={scenario.horizon}
+              onChange={(e) =>
+                setScenario({ ...scenario, horizon: Number(e.target.value) })
+              }
+            >
+              {[7, 14, 30].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
             </select>
           </label>
-          <label>{t("scChange")}
-            <select className={control} value={scenario.change} onChange={e => setScenario({ ...scenario, change: Number(e.target.value) })}>
-              {[-50, 0, 25, 50].map(n => <option value={n} key={n}>{n > 0 ? "+" : ""}{n}%</option>)}
+          <label>
+            {t("scChange")}
+            <select
+              className={control}
+              value={scenario.change}
+              onChange={(e) =>
+                setScenario({ ...scenario, change: Number(e.target.value) })
+              }
+            >
+              {[-50, 0, 25, 50].map((n) => (
+                <option value={n} key={n}>
+                  {n > 0 ? "+" : ""}
+                  {n}%
+                </option>
+              ))}
             </select>
           </label>
-          <label>{t("scDelay")}
-            <select className={control} value={scenario.delay} onChange={e => setScenario({ ...scenario, delay: Number(e.target.value) })}>
-              {[0, 3, 7].map(n => <option key={n}>{n}</option>)}
+          <label>
+            {t("scDelay")}
+            <select
+              className={control}
+              value={scenario.delay}
+              onChange={(e) =>
+                setScenario({ ...scenario, delay: Number(e.target.value) })
+              }
+            >
+              {[0, 3, 7].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
             </select>
           </label>
         </div>
       </section>
       <section className={panel}>
-        <h2 className="mb-2 font-semibold">{t("scQueue")} · {queue.length}</h2>
+        <h2 className="mb-2 font-semibold">
+          {t("scQueue")} · {queue.length}
+        </h2>
         {queue.length === 0 && <p className={hint}>{t("scClear")}</p>}
         {queue.map(({ id, sku, label }) => (
-          <button type="button" key={id} className="block w-full break-words border-t border-ui-border py-2 text-left text-sm underline"
+          <button
+            type="button"
+            key={id}
+            className="block w-full break-words border-t border-ui-border py-2 text-left text-sm underline"
             onClick={() => {
               const target = document.getElementById("sku-" + id);
               if (target instanceof HTMLDetailsElement) {
@@ -211,7 +283,8 @@ function Quote({ params }: { params: string }) {
                 target.querySelector("summary")?.focus({ preventScroll: true });
                 target.scrollIntoView();
               }
-            }}>
+            }}
+          >
             {sku} · {t(label)}
           </button>
         ))}
