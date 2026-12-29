@@ -981,3 +981,23 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 ### [x] CRM-05 — Segment migration
 
 - Acceptance: Reuse BI2 RFM defaults, offer custom thresholds, reconstruct historical segments from dated purchases and refunds, show migration counts and individual paths. Verify permissions, UI and CSV.
+
+### [x] CRM-06 — Product affinity and recommendations
+
+- Acceptance: Use distinct retained baskets, support, confidence and lift. Suggest unowned active complements and higher-priced same-category alternatives from customer history. Exclude cross-store data.
+
+### [ ] CRM-07 — Loyalty optimization
+
+- Acceptance: Show spend tiers, outstanding point value and redeemed-to-earned ratio. Preview and explicitly expire positive balances after 365 days of point inactivity with ledger entries, locking and concurrent replay tests.
+
+### [ ] CRM-08 — Campaign targeting
+
+- Acceptance: Opt-in only, RFM targeting, scheduled fixed personal codes, budget caps and explicit preview before creation. Recheck consent, block wrong-customer redemption and never send messages.
+
+### [ ] CRM-09 — Campaign ROI and A/B
+
+- Acceptance: Freeze randomized treatment and holdout groups. Compare conversion, retained revenue and tax-exclusive gross profit. Distinguish actual discounts and spend, incremental profit, ROI and uncertainty.
+
+### [ ] CRM-10 — CRM dashboard and validation
+
+- Acceptance: Integrate bilingual UI, manager and staff checks, coverage and serial load, stress and soak probes. Evaluate alternative CLV and churn rules on larger varied histories against held-out outcomes and document limits.
