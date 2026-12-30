@@ -8,6 +8,7 @@ import {
   HttpStatus,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -77,6 +78,14 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return exception;
     }
 
+    if (
+      exception instanceof Error &&
+      /^(timeout exceeded when trying to connect|Connection terminated due to connection timeout|Timed out fetching a new connection)/i.test(
+        exception.message,
+      )
+    ) {
+      return new ServiceUnavailableException('Database capacity reached');
+    }
     if (isTransactionConflict(exception)) {
       return new ConflictException({
         code: 'TRANSACTION_CONFLICT',
@@ -85,6 +94,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     if (this.isPrismaKnownRequestError(exception)) {
+      if (['P2024', 'P1001', 'P1002'].includes(exception.code))
+        return new ServiceUnavailableException('Database unavailable');
       if (exception.code === 'P2002') {
         return new ConflictException({
           code: 'CONFLICT',

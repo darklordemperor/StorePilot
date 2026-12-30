@@ -65,6 +65,22 @@ describe('ApiExceptionFilter', () => {
   }
 
   it.each([
+    new Error('timeout exceeded when trying to connect'),
+    { code: 'P2024', clientVersion: '7.7.0' },
+  ])('returns a bounded database error for %j', async (exception) => {
+    const { host, response } = createHost({ route: '/api/sales-orders' });
+    await filter.catch(exception, host as never);
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 503,
+        path: '/api/sales-orders',
+        code: 'SERVICE_UNAVAILABLE',
+      }),
+    );
+  });
+
+  it.each([
     { code: 'P2034', clientVersion: '7.7.0' },
     { cause: { originalCode: '40001' } },
     {

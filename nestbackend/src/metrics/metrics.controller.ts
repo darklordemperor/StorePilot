@@ -1,4 +1,6 @@
+import { metricsCircuit } from '../common/scale/resilience';
 import {
+  ServiceUnavailableException,
   Body,
   Post,
   HttpCode,
@@ -39,7 +41,20 @@ export class MetricsController {
       throw new UnauthorizedException('Invalid metrics token');
     }
 
-    const body = await this.metricsService.scrape();
+    let timer: NodeJS.Timeout | undefined;
+    const body = await Promise.race([
+      metricsCircuit.run(() => this.metricsService.scrape()),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new ServiceUnavailableException('Metrics timeout')),
+          2000,
+        );
+      }),
+    ])
+      .catch(() => {
+        throw new ServiceUnavailableException('Metrics unavailable');
+      })
+      .finally(() => clearTimeout(timer));
     res.setHeader('Content-Type', this.metricsService.contentType());
     res.send(body);
   }

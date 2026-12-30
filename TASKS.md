@@ -1064,10 +1064,12 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [Delivery and recovery](docs/performance/arch-05-10.md) including 100k events and a five-user smoke delivery P95 of 367 ms.
 
-### [ ] ARCH-08 — API resilience and fault tolerance (P1, High)
+### [x] ARCH-08 — API resilience and fault tolerance (P1, High)
 
 - Set network deadlines, retry budgets, backoff and jitter. Isolate resource pools, shed excess load and monitor dependencies. Exercise closed, open and half-open circuit states.
 - Acceptance: Inject Redis loss, SMTP outage, webhook timeout, database saturation, analytics overload, worker loss and metrics outage separately. Demonstrate bounded failures, automatic recovery and no retry storms. Checkout must not wait for notification delivery or report false payment success. Preserve the standard API error envelope.
+
+- [x] [Seven fault scenarios and recovery](docs/performance/arch-05-10.md). Pool saturation bounded to 513 ms, 54 focused tests passed.
 
 ### [ ] ARCH-09 — Horizontal scaling and workload isolation (P1, Very high)
 

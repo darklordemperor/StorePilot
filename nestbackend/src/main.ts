@@ -1,4 +1,6 @@
 import { startTracing } from './metrics/tracing';
+import { RequestBudget } from './common/scale/resilience';
+import { PrismaService } from './prisma/prisma.service';
 import { CacheService } from './common/scale/cache.service';
 import { ReadCacheInterceptor } from './common/scale/read-cache.interceptor';
 import { NestFactory } from '@nestjs/core';
@@ -76,6 +78,7 @@ async function bootstrap() {
   );
   app.setGlobalPrefix('api');
   app.useGlobalInterceptors(new ReadCacheInterceptor(app.get(CacheService)));
+  app.useGlobalGuards(new RequestBudget(app.get(PrismaService).poolLimit));
   app.useGlobalPipes(apiValidation);
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({

@@ -61,6 +61,12 @@ describe('SMTP client', () => {
     expect(received).toContain(Buffer.from('ยอดขาย').toString('base64'));
   });
 
+  it('fails on an unavailable endpoint and recovers when SMTP returns', async () => {
+    await expect(sendEmail(config({ port: 1 }), message)).rejects.toThrow();
+    await sendEmail(config(), message);
+    expect(received).toContain('RCPT TO:');
+  });
+
   it('reports the refused step', async () => {
     replies.RCPT = '550 no such user\r\n';
     await expect(sendEmail(config(), message)).rejects.toThrow(

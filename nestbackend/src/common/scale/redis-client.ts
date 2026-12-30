@@ -107,9 +107,14 @@ export class RedisMiniClient {
       let buffer = Buffer.alloc(0);
       let awaitingAuth = Boolean(this.config.password);
       let settled = false;
+      const deadline = setTimeout(
+        () => finish(new Error('Redis command timeout')),
+        timeoutMs,
+      );
       const finish = (err?: Error, value?: RespValue) => {
         if (settled) return;
         settled = true;
+        clearTimeout(deadline);
         socket.destroy();
         if (err) reject(err);
         else resolve(value ?? null);

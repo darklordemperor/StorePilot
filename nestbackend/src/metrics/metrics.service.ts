@@ -9,8 +9,9 @@ import {
   Histogram,
   Registry,
 } from 'prom-client';
+import { circuitMetrics } from '../common/scale/resilience';
 import { CacheService } from '../common/scale/cache.service';
-import {OutboxService} from '../common/scale/outbox.service';
+import { OutboxService } from '../common/scale/outbox.service';
 import { JobQueueService } from '../common/scale/job-queue.service';
 
 const UUID_SEGMENT =
@@ -170,9 +171,11 @@ export class MetricsService {
   }
 
   async scrape(): Promise<string> {
-    const [db, cache, jobs,outbox] = await Promise.all([
+    const [db, cache, jobs, outbox] = await Promise.all([
       this.prisma?.snapshot(),
-      this.cache?.snapshot(),this.jobQueue?.attemptStats?.(),this.outbox?.snapshot(),
+      this.cache?.snapshot(),
+      this.jobQueue?.attemptStats?.(),
+      this.outbox?.snapshot(),
     ]);
     const registry = Registry.merge(
       this.prisma
@@ -181,7 +184,10 @@ export class MetricsService {
     );
     for (const [prefix, values] of [
       ['db', db],
-      ['cache', cache],['jobs_hour',jobs],['outbox',outbox],
+      ['cache', cache],
+      ['circuit', circuitMetrics()],
+      ['jobs_hour', jobs],
+      ['outbox', outbox],
       ['business', this.prisma?.business],
     ] as const) {
       for (const [key, value] of Object.entries(values ?? {})) {

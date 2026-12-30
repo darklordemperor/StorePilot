@@ -1,3 +1,5 @@
+import { addAbortSignal } from 'node:stream';
+import { smtpCircuit } from '../common/scale/resilience';
 import { randomUUID } from 'node:crypto';
 import { connect as connectTcp, isIP, type Socket } from 'node:net';
 import { hostname } from 'node:os';
@@ -155,19 +157,32 @@ async function authenticate(
   await command(socket, 'AUTH', base64(password), 235);
 }
 
-export async function sendEmail(
+export async function sendEmail(config: SmtpConfig, message: EmailMessage) {
+  assertAddress(config.from);
+  message.to.forEach(assertAddress);
+  return smtpCircuit.run(() => deliver(config, message));
+}
+
+async function deliver(
   config: SmtpConfig,
   message: EmailMessage,
 ): Promise<void> {
   const from = assertAddress(config.from);
   const recipients = message.to.map(assertAddress);
   const tlsOptions = isIP(config.host) ? {} : { servername: config.host };
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   let socket = config.secure
     ? await opened(
-        connectTls({ host: config.host, port: config.port, ...tlsOptions }),
+        addAbortSignal(
+          signal,
+          connectTls({ host: config.host, port: config.port, ...tlsOptions }),
+        ),
         'secureConnect',
       )
-    : await opened(connectTcp(config.port, config.host), 'connect');
+    : await opened(
+        connectTcp({ port: config.port, host: config.host, signal }),
+        'connect',
+      );
 
   try {
     const hello = `EHLO ${hostname().replace(/[^a-zA-Z0-9.-]/g, '') || 'storepilot'}`;
@@ -177,7 +192,7 @@ export async function sendEmail(
     if (!encrypted && /^250[ -]STARTTLS/im.test(capabilities)) {
       await command(socket, 'STARTTLS', 'STARTTLS', 220);
       socket = await opened(
-        connectTls({ socket, ...tlsOptions }),
+        addAbortSignal(signal, connectTls({ socket, ...tlsOptions })),
         'secureConnect',
       );
       encrypted = true;

@@ -1,3 +1,4 @@
+import { webhookCircuit } from '../common/scale/resilience';
 import { createHmac, randomBytes } from 'node:crypto';
 import {
   Injectable,
@@ -278,7 +279,10 @@ export class WebhooksService implements OnModuleInit {
     let success = false;
 
     try {
-      const response = await postWebhook(endpoint.url, headers, body);
+      const response = await webhookCircuit(endpoint.url).run(
+        () => postWebhook(endpoint.url, headers, body),
+        (r) => r.statusCode >= 500,
+      );
       statusCode = response.statusCode;
       success = statusCode >= 200 && statusCode < 300;
       responseBody = response.body;

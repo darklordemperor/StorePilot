@@ -1,5 +1,6 @@
 import {
-  Injectable, ServiceUnavailableException,
+  Injectable,
+  ServiceUnavailableException,
   Logger,
   OnApplicationBootstrap,
   OnModuleDestroy,
@@ -28,8 +29,8 @@ export interface DeadLetterEntry {
 export type JobHandler<T> = (payload: T, attempt: number) => Promise<void>;
 
 interface ClaimedJob {
- lease?:string;
- priority?:number;
+  lease?: string;
+  priority?: number;
   id: string;
   type: string;
   name: string;
@@ -59,11 +60,17 @@ export class JobQueueService
 {
   private readonly logger = new Logger(JobQueueService.name);
   private readonly handlers = new Map<string, JobHandler<unknown>>();
-  private bulk=0;
- private readonly atomic=new Map<string,(tx:Prisma.TransactionClient,payload:unknown)=>Promise<void>>();
- registerTransactional<T>(type:string,handler:(tx:Prisma.TransactionClient,payload:T)=>Promise<void>){
- this.atomic.set(type,handler as (tx:Prisma.TransactionClient,payload:unknown)=>Promise<void>);
- }
+  private bulk = 0;
+  private readonly atomic = new Map<
+    string,
+    (tx: Prisma.TransactionClient, payload: unknown) => Promise<void>
+  >();
+  registerTransactional<T>(
+    type: string,
+    handler: (tx: Prisma.TransactionClient, payload: T) => Promise<void>,
+  ) {
+    this.atomic.set(type, handler);
+  }
   private readonly running = new Set<Promise<void>>();
   private readonly concurrency = Math.max(
     1,
@@ -117,17 +124,28 @@ export class JobQueueService
     options: EnqueueOptions = {},
     tx?: Prisma.TransactionClient,
   ): Promise<boolean> {
-    const priority=type.startsWith('export.')?0:/^(webhook|finance|inventory|stock)\./.test(type)?2:1;
- if(priority===0){
- if(!tx)return this.prisma.$transaction(client=>this.enqueue(type,payload,options,client));
- await tx.$executeRaw`SELECT pg_advisory_xact_lock(8415306)`;
- const depth=await tx.backgroundJob.count({where:{priority:0,status:{in:['RUNNING','PENDING']}}});
- if(depth>=(Number(process.env.JOB_EXPORT_LIMIT)||10000))throw new ServiceUnavailableException('Export queue full');
- }
+    const priority = type.startsWith('export.')
+      ? 0
+      : /^(webhook|finance|inventory|stock)\./.test(type)
+        ? 2
+        : 1;
+    if (priority === 0) {
+      if (!tx)
+        return this.prisma.$transaction((client) =>
+          this.enqueue(type, payload, options, client),
+        );
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(8415306)`;
+      const depth = await tx.backgroundJob.count({
+        where: { priority: 0, status: { in: ['RUNNING', 'PENDING'] } },
+      });
+      if (depth >= (Number(process.env.JOB_EXPORT_LIMIT) || 10000))
+        throw new ServiceUnavailableException('Export queue full');
+    }
     const { count } = await (tx ?? this.prisma).backgroundJob.createMany({
       data: [
         {
-          type,priority,
+          type,
+          priority,
           name: options.name ?? type,
           // Store exactly what JSON.stringify would send (Decimal, Date, undefined).
           payload: JSON.parse(JSON.stringify(payload)) as Prisma.InputJsonValue,
@@ -144,14 +162,16 @@ export class JobQueueService
     return count > 0;
   }
 
-  async attemptStats(){
- const [counts]=await this.prisma.$queryRaw<Record<string,number>[]>`SELECT
+  async attemptStats() {
+    const [counts] = await this.prisma.$queryRaw<
+      Record<string, number>[]
+    >`SELECT
  count(*) FILTER (WHERE attempt>1)::int AS retries,
  count(*) FILTER (WHERE outcome IN ('PENDING','ABANDONED','DEAD'))::int AS failures,
  coalesce(avg(extract(epoch from ("finishedAt"-"startedAt"))),0)::float8 AS duration_seconds
  FROM "JobAttempt" WHERE "startedAt">now()-interval '1 hour'`;
- return counts;
- }
+    return counts;
+  }
   /** Queue-wide counts. `completed` covers the 7-day retention window. */
   async stats() {
     const now = new Date();
@@ -239,13 +259,16 @@ export class JobQueueService
       await this.pruneCompleted();
       const free = this.concurrency - this.running.size;
       if (free <= 0) return;
-      const jobs=await this.claim(free,false);
-      const bulkSlots=Math.min(free-jobs.length,Math.max(1,this.concurrency-1)-this.bulk);
-      if(bulkSlots>0)jobs.push(...await this.claim(bulkSlots,true));
+      const jobs = await this.claim(free, false);
+      const bulkSlots = Math.min(
+        free - jobs.length,
+        Math.max(1, this.concurrency - 1) - this.bulk,
+      );
+      if (bulkSlots > 0) jobs.push(...(await this.claim(bulkSlots, true)));
       for (const job of jobs) {
-        if(job.priority===0)this.bulk++;
+        if (job.priority === 0) this.bulk++;
         const execution = this.execute(job).finally(() => {
-          if(job.priority===0)this.bulk--;
+          if (job.priority === 0) this.bulk--;
           this.running.delete(execution);
           this.poll();
         });
@@ -261,7 +284,7 @@ export class JobQueueService
     }
   }
 
-  private claim(limit: number,bulk:boolean): Promise<ClaimedJob[]> {
+  private claim(limit: number, bulk: boolean): Promise<ClaimedJob[]> {
     const now = new Date();
     const staleBefore = new Date(now.getTime() - LEASE_MS);
     return this.prisma.$queryRaw<ClaimedJob[]>`
@@ -297,7 +320,11 @@ export class JobQueueService
       } else if (job.attempts < job.maxAttempts) {
         await this.updateOwned(job, {
           status: BackgroundJobStatus.PENDING,
-          runAt: new Date(Date.now() + job.backoffMs * 2 ** (job.attempts - 1)),
+          runAt: new Date(
+            Date.now() +
+              Math.min(60000, job.backoffMs * 2 ** (job.attempts - 1)) *
+                (0.8 + Math.random() * 0.4),
+          ),
           lockedAt: null,
           lastError: failure,
         });
@@ -327,15 +354,19 @@ export class JobQueueService
       return 'The process stopped before the last attempt finished';
     }
     const handler = this.handlers.get(job.type);
-    const atomic=this.atomic.get(job.type);
-    if (!handler&&!atomic) return `No handler registered for job type "${job.type}"`;
+    const atomic = this.atomic.get(job.type);
+    if (!handler && !atomic)
+      return `No handler registered for job type "${job.type}"`;
     try {
-      if(atomic){
- await this.prisma.$transaction(async tx=>{
- const claim=await tx.jobEffect.createMany({data:[{jobId:job.id}],skipDuplicates:true});
- if(claim.count)await atomic(tx,job.payload);
- });
- }else if(handler)await handler(job.payload,job.attempts);
+      if (atomic) {
+        await this.prisma.$transaction(async (tx) => {
+          const claim = await tx.jobEffect.createMany({
+            data: [{ jobId: job.id }],
+            skipDuplicates: true,
+          });
+          if (claim.count) await atomic(tx, job.payload);
+        });
+      } else if (handler) await handler(job.payload, job.attempts);
       return null;
     } catch (error) {
       return errorMessage(error).slice(0, 300);
@@ -351,7 +382,8 @@ export class JobQueueService
       where: {
         id: job.id,
         status: BackgroundJobStatus.RUNNING,
-        attempts: job.attempts, ...(job.lease?{lease:job.lease}:{}),
+        attempts: job.attempts,
+        ...(job.lease ? { lease: job.lease } : {}),
       },
       data,
     });
