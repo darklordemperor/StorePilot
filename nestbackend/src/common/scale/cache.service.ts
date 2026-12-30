@@ -1,3 +1,4 @@
+import { SharedCache } from './shared-cache';
 import { Injectable, Logger } from '@nestjs/common';
 import { RedisMiniClient } from './redis-client';
 
@@ -33,12 +34,14 @@ export class CacheService {
   private hits = 0;
   private misses = 0;
 
+  readonly shared?: SharedCache;
   constructor() {
     const redisUrl = process.env.REDIS_URL?.trim();
     this.redis =
       redisUrl && process.env.NODE_ENV !== 'test'
         ? new RedisMiniClient(redisUrl)
         : null;
+    if (this.redis) this.shared = new SharedCache(this.redis);
   }
 
   get<T>(key: string): T | undefined {
@@ -78,6 +81,7 @@ export class CacheService {
     ttlMs: number,
     loader: () => Promise<T>,
   ): Promise<T> {
+    if (this.shared) return this.shared.read(key, ttlMs / 1000, loader);
     const existing = this.pending.get(key);
     if (existing) {
       this.joined++;
@@ -136,7 +140,9 @@ export class CacheService {
   }
 
   invalidatePrefix(prefix: string): number {
-    if (this.redis) {
+    if (this.shared) {
+      this.sharedCleanup = this.shared.invalidate();
+    } else if (this.redis) {
       const redis = this.redis;
       this.sharedCleanup = this.sharedCleanup
         .then(() => redis.delByPrefix(prefix))
@@ -174,7 +180,9 @@ export class CacheService {
     this.events.removed += this.store.size;
     this.pending.clear();
     this.store.clear();
-    if (this.redis) {
+    if (this.shared) {
+      this.sharedCleanup = this.shared.invalidate();
+    } else if (this.redis) {
       const redis = this.redis;
       this.sharedCleanup = this.sharedCleanup
         .then(() => redis.delByPrefix(''))
@@ -187,8 +195,9 @@ export class CacheService {
   async snapshot() {
     const values: Record<string, number> = {
       ...this.events,
+      ...this.shared?.counts,
       joined: this.joined,
-      l1_misses: this.misses,
+      l1_misses: this.misses + (this.shared?.counts.shared_loads ?? 0),
       pending: this.pending.size,
       redis_enabled: Number(!!this.redis),
       redis_up: 0,
@@ -220,7 +229,7 @@ export class CacheService {
     return {
       size: this.store.size,
       maxEntries: this.maxEntries,
-      hits: this.hits,
+      hits: this.hits + (this.shared?.counts.shared_hits ?? 0),
       joined: this.joined,
       misses: this.misses,
       backend: this.redis ? 'redis+memory' : 'memory',

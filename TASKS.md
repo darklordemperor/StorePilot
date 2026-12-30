@@ -1041,10 +1041,12 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [Before and after, scope, key rotation, expiry and recovery](docs/performance/arch-04.md). 16 operations × 100 requests across two Nest instances. Top-up entries dropped from 100 to 1. Separate Node process restart returned the same result. Verified 409 for changed input, access denial, aborted transactions and cleanup.
 
-### [ ] ARCH-05 — Distributed Redis caching and consistency (P0, Very high)
+### [x] ARCH-05 — Distributed Redis caching and consistency (P0, Very high)
 
 - Coordinate invalidation, versioning and concurrent cache fills across replicas. Test TTL jitter, appropriate negative caching, bounded stale reports, late writes and Redis outage fallback. Start with TTLs of 60s for products and CRM, 300s for categories, 30s for statistics, 120s for BI and 5s for inventory display.
 - Acceptance: On three or more replicas achieve at least 85% hits and 40% fewer DB queries on matched read-heavy runs. Invalidate within two seconds with healthy Redis. Test synchronized expiry, stale loader completion, outage and recovery. No cross-store leakage. Always validate checkout stock and payments against the database.
+
+- [x] [Redis results](docs/performance/arch-05-10.md) across three clients. 298/300 hits, 300 → 2 loader queries and 30 ms to refill. Two-store, expiry, late write and outage checks passed.
 
 ### Phase 2 — Distributed architecture and scalability
 

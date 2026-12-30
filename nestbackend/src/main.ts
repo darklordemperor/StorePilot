@@ -1,4 +1,6 @@
 import { startTracing } from './metrics/tracing';
+import { CacheService } from './common/scale/cache.service';
+import { ReadCacheInterceptor } from './common/scale/read-cache.interceptor';
 import { NestFactory } from '@nestjs/core';
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import {
@@ -73,6 +75,7 @@ async function bootstrap() {
     }),
   );
   app.setGlobalPrefix('api');
+  app.useGlobalInterceptors(new ReadCacheInterceptor(app.get(CacheService)));
   app.useGlobalPipes(apiValidation);
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({

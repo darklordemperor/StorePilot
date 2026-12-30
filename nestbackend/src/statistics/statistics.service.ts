@@ -116,7 +116,7 @@ export class StatisticsService {
       return getBranchPerformance(this.prisma, query);
     }
     const cacheKey = `stats:branch-performance:${query.storeId ?? 'all'}:${query.startDate}:${query.endDate}`;
-    return this.cache.getOrSet(cacheKey, 15_000, () =>
+    return this.cache.getOrSet(cacheKey, 30_000, () =>
       getBranchPerformance(this.prisma, query),
     );
   }
