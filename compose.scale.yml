@@ -1,0 +1,67 @@
+# Overlay for docker-compose.yml. The gateway owns the published API port.
+x-budget: &budget
+  DB_API_REPLICAS: "3"
+  DB_WORKER_REPLICAS: "3"
+  DB_REPORT_REPLICAS: "1"
+  DB_POOL_MAX: "12"
+  WORKER_DB_POOL_MAX: "6"
+  REPORT_DB_POOL_MAX: "6"
+  DB_POOL_CONNECT_TIMEOUT_MS: "1000"
+  TRUST_PROXY_HOPS: "1"
+  JOB_PROCESSING_ENABLED: "false"
+services:
+  migrate:
+    build:
+      context: ./nestbackend
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-storepilot}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-storepilot}?schema=public}
+    command: ["npx","prisma","migrate","deploy"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+  backend:
+    command: ["node","dist/src/main.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      <<: *budget
+    deploy:
+      replicas: 3
+    stop_grace_period: 30s
+  worker:
+    environment:
+      <<: *budget
+      JOB_PROCESSING_ENABLED: "true"
+    deploy:
+      replicas: 3
+  reports:
+    stop_grace_period: 30s
+    extends:
+      file: docker-compose.yml
+      service: backend
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      <<: *budget
+      DB_POOL_ROLE: reporting
+    command: ["node","dist/src/main.js"]
+    depends_on:
+      backend:
+        condition: service_healthy
+  gateway:
+    image: nginx:1.28-alpine
+    ports:
+      - "${BACKEND_PORT:-3001}:8080"
+    volumes:
+      - ./nginx/scale.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      reports:
+        condition: service_healthy

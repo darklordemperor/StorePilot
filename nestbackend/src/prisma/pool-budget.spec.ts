@@ -69,3 +69,21 @@ it.each([
 ])('rejects unsafe configuration %j', (env) => {
   expect(() => poolBudget(env)).toThrow();
 });
+
+it('reserves capacity for each report replica', () => {
+  const env = {
+    DB_POOL_ROLE: 'reporting',
+    DB_POOL_MAX: '12',
+    DB_API_REPLICAS: '3',
+    DB_WORKER_REPLICAS: '3',
+    WORKER_DB_POOL_MAX: '6',
+    DB_REPORT_REPLICAS: '1',
+  };
+  expect(poolBudget(env)).toMatchObject({ max: 6, planned: 62 });
+  expect(() => poolBudget({ ...env, DB_CONNECTION_CAPACITY: '71' })).toThrow(
+    'capacity'.toUpperCase(),
+  );
+  expect(() => poolBudget({ ...env, DB_REPORT_REPLICAS: '0' })).toThrow(
+    'No replicas',
+  );
+});

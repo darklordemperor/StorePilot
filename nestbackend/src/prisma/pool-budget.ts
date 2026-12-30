@@ -12,21 +12,29 @@ export function poolBudget(env: NodeJS.ProcessEnv) {
   const api = read('DB_POOL_MAX', 15, 2);
   const sizes = {
     api,
+    reporting: read('REPORT_DB_POOL_MAX', 6, 2),
     worker: read('WORKER_DB_POOL_MAX', 10, 2),
     scheduled: read('SCHEDULED_DB_POOL_MAX', 2, 2),
   };
   const replicas = {
+    reporting: read('DB_REPORT_REPLICAS', 0, 0),
     api: read('DB_API_REPLICAS', 1, 0),
     worker: read('DB_WORKER_REPLICAS', 1, 0),
     scheduled: read('DB_SCHEDULED_REPLICAS', 1, 0),
   };
-  if (role !== 'api' && role !== 'worker' && role !== 'scheduled')
+  if (
+    role !== 'api' &&
+    role !== 'worker' &&
+    role !== 'reporting' &&
+    role !== 'scheduled'
+  )
     throw new Error('Invalid DB_POOL_ROLE');
   if (!replicas[role]) throw new Error('No replicas budgeted for ' + role);
   const reserve = read('DB_RESERVED_CONNECTIONS', 10);
   const capacity = read('DB_CONNECTION_CAPACITY', 100);
   const planned =
     sizes.api * replicas.api +
+    sizes.reporting * replicas.reporting +
     sizes.worker * replicas.worker +
     sizes.scheduled * replicas.scheduled;
   if (planned + reserve > capacity)

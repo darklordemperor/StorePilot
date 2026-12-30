@@ -435,6 +435,18 @@ To move that work to the worker, set `JOB_PROCESSING_ENABLED=false` in `.env` an
 both with `true` is safe: each job is claimed by one process. A job interrupted by a crash
 runs again, so webhook receivers should tolerate an occasional duplicate.
 
+For the optional multi-process layout, validate with
+`docker compose -f docker-compose.yml -f compose.scale.yml --profile scale config --quiet`.
+Use the same flags with `up -d --build` on a separate deployment. The gateway replaces the
+API host port. Do not combine it with the proxy profile. Keep JWT keys and Redis configuration
+identical across replicas. The migration service runs once before three API containers start.
+GET requests for statistics, CRM, analytics and finance go to a separate reporting process.
+Three workers run the queue and durable outbox. The declared pool budget is 62 plus 10 reserved
+connections. Change both replica declarations and database budgets together, including any
+rollout overlap. Remove an instance from routing before sending SIGTERM. The HTTP server
+allows 15 seconds for in-flight requests within the 30-second container grace period.
+See [ARCH operational notes](docs/performance/arch-05-10.md) for monitoring and recovery.
+
 - Prometheus: `http://localhost:9090` (scrapes `/api/metrics`)
 - Loki: `http://localhost:3100` (keeps logs for 7 days)
 - Alertmanager: `http://localhost:9093`

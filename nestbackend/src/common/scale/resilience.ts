@@ -82,6 +82,8 @@ export class RequestBudget implements CanActivate {
     const report =
       /^\/api\/(statistics|crm|analytics|finance)\//.test(req.path) &&
       req.method === 'GET';
+    if (process.env.DB_POOL_ROLE === 'reporting' && !report)
+      throw new ServiceUnavailableException('Reporting routes only');
     const lane = report ? 'reports' : 'writes';
     if (
       this[lane] >=

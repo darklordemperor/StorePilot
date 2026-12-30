@@ -56,6 +56,15 @@ it('sheds analytics without exhausting sales admission and releases on disconnec
   expect(request('/api/health/ready')).toBe(true);
   res.emit('close');
   res.emit('finish');
+  const env = process.env;
+  process.env = { ...env, DB_POOL_ROLE: 'reporting' };
+  try {
+    expect(() => request('/api/sales-orders')).toThrow('Reporting routes');
+    expect(request('/api/crm/report')).toBe(true);
+    res.emit('finish');
+  } finally {
+    process.env = env;
+  }
   expect(request('/api/statistics/forecast')).toBe(true);
   expect(() => request('/api/statistics/forecast')).toThrow();
 });

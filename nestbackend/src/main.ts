@@ -1,3 +1,4 @@
+import { installDrain } from './common/scale/drain';
 import { startTracing } from './metrics/tracing';
 import { RequestBudget } from './common/scale/resilience';
 import { PrismaService } from './prisma/prisma.service';
@@ -39,7 +40,7 @@ async function bootstrap() {
   startTracing();
   app.useLogger(app.get(Logger));
 
-  app.enableShutdownHooks();
+  installDrain(app);
   app.set('trust proxy', trustedProxyHops());
   const parseRum = json({ limit: 256, inflate: false });
   app.use(

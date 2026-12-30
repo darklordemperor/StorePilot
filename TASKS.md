@@ -1071,10 +1071,12 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [Seven fault scenarios and recovery](docs/performance/arch-05-10.md). Pool saturation bounded to 513 ms, 54 focused tests passed.
 
-### [ ] ARCH-09 — Horizontal scaling and workload isolation (P1, Very high)
+### [x] ARCH-09 — Horizontal scaling and workload isolation (P1, Very high)
 
 - Separate transactional, reporting and worker capacity. Validate stateless routing, connection budgets, balancing and graceful draining. Evaluate read replicas only for eligible reports with defined staleness limits and lag monitoring.
 - Acceptance: Compare 1, 2 and 3 replicas under matching workloads. Record throughput, P95, P99, CPU and RAM. Target at least 1.8x single-replica throughput at three replicas when API-bound. Keep checkout P95 below 300 ms under the defined analytics load without pool starvation. Remove one replica without session loss, duplicate writes or loss of new request service.
+
+- [x] [Replica measurements and drain](docs/performance/arch-05-10.md). 743.21 to 1594.48 requests/s, checkout P95 97.79 ms with reporting. Compose validated separately.
 
 ### [ ] ARCH-10 — Capacity planning and architecture validation (P0, Very high)
 
