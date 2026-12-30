@@ -149,52 +149,62 @@ export class StockTransfersService {
     return this.transition(id, actorId, 'CANCELLED');
   }
 
-  private transition(id: string, actorId: string, target: TransferChange) {
-    return this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const metadata = {
-        APPROVED: { approvedById: actorId, approvedAt: now },
-        RECEIVED: { receivedById: actorId, receivedAt: now },
-        CANCELLED: { cancelledById: actorId, cancelledAt: now },
-      }[target];
-      const changed = await tx.stockTransfer.updateMany({
-        where: { id, status: { in: previousStatuses[target] } },
-        data: { status: target, ...metadata },
-      });
-      const transfer = await tx.stockTransfer.findUniqueOrThrow({
-        where: { id },
-        include: transferDisplay,
-      });
-      if (!changed.count) {
-        if (
-          transfer.status === target ||
-          (target === 'APPROVED' && transfer.status === 'RECEIVED')
-        ) {
-          return presentTransfer(transfer);
+  private async transition(
+    id: string,
+    actorId: string,
+    target: TransferChange,
+  ) {
+    const { transfer: committed, changed } = await this.prisma.$transaction(
+      async (tx) => {
+        const now = new Date();
+        const metadata = {
+          APPROVED: { approvedById: actorId, approvedAt: now },
+          RECEIVED: { receivedById: actorId, receivedAt: now },
+          CANCELLED: { cancelledById: actorId, cancelledAt: now },
+        }[target];
+        const changed = await tx.stockTransfer.updateMany({
+          where: { id, status: { in: previousStatuses[target] } },
+          data: { status: target, ...metadata },
+        });
+        const transfer = await tx.stockTransfer.findUniqueOrThrow({
+          where: { id },
+          include: transferDisplay,
+        });
+        if (!changed.count) {
+          if (
+            transfer.status === target ||
+            (target === 'APPROVED' && transfer.status === 'RECEIVED')
+          ) {
+            return { transfer, changed: false };
+          }
+          const messages = {
+            APPROVED: 'Only a requested transfer can be approved',
+            RECEIVED: 'Only an approved transfer can be received',
+            CANCELLED: 'Only a requested or approved transfer can be cancelled',
+          };
+          throw new ConflictException(messages[target]);
         }
-        const messages = {
-          APPROVED: 'Only a requested transfer can be approved',
-          RECEIVED: 'Only an approved transfer can be received',
-          CANCELLED: 'Only a requested or approved transfer can be cancelled',
-        };
-        throw new ConflictException(messages[target]);
-      }
 
-      if (target !== 'CANCELLED') {
-        await this.requireEligibleRoute(tx, transfer);
-        if (target === 'APPROVED') await this.requireSourceStock(tx, transfer);
-        else await this.inventory.transferStock(tx, transfer, actorId);
-      }
-      const presented = presentTransfer(transfer);
-      if (target === 'APPROVED' && transfer.sourceBranch?.storeId) {
-        this.eventsService?.emit(
-          transfer.sourceBranch.storeId,
-          'TRANSFER_APPROVED',
-          { transferId: transfer.id },
-        );
-      }
-      return presented;
-    });
+        if (target !== 'CANCELLED') {
+          await this.requireEligibleRoute(tx, transfer);
+          if (target === 'APPROVED')
+            await this.requireSourceStock(tx, transfer);
+          else await this.inventory.transferStock(tx, transfer, actorId);
+        }
+        return { transfer, changed: true };
+      },
+    );
+    // Only the winning attempt may notify listeners, after PostgreSQL commits.
+    if (changed && target === 'APPROVED' && committed.sourceBranch?.storeId) {
+      this.eventsService?.emit(
+        committed.sourceBranch.storeId,
+        'TRANSFER_APPROVED',
+        {
+          transferId: committed.id,
+        },
+      );
+    }
+    return presentTransfer(committed);
   }
 
   private async requireSourceStock(

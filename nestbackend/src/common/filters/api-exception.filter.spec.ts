@@ -64,6 +64,28 @@ describe('ApiExceptionFilter', () => {
       .map((line) => JSON.parse(line) as { id: string; timestamp: string });
   }
 
+  it.each([
+    { code: 'P2034', clientVersion: '7.7.0' },
+    { cause: { originalCode: '40001' } },
+    {
+      code: 'P2010',
+      meta: { driverAdapterError: { cause: { originalCode: '40P01' } } },
+    },
+  ])('returns a safe conflict after retry exhaustion for %j', async (error) => {
+    const { host, response } = createHost({ route: '/api/products' });
+    await filter.catch(error, host as never);
+    expect(response.status).toHaveBeenCalledWith(409);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCode: 409,
+        code: 'TRANSACTION_CONFLICT',
+        message: 'Transaction conflicted with another update',
+        path: '/api/products',
+        timestamp: expect.any(String) as unknown,
+      }),
+    );
+  });
+
   it('formats validation errors and logs an anonymous request without credentials', async () => {
     const { host, response } = createHost({
       method: 'POST',

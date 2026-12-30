@@ -1006,7 +1006,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Advanced Backend Architecture & Infrastructure Optimization (ARCH)
 
-MKT remains on hold. ARCH-01 and ARCH-02 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
+MKT remains on hold. ARCH-01 through ARCH-03 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
 
 Run suites serially against disposable test data. Sample host CPU and available RAM every second. Wait for 10 seconds below 45% CPU with over 12 GiB free before each suite. Stop on five consecutive samples at or above 85% CPU or any sample below 8 GiB free. Ramp gradually, preflight disk and move oversized tests to a suitable runner. Never mark an unrun gate as passed.
 
@@ -1026,11 +1026,13 @@ Run suites serially against disposable test data. Sample host CPU and available 
 - Acceptance: Stay within the global budget. Normal-load pool wait P95 below 50 ms. No leak after a 30-minute soak and cooldown. Saturation must produce a bounded error. Compare PgBouncer transaction pooling with direct access for throughput and latency. Verify transactions and migration paths before adoption.
 - [Measured budget, 30-minute soak, direct and PgBouncer comparison](docs/performance/arch-02.md). Kept direct PostgreSQL.
 
-### [ ] ARCH-03 — Advanced transaction and concurrency control (P0, Very high)
+### [x] ARCH-03 — Advanced transaction and concurrency control (P0, Very high)
 
 - Review transaction boundaries, isolation and lock order. Use version checks or locks as appropriate. Preserve InventoryDomainService and order locks. Retry only safe transient conflicts with bounded exponential backoff and jitter.
 - Acceptance: Race 100 single-unit checkouts for 10 units, 20 debits of 100 against 1,000, 10 redemptions of 100 against 500 points and 50 claims for a single-use promo. Expect 10, 10, 5 and 1 successes respectively. Race 20 refunds on one order, 100 unit transfers against 50 units and 10 closes on one shift.
 - Require no excess refunds or transfers, one shift closure, no negative balances or duplicate ledger entries, controlled conflict handling and 100% financial and inventory reconciliation on real PostgreSQL.
+
+- [x] [ARCH-03 review and measured results](docs/performance/arch-03.md). Seven waves on PostgreSQL, 310 attempts, 78 commits and 232 expected business rejections. All 119 stock movements matched. Cash variance zero. Injected serialization failure rolled back before retry. Approval emits after commit.
 
 ### [ ] ARCH-04 — Shared idempotency and duplicate request protection (P0, High)
 

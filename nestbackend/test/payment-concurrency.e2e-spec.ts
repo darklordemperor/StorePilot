@@ -1,3 +1,7 @@
+import { HttpException } from '@nestjs/common';
+import { CashShiftsService } from '../src/cash-shifts/cash-shifts.service';
+import { InventoryDomainService } from '../src/inventory/inventory-domain.service';
+import { StockTransfersService } from '../src/stock-transfers/stock-transfers.service';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -90,13 +94,18 @@ describeWithDatabase('Payment concurrency (e2e)', () => {
     if (storeId) {
       await prisma.activityEvent.deleteMany({ where: { storeId } });
       await prisma.giftCard.deleteMany({ where: { storeId } });
-      await prisma.stockMovement.deleteMany({ where: { branchId } });
+      const scope = { branch: { storeId } };
+      await prisma.stockMovement.deleteMany({ where: scope });
+      await prisma.stockTransfer.deleteMany({
+        where: { sourceBranch: { storeId } },
+      });
+      await prisma.cashShift.deleteMany({ where: scope });
       await prisma.customerPointEntry.deleteMany({
         where: { customer: { storeId } },
       });
-      await prisma.salesRefund.deleteMany({ where: { branchId } });
+      await prisma.salesRefund.deleteMany({ where: scope });
       await prisma.salesOrder.deleteMany({ where: { storeId } });
-      await prisma.inventoryStock.deleteMany({ where: { branchId } });
+      await prisma.inventoryStock.deleteMany({ where: scope });
       await prisma.user.deleteMany({ where: { id: userId } });
       await prisma.store.delete({ where: { id: storeId } });
     }
@@ -258,6 +267,235 @@ describeWithDatabase('Payment concurrency (e2e)', () => {
     expect(succeeded).toBe(1);
     expect((await customers.points(customerId)).balance).toBe(20);
   });
+
+  it('rolls back a failed attempt before retrying a PostgreSQL serialization failure', async () => {
+    const customerId = await customerWithPoints(100);
+    let attempts = 0;
+    await prisma.$transaction(async (tx) => {
+      attempts++;
+      await tx.customerPointEntry.create({
+        data: { customerId, type: 'ADJUSTMENT', points: -10 },
+      });
+      // Inject the SQLSTATE in PostgreSQL to exercise the actual adapter wrapper.
+      if (attempts === 1)
+        await tx.$executeRaw`DO $$ BEGIN
+        RAISE EXCEPTION 'test serialization failure' USING ERRCODE = '40001';
+      END $$`;
+    });
+    expect(attempts).toBe(2);
+    expect((await customers.points(customerId)).balance).toBe(90);
+    expect(
+      await prisma.customerPointEntry.count({
+        where: { customerId, type: 'ADJUSTMENT' },
+      }),
+    ).toBe(1);
+  });
+
+  // A business rejection is expected. A pool timeout, an unrelated exception
+  // or a lost write must never be counted as successful contention handling.
+  async function race<T>(
+    attempts: number,
+    expected: number,
+    rejection: RegExp,
+    action: (index: number) => Promise<T>,
+  ) {
+    const results = await Promise.allSettled(
+      Array.from({ length: attempts }, (_, i) => action(i)),
+    );
+    const winners: T[] = [];
+    for (const result of results) {
+      if (result.status === 'fulfilled') winners.push(result.value);
+      else {
+        const error: unknown = result.reason;
+        if (!(error instanceof HttpException)) throw error;
+        expect([400, 409]).toContain(error.getStatus());
+        expect(error.message).toMatch(rejection);
+      }
+    }
+    expect(winners).toHaveLength(expected);
+    return winners;
+  }
+
+  it('reconciles one shift across seven contention waves (ARCH-03)', async () => {
+    const makeBranch = (name: string) =>
+      prisma.branch.create({
+        data: { storeId, name, code: randomUUID().slice(0, 12) },
+      });
+    const source = await makeBranch('Dispatch');
+    const destination = await makeBranch('Arrival');
+    const actor = {
+      userId,
+      role: Role.OWNER,
+      storeId,
+      email: 'owner@storepilot.local',
+    };
+    const inventory = app.get(InventoryDomainService);
+    const shifts = app.get(CashShiftsService);
+    const transfers = app.get(StockTransfersService);
+    const receive = (quantity: number) =>
+      prisma.$transaction((tx) =>
+        inventory.recordMovement(tx, {
+          type: 'IN',
+          branchId: source.id,
+          productId,
+          quantity,
+          userId,
+        }),
+      );
+    const quantityAt = async (id: string) =>
+      (
+        await prisma.inventoryStock.findUniqueOrThrow({
+          where: { productId_branchId: { productId, branchId: id } },
+        })
+      ).quantity;
+    const checkout = (extra: Record<string, unknown> = {}) =>
+      sell({ branchId: source.id, ...extra });
+    await receive(10);
+    const shift = await shifts.open(
+      { branchId: source.id, openingFloat: 0 },
+      actor,
+    );
+    const sales = await race(100, 10, /Insufficient stock/, () => checkout());
+    expect(await quantityAt(source.id)).toBe(0);
+
+    const card = await issueCard(1000);
+    await race(20, 10, /Insufficient gift card balance/, () =>
+      giftCards.redeem({ storeId, code: card.code, amount: 100 }),
+    );
+    expect(await balanceOf(card.id)).toBe(0);
+    const debits = await prisma.giftCardTransaction.findMany({
+      where: { giftCardId: card.id },
+    });
+    expect(debits.map((d) => Number(d.amount))).toEqual(Array(10).fill(-100));
+
+    const [sale] = sales;
+    await race(20, 1, /Only completed sales/, () =>
+      orders.refund(
+        sale.id,
+        {
+          refundId: randomUUID(),
+          items: [{ salesOrderItemId: sale.items[0].id, quantity: 1 }],
+        },
+        userId,
+      ),
+    );
+    const refunds = await prisma.salesRefund.findMany({
+      where: { branchId: source.id },
+    });
+    expect(refunds.map((r) => [r.salesOrderId, Number(r.amount)])).toEqual([
+      [sale.id, 100],
+    ]);
+    expect(await quantityAt(source.id)).toBe(1);
+
+    await receive(55);
+    const customerId = await customerWithPoints(500);
+    const redeemed = await race(10, 5, /Insufficient loyalty points/, () =>
+      checkout({ customerId, pointsToRedeem: 100 }),
+    );
+    expect((await customers.points(customerId)).balance).toBe(0);
+    const points = await prisma.customerPointEntry.findMany({
+      where: { customerId, type: 'REDEEM' },
+    });
+    expect(points.map((p) => p.points)).toEqual(Array(5).fill(-100));
+    expect(points.map((p) => p.salesOrderId).sort()).toEqual(
+      redeemed.map((o) => o.id).sort(),
+    );
+
+    const promo = await prisma.promoCode.create({
+      data: {
+        storeId,
+        code: randomUUID().slice(0, 8).toUpperCase(),
+        type: PromoDiscountType.FIXED,
+        value: 10,
+        maxUses: 1,
+      },
+    });
+    await race(50, 1, /Promo code usage limit reached/, () =>
+      checkout({ promoCode: promo.code }),
+    );
+    expect(
+      (await prisma.promoCode.findUniqueOrThrow({ where: { id: promo.id } }))
+        .usedCount,
+    ).toBe(1);
+    expect(
+      await prisma.salesOrder.count({ where: { promoCodeId: promo.id } }),
+    ).toBe(1);
+    expect(await quantityAt(source.id)).toBe(50);
+
+    const ids = Array.from({ length: 100 }, () => randomUUID());
+    await prisma.$transaction(async (tx) => {
+      await tx.stockTransfer.createMany({
+        data: ids.map((id) => ({
+          id,
+          status: 'APPROVED' as const,
+          sourceBranchId: source.id,
+          destinationBranchId: destination.id,
+          approvedById: userId,
+          approvedAt: new Date(),
+        })),
+      });
+      await tx.stockTransferLine.createMany({
+        data: ids.map((stockTransferId) => ({
+          stockTransferId,
+          productId,
+          quantity: 1,
+        })),
+      });
+    });
+    const received = await race(100, 50, /Insufficient stock/, (i) =>
+      transfers.receive(ids[i], userId),
+    );
+    expect(await quantityAt(source.id)).toBe(0);
+    expect(await quantityAt(destination.id)).toBe(50);
+    const pending = await prisma.stockTransfer.findMany({
+      where: { sourceBranchId: source.id, status: 'APPROVED' },
+    });
+    expect(pending).toHaveLength(50);
+    const moves = await prisma.stockMovement.findMany({
+      where: { branchId: { in: [source.id, destination.id] } },
+    });
+    const actual = moves.map((m) =>
+      [
+        m.branchId,
+        m.type,
+        m.quantity,
+        m.stockTransferId ?? m.salesOrderId,
+      ].join('/'),
+    );
+    const expected = [
+      [source.id, 'IN', 10, null],
+      [source.id, 'IN', 55, null],
+      [source.id, 'RETURN', 1, sale.id],
+      ...received.flatMap((t) => [
+        [source.id, 'OUT', 1, t.id],
+        [destination.id, 'IN', 1, t.id],
+      ]),
+    ];
+    const ordersInShift = await prisma.salesOrder.findMany({
+      where: { branchId: source.id },
+    });
+    expect(ordersInShift).toHaveLength(16);
+    for (const order of ordersInShift)
+      expected.push([source.id, 'SALE', 1, order.id]);
+    expect(actual.sort()).toEqual(expected.map((row) => row.join('/')).sort());
+    // 10 cash tickets, one full return, five fully discounted tickets, one promo.
+    const totals = await prisma.salesOrder.aggregate({
+      where: { branchId: source.id },
+      _sum: { totalAmount: true, refundedAmount: true },
+    });
+    expect(Number(totals._sum.totalAmount)).toBe(1090);
+    expect(Number(totals._sum.refundedAmount)).toBe(100);
+    const [closed] = await race(10, 1, /already closed/, () =>
+      shifts.close(shift.id, { countedCash: 990 }, actor),
+    );
+    expect(Number(closed.expectedCash)).toBe(990);
+    expect(Number(closed.variance)).toBe(0);
+    expect(
+      await prisma.activityEvent.count({
+        where: { action: 'CASH_SHIFT_CLOSED', subjectId: shift.id },
+      }),
+    ).toBe(1);
+  }, 120_000);
 
   // Deadlocks are retried, so a bad lock order would only show up as slowness.
   it('took its locks in an order that never deadlocks', async () => {

@@ -1,3 +1,4 @@
+import { isTransactionConflict } from '../../prisma/transaction-retry';
 import {
   ArgumentsHost,
   Catch,
@@ -74,6 +75,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
   private mapException(exception: unknown): HttpException {
     if (exception instanceof HttpException) {
       return exception;
+    }
+
+    if (isTransactionConflict(exception)) {
+      return new ConflictException({
+        code: 'TRANSACTION_CONFLICT',
+        message: 'Transaction conflicted with another update',
+      });
     }
 
     if (this.isPrismaKnownRequestError(exception)) {

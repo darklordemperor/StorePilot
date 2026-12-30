@@ -1,3 +1,4 @@
+import type { EventsService } from '../events/events.service';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StockTransfersService } from './stock-transfers.service';
@@ -8,6 +9,7 @@ jest.mock('../prisma/prisma.service', () => ({
 
 describe('StockTransfersService', () => {
   const tx = {
+    inventoryStock: { findMany: jest.fn() },
     stockTransfer: { updateMany: jest.fn(), findUniqueOrThrow: jest.fn() },
     $queryRaw: jest.fn(),
   };
@@ -22,6 +24,45 @@ describe('StockTransfersService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+  });
+
+  it('publishes approval once after commit even when the callback is replayed', async () => {
+    tx.inventoryStock.findMany.mockResolvedValue([
+      { productId: 'coffee', quantity: 1 },
+    ]);
+    const emit = jest.fn();
+    const approval = new StockTransfersService(
+      {
+        $transaction: async (run: (client: typeof tx) => Promise<unknown>) => {
+          await run(tx);
+          expect(emit).not.toHaveBeenCalled();
+          const result = await run(tx);
+          expect(emit).not.toHaveBeenCalled();
+          return result;
+        },
+      } as unknown as PrismaService,
+      inventory as unknown as InventoryDomainService,
+      { emit } as unknown as EventsService,
+    );
+    tx.stockTransfer.updateMany.mockResolvedValue({ count: 1 });
+    tx.stockTransfer.findUniqueOrThrow.mockResolvedValue({
+      id: 'transfer',
+      status: 'APPROVED',
+      sourceBranch: { storeId: 'shop' },
+      sourceBranchId: 'a',
+      destinationBranchId: 'b',
+      items: [{ productId: 'coffee', quantity: 1 }],
+    });
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ storeId: 'shop' }, { storeId: 'shop' }])
+      .mockResolvedValueOnce([{ id: 'coffee' }])
+      .mockResolvedValueOnce([{ storeId: 'shop' }, { storeId: 'shop' }])
+      .mockResolvedValueOnce([{ id: 'coffee' }]);
+    await approval.approve('transfer', 'actor');
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('shop', 'TRANSFER_APPROVED', {
+      transferId: 'transfer',
+    });
   });
 
   it('rejects transfers that start and end at the same branch', async () => {
