@@ -1,3 +1,4 @@
+import { Idempotent } from '../common/mutation-context';
 import {
   Body,
   Controller,
@@ -166,6 +167,7 @@ export class PurchaseOrdersController {
     return this.orders.create(dto, user.userId);
   }
 
+  @Idempotent('receipt')
   @Post(':id/receipts')
   @ApiOperation({
     summary:

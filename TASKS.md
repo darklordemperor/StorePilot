@@ -1006,7 +1006,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Advanced Backend Architecture & Infrastructure Optimization (ARCH)
 
-MKT remains on hold. ARCH-01 through ARCH-03 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
+MKT remains on hold. ARCH-01 through ARCH-04 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
 
 Run suites serially against disposable test data. Sample host CPU and available RAM every second. Wait for 10 seconds below 45% CPU with over 12 GiB free before each suite. Stop on five consecutive samples at or above 85% CPU or any sample below 8 GiB free. Ramp gradually, preflight disk and move oversized tests to a suitable runner. Never mark an unrun gate as passed.
 
@@ -1034,10 +1034,12 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [ARCH-03 review and measured results](docs/performance/arch-03.md). Seven waves on PostgreSQL, 310 attempts, 78 commits and 232 expected business rejections. All 119 stock movements matched. Cash variance zero. Injected serialization failure rolled back before retry. Approval emits after commit.
 
-### [ ] ARCH-04 — Shared idempotency and duplicate request protection (P0, High)
+### [x] ARCH-04 — Shared idempotency and duplicate request protection (P0, High)
 
 - Extend checkout protection to refunds, purchase receipts, transfers, gift cards, loyalty, shift closing and later campaign creation. Persist scoped keys, payload fingerprints and safe response data. Define expiry, cleanup and crash recovery per operation.
 - Acceptance: Across replicas and restarts, 100 identical requests cause one mutation and replay the original result. Changed payload with the same scoped key returns 409. Recover abandoned work without double posting. Recheck authorization, isolate stores and users, and exclude secrets from records.
+
+- [x] [Before and after, scope, key rotation, expiry and recovery](docs/performance/arch-04.md). 16 operations × 100 requests across two Nest instances. Top-up entries dropped from 100 to 1. Separate Node process restart returned the same result. Verified 409 for changed input, access denial, aborted transactions and cleanup.
 
 ### [ ] ARCH-05 — Distributed Redis caching and consistency (P0, Very high)
 

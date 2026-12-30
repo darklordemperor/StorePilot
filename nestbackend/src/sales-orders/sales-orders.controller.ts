@@ -1,3 +1,4 @@
+import { Idempotent } from '../common/mutation-context';
 import {
   Body,
   Controller,
@@ -55,6 +56,7 @@ import {
 export class SalesOrdersController {
   constructor(private readonly salesOrdersService: SalesOrdersService) {}
 
+  @Idempotent('checkout')
   @Post()
   create(
     @Body() dto: CreateSalesOrderDto,
@@ -144,6 +146,7 @@ export class SalesOrdersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @Idempotent('refund')
   @Post(':id/refunds')
   @ApiOperation({
     summary:

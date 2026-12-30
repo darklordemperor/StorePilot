@@ -1,3 +1,4 @@
+import { mutation } from '../common/mutation-receipt';
 import {
   BadRequestException,
   ConflictException,
@@ -85,24 +86,26 @@ export class GiftCardsService {
       throw new BadRequestException('Gift card code cannot be blank');
     }
     const balance = new Decimal(dto.initialBalance).toDecimalPlaces(2);
-    return this.prisma.giftCard.create({
-      data: {
-        storeId: dto.storeId,
-        code,
-        initialBalance: balance,
-        balance,
-        customerId: dto.customerId ?? null,
-        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-        transactions: {
-          create: {
-            type: GiftCardTransactionType.ISSUE,
-            amount: balance,
-            note: 'Gift card issued',
+    return mutation(this.prisma, (tx) =>
+      tx.giftCard.create({
+        data: {
+          storeId: dto.storeId,
+          code,
+          initialBalance: balance,
+          balance,
+          customerId: dto.customerId ?? null,
+          expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+          transactions: {
+            create: {
+              type: GiftCardTransactionType.ISSUE,
+              amount: balance,
+              note: 'Gift card issued',
+            },
           },
         },
-      },
-      include: { transactions: true },
-    });
+        include: { transactions: true },
+      }),
+    );
   }
 
   async redeem(dto: RedeemGiftCardDto, user?: CurrentUser) {
@@ -110,7 +113,7 @@ export class GiftCardsService {
     const code = dto.code.trim().toUpperCase();
     const amount = new Decimal(dto.amount).toDecimalPlaces(2);
 
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       await lockGiftCardByCode(tx, dto.storeId, code);
       const card = await tx.giftCard.findUnique({
         where: { storeId_code: { storeId: dto.storeId, code } },
@@ -184,7 +187,7 @@ export class GiftCardsService {
       throw new BadRequestException('Adjustment amount must be non-zero');
     }
     const delta = new Decimal(dto.amount).toDecimalPlaces(2);
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       await lockGiftCard(tx, id);
       const card = await tx.giftCard.findUnique({ where: { id } });
       if (!card) {
@@ -220,7 +223,7 @@ export class GiftCardsService {
     if (amount.lessThanOrEqualTo(0)) {
       throw new BadRequestException('Top-up amount must be positive');
     }
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       await lockGiftCard(tx, id);
       const card = await tx.giftCard.findUnique({ where: { id } });
       if (!card) {
@@ -253,14 +256,16 @@ export class GiftCardsService {
   }
 
   async setStatus(id: string, isActive: boolean, user?: CurrentUser) {
-    const card = await this.prisma.giftCard.findUnique({ where: { id } });
-    if (!card) {
-      throw new NotFoundException(`Gift card ${id} not found`);
-    }
-    assertStoreAccess(user, card.storeId);
-    return this.prisma.giftCard.update({
-      where: { id },
-      data: { isActive },
+    return mutation(this.prisma, async (tx) => {
+      const card = await tx.giftCard.findUnique({ where: { id } });
+      if (!card) {
+        throw new NotFoundException(`Gift card ${id} not found`);
+      }
+      assertStoreAccess(user, card.storeId);
+      return tx.giftCard.update({
+        where: { id },
+        data: { isActive },
+      });
     });
   }
 }

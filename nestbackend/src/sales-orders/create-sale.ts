@@ -13,6 +13,7 @@ export async function findSubmittedSale(
   tx: Prisma.TransactionClient,
   storeId: string,
   idempotencyKey: string,
+  actorId: string,
   requestHash?: string,
 ) {
   // Held until commit, so a retry waits for the first request to finish.
@@ -23,7 +24,10 @@ export async function findSubmittedSale(
     where: { storeId_idempotencyKey: { storeId, idempotencyKey } },
     include: saleInclude,
   });
-  if (original && original.requestHash !== requestHash) {
+  if (
+    original &&
+    (original.userId !== actorId || original.requestHash !== requestHash)
+  ) {
     throw new ConflictException({
       code: 'SALE_REFERENCE_REUSED',
       message: 'This sale reference already belongs to a different sale.',

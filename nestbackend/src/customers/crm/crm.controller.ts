@@ -1,3 +1,4 @@
+import { Idempotent } from '../../common/mutation-context';
 import {
   BadRequestException,
   Body,
@@ -127,6 +128,7 @@ export class CrmController {
   benefits(@Query() q: ContactDto, @CurrentUser() actor: Actor) {
     return this.service.benefits(scope(actor, q.storeId), q.customerId);
   }
+  @Idempotent('points.expire')
   @Post('expire')
   expire(@Body() q: ExpiryDto, @CurrentUser() actor: Actor) {
     return this.service.expire(
@@ -151,6 +153,7 @@ export class CrmController {
       false,
     );
   }
+  @Idempotent('campaign.create')
   @Post('campaigns')
   campaign(@Body() q: CampaignDto, @CurrentUser() actor: Actor) {
     return this.service.campaign(

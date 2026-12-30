@@ -1,3 +1,4 @@
+import { Idempotent } from '../common/mutation-context';
 import {
   Body,
   Controller,
@@ -146,6 +147,7 @@ export class CustomersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @Idempotent('points.adjust')
   @Post(':id/points')
   adjustPoints(
     @Param('id', ParseUUIDPipe) id: string,

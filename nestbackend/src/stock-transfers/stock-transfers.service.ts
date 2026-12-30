@@ -1,3 +1,5 @@
+import { mutation } from '../common/mutation-receipt';
+import { isReplay } from '../common/mutation-context';
 import {
   BadRequestException,
   ConflictException,
@@ -118,7 +120,7 @@ export class StockTransfersService {
       throw new BadRequestException(
         'Choose each product only once per transfer',
       );
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       await this.requireEligibleRoute(tx, {
         sourceBranchId,
         destinationBranchId,
@@ -154,7 +156,8 @@ export class StockTransfersService {
     actorId: string,
     target: TransferChange,
   ) {
-    const { transfer: committed, changed } = await this.prisma.$transaction(
+    const { transfer: committed, changed } = await mutation(
+      this.prisma,
       async (tx) => {
         const now = new Date();
         const metadata = {
@@ -195,7 +198,12 @@ export class StockTransfersService {
       },
     );
     // Only the winning attempt may notify listeners, after PostgreSQL commits.
-    if (changed && target === 'APPROVED' && committed.sourceBranch?.storeId) {
+    if (
+      !isReplay() &&
+      changed &&
+      target === 'APPROVED' &&
+      committed.sourceBranch?.storeId
+    ) {
       this.eventsService?.emit(
         committed.sourceBranch.storeId,
         'TRANSFER_APPROVED',

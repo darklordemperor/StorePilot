@@ -1,3 +1,4 @@
+import { mutation } from '../../common/mutation-receipt';
 import {
   BadRequestException,
   Injectable,
@@ -62,9 +63,7 @@ export class CrmService {
     );
   }
   expire(storeId: string, id: string, expected: number, actor: string) {
-    return this.db.$transaction((tx) =>
-      expire(tx, storeId, id, expected, actor),
-    );
+    return mutation(this.db, (tx) => expire(tx, storeId, id, expected, actor));
   }
   async consent(storeId: string, id: string, enabled: boolean) {
     const changed = await this.db.customer.updateMany({
@@ -75,7 +74,7 @@ export class CrmService {
     return { enabled };
   }
   campaign(q: CampaignDto, save: boolean) {
-    return this.db.$transaction((tx) => planCampaign(tx, q, save), {
+    return mutation(this.db, (tx) => planCampaign(tx, q, save), {
       timeout: 15000,
     });
   }

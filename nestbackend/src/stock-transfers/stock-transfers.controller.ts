@@ -1,3 +1,4 @@
+import { Idempotent } from '../common/mutation-context';
 import {
   Body,
   Controller,
@@ -54,6 +55,7 @@ export class StockTransfersController {
   }
 
   @StoreRecordBody({ sourceBranchId: 'branch', destinationBranchId: 'branch' })
+  @Idempotent('transfer.create')
   @Post()
   @ApiOperation({
     summary: 'Request stock between two branches in the same store',
@@ -67,6 +69,7 @@ export class StockTransfersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @Idempotent('transfer.approve')
   @Patch(':id/approve')
   @ApiOperation({
     summary: 'Approve a stock transfer request without moving stock',
@@ -78,6 +81,7 @@ export class StockTransfersController {
     return this.transfers.approve(id, user.userId);
   }
 
+  @Idempotent('transfer.receive')
   @Patch(':id/receive')
   @ApiOperation({
     summary: 'Receive approved stock and write the paired movement entries',
@@ -91,6 +95,7 @@ export class StockTransfersController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.MANAGER)
+  @Idempotent('transfer.cancel')
   @Patch(':id/cancel')
   @ApiOperation({
     summary: 'Cancel a request or approved transfer before receipt',

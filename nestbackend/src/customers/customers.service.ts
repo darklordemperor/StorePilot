@@ -1,3 +1,4 @@
+import { mutation } from '../common/mutation-receipt';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { recordLoyaltyPointsActivity } from '../activity/record-activity';
@@ -222,7 +223,7 @@ export class CustomersService {
     if (dto.points === 0) {
       throw new BadRequestException('Point adjustment must be non-zero');
     }
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       const customer = await tx.customer.findUniqueOrThrow({
         where: { id: customerId },
         select: { id: true, name: true, storeId: true },

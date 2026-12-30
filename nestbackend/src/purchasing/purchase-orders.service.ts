@@ -1,3 +1,4 @@
+import { mutation } from '../common/mutation-receipt';
 import {
   BadRequestException,
   ConflictException,
@@ -176,7 +177,7 @@ export class PurchaseOrdersService {
 
   receive(id: string, dto: ReceivePurchaseOrderDto, actorId: string) {
     const { receiptId, items } = dto;
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       // Serialize changes against the outstanding quantities of this order.
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "PurchaseOrder" WHERE "id" = ${id} FOR UPDATE

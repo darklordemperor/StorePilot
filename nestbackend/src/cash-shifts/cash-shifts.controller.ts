@@ -1,3 +1,4 @@
+import { Idempotent } from '../common/mutation-context';
 import {
   Body,
   Controller,
@@ -58,6 +59,7 @@ export class CashShiftsController {
     return this.cashShiftsService.open(dto, user);
   }
 
+  @Idempotent('shift.close')
   @Patch(':id/close')
   @Roles(Role.OWNER, Role.MANAGER, Role.STAFF)
   @ApiOperation({ summary: 'Close an open cash drawer shift and reconcile' })

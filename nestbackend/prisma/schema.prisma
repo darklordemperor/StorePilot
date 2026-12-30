@@ -1181,3 +1181,13 @@ model FinanceReview {
 
   @@unique([findingId, version])
 }
+
+/// Only committed snapshots exist. A rollback releases the transient advisory lock.
+model MutationReceipt {
+  scope      String   @id
+  digest     String
+  response   String
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}

@@ -1,3 +1,4 @@
+import { Idempotent } from '../common/mutation-context';
 import {
   Body,
   Controller,
@@ -59,6 +60,7 @@ export class GiftCardsController {
   }
 
   @StoreRecordBody({ customerId: 'customer' })
+  @Idempotent('card.issue')
   @Post()
   @Roles(Role.OWNER, Role.MANAGER)
   create(@Body() dto: CreateGiftCardDto, @CurrentUser() user: CurrentUserType) {
@@ -66,12 +68,14 @@ export class GiftCardsController {
   }
 
   @StoreRecordBody({ salesOrderId: 'salesOrder' })
+  @Idempotent('card.redeem')
   @Post('redeem')
   @Roles(Role.OWNER, Role.MANAGER, Role.STAFF)
   redeem(@Body() dto: RedeemGiftCardDto, @CurrentUser() user: CurrentUserType) {
     return this.giftCardsService.redeem(dto, user);
   }
 
+  @Idempotent('card.adjust')
   @Post(':id/adjust')
   @Roles(Role.OWNER, Role.MANAGER)
   adjust(
@@ -82,6 +86,7 @@ export class GiftCardsController {
     return this.giftCardsService.adjust(id, dto, user);
   }
 
+  @Idempotent('card.topUp')
   @Post(':id/top-up')
   @Roles(Role.OWNER, Role.MANAGER)
   topUp(
@@ -92,6 +97,7 @@ export class GiftCardsController {
     return this.giftCardsService.topUp(id, dto, user);
   }
 
+  @Idempotent('card.status')
   @Patch(':id/status')
   @Roles(Role.OWNER, Role.MANAGER)
   setStatus(

@@ -1,3 +1,5 @@
+import { mutation } from '../common/mutation-receipt';
+import { isReplay } from '../common/mutation-context';
 import {
   BadRequestException,
   ConflictException,
@@ -127,99 +129,98 @@ export class CashShiftsService {
   }
 
   async close(id: string, dto: CloseCashShiftDto, user: CurrentUser) {
-    return this.prisma
-      .$transaction(async (tx) => {
-        const target = await tx.cashShift.findUnique({
-          where: { id },
-          select: { branchId: true },
-        });
-        if (!target) {
-          throw new NotFoundException(`Cash shift ${id} not found`);
-        }
-        const closedAt = await lockCashShift(tx, target.branchId);
-        const shift = await tx.cashShift.findUniqueOrThrow({
-          where: { id },
-          include: {
-            branch: { select: { id: true, name: true, storeId: true } },
-            movements: true,
-          },
-        });
-        assertStoreAccess(user, shift.branch.storeId);
+    return mutation(this.prisma, async (tx) => {
+      const target = await tx.cashShift.findUnique({
+        where: { id },
+        select: { branchId: true },
+      });
+      if (!target) {
+        throw new NotFoundException(`Cash shift ${id} not found`);
+      }
+      const closedAt = await lockCashShift(tx, target.branchId);
+      const shift = await tx.cashShift.findUniqueOrThrow({
+        where: { id },
+        include: {
+          branch: { select: { id: true, name: true, storeId: true } },
+          movements: true,
+        },
+      });
+      assertStoreAccess(user, shift.branch.storeId);
 
-        if (shift.status !== CashShiftStatus.OPEN) {
-          throw new BadRequestException('Cash shift is already closed');
-        }
+      if (shift.status !== CashShiftStatus.OPEN) {
+        throw new BadRequestException('Cash shift is already closed');
+      }
 
-        const { byMethod } = calculateShiftTotals(
-          await tx.salesOrder.findMany({
-            where: shiftOrdersWhere(shift.branchId, shift.openedAt, closedAt),
-            select: shiftOrderSelect,
-          }),
-          shift.openedAt,
+      const { byMethod } = calculateShiftTotals(
+        await tx.salesOrder.findMany({
+          where: shiftOrdersWhere(shift.branchId, shift.openedAt, closedAt),
+          select: shiftOrderSelect,
+        }),
+        shift.openedAt,
+        closedAt,
+      );
+
+      let netDrawerMovements = new Decimal(0);
+      for (const mv of shift.movements ?? []) {
+        const amt = new Decimal(mv.amount);
+        netDrawerMovements =
+          mv.type === CashShiftMovementType.CASH_IN
+            ? netDrawerMovements.add(amt)
+            : netDrawerMovements.sub(amt);
+      }
+
+      const expectedCash = new Decimal(shift.openingFloat)
+        .add(byMethod.CASH)
+        .add(netDrawerMovements)
+        .toDecimalPlaces(2);
+      const countedCash = new Decimal(dto.countedCash).toDecimalPlaces(2);
+      const variance = countedCash.sub(expectedCash).toDecimalPlaces(2);
+
+      const updated = await tx.cashShift.update({
+        where: { id: shift.id },
+        data: {
+          status: CashShiftStatus.CLOSED,
+          closedById: user.userId,
           closedAt,
-        );
+          expectedCash,
+          countedCash,
+          variance,
+          note: dto.note?.trim() || shift.note,
+        },
+        include: shiftInclude,
+      });
 
-        let netDrawerMovements = new Decimal(0);
-        for (const mv of shift.movements ?? []) {
-          const amt = new Decimal(mv.amount);
-          netDrawerMovements =
-            mv.type === CashShiftMovementType.CASH_IN
-              ? netDrawerMovements.add(amt)
-              : netDrawerMovements.sub(amt);
-        }
+      await recordCashShiftActivity(tx, 'CASH_SHIFT_CLOSED', user.userId, {
+        id: shift.id,
+        branchId: shift.branchId,
+        branchName: shift.branch.name,
+        amount: variance,
+        note: `Expected ${expectedCash.toFixed(2)}, Counted ${countedCash.toFixed(2)}, Variance ${variance.toFixed(2)}`,
+      });
 
-        const expectedCash = new Decimal(shift.openingFloat)
-          .add(byMethod.CASH)
-          .add(netDrawerMovements)
-          .toDecimalPlaces(2);
-        const countedCash = new Decimal(dto.countedCash).toDecimalPlaces(2);
-        const variance = countedCash.sub(expectedCash).toDecimalPlaces(2);
-
-        const updated = await tx.cashShift.update({
-          where: { id: shift.id },
-          data: {
-            status: CashShiftStatus.CLOSED,
-            closedById: user.userId,
-            closedAt,
-            expectedCash,
-            countedCash,
-            variance,
-            note: dto.note?.trim() || shift.note,
-          },
-          include: shiftInclude,
-        });
-
-        await recordCashShiftActivity(tx, 'CASH_SHIFT_CLOSED', user.userId, {
-          id: shift.id,
-          branchId: shift.branchId,
-          branchName: shift.branch.name,
-          amount: variance,
-          note: `Expected ${expectedCash.toFixed(2)}, Counted ${countedCash.toFixed(2)}, Variance ${variance.toFixed(2)}`,
-        });
-
-        await this.webhooksService?.dispatch(
-          updated.branch.storeId,
-          'CASH_SHIFT_CLOSED',
-          {
-            shiftId: updated.id,
-            branchId: updated.branchId,
-            expectedCash: updated.expectedCash,
-            countedCash: updated.countedCash,
-            variance: updated.variance,
-          },
-          tx,
-        );
-
-        return updated;
-      })
-      .then((updated) => {
-        this.eventsService?.emit(updated.branch.storeId, 'CASH_SHIFT_CLOSED', {
+      await this.webhooksService?.dispatch(
+        updated.branch.storeId,
+        'CASH_SHIFT_CLOSED',
+        {
           shiftId: updated.id,
           branchId: updated.branchId,
+          expectedCash: updated.expectedCash,
+          countedCash: updated.countedCash,
           variance: updated.variance,
-        });
-        return updated;
+        },
+        tx,
+      );
+
+      return updated;
+    }).then((updated) => {
+      if (isReplay()) return updated;
+      this.eventsService?.emit(updated.branch.storeId, 'CASH_SHIFT_CLOSED', {
+        shiftId: updated.id,
+        branchId: updated.branchId,
+        variance: updated.variance,
       });
+      return updated;
+    });
   }
 
   /** Ends the alert for cash that did not match. The first review counts. */

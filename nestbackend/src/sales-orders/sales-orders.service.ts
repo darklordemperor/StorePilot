@@ -1,3 +1,5 @@
+import { mutation } from '../common/mutation-receipt';
+import { isReplay } from '../common/mutation-context';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
@@ -75,49 +77,52 @@ export class SalesOrdersService {
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
       : undefined;
 
-    return this.prisma
-      .$transaction(async (tx) => {
-        if (dto.idempotencyKey) {
-          const original = await findSubmittedSale(
-            tx,
-            dto.storeId,
-            dto.idempotencyKey,
-            requestHash,
-          );
-          if (original) return { salesOrder: original, isNew: false };
-        }
-
-        const { salesOrder, status, completion } = await insertSale(
+    return mutation(this.prisma, async (tx) => {
+      if (dto.idempotencyKey) {
+        const original = await findSubmittedSale(
           tx,
-          dto,
+          dto.storeId,
+          dto.idempotencyKey,
           userId,
           requestHash,
         );
-        if (completion) {
-          await this.fulfillment.completeSale(
-            tx,
-            completion,
-            userId,
-            `Sales order ${dto.orderNumber}`,
-          );
-        }
-        await recordSaleActivity(
+        if (original) return { salesOrder: original, isNew: false };
+      }
+
+      const { salesOrder, status, completion } = await insertSale(
+        tx,
+        dto,
+        userId,
+        requestHash,
+      );
+      if (completion) {
+        await this.fulfillment.completeSale(
           tx,
-          status === SalesOrderStatus.COMPLETED
-            ? 'SALE_COMPLETED'
-            : 'SALE_CREATED',
+          completion,
           userId,
-          salesOrder,
-          salesOrder.createdAt,
+          `Sales order ${dto.orderNumber}`,
         );
-        return { salesOrder, isNew: true };
-      })
-      .then(({ salesOrder, isNew }) => {
-        if (isNew && salesOrder.status === SalesOrderStatus.COMPLETED) {
-          this.emitSaleCompleted(dto.storeId, dto.branchId, salesOrder);
-        }
-        return salesOrder;
-      });
+      }
+      await recordSaleActivity(
+        tx,
+        status === SalesOrderStatus.COMPLETED
+          ? 'SALE_COMPLETED'
+          : 'SALE_CREATED',
+        userId,
+        salesOrder,
+        salesOrder.createdAt,
+      );
+      return { salesOrder, isNew: true };
+    }).then(({ salesOrder, isNew }) => {
+      if (
+        !isReplay() &&
+        isNew &&
+        salesOrder.status === SalesOrderStatus.COMPLETED
+      ) {
+        this.emitSaleCompleted(dto.storeId, dto.branchId, salesOrder);
+      }
+      return salesOrder;
+    });
   }
 
   private emitSaleCompleted(
@@ -158,7 +163,7 @@ export class SalesOrdersService {
   }
 
   refund(id: string, dto: CreateSalesRefundDto, actorId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return mutation(this.prisma, async (tx) => {
       await lockSalesOrder(tx, id);
       const order = await tx.salesOrder.findUniqueOrThrow({
         where: { id },

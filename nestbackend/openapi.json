@@ -2374,6 +2374,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
           }
         ],
         "requestBody": {
@@ -3146,7 +3156,18 @@
       },
       "post": {
         "operationId": "GiftCardsController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3211,7 +3232,18 @@
     "/api/gift-cards/redeem": {
       "post": {
         "operationId": "GiftCardsController_redeem",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3247,6 +3279,16 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
             }
           }
         ],
@@ -3286,6 +3328,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
           }
         ],
         "requestBody": {
@@ -3323,6 +3375,16 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
             }
           }
         ],
@@ -5939,7 +6001,18 @@
       },
       "post": {
         "operationId": "StockTransfersController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6006,6 +6079,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
           }
         ],
         "responses": {
@@ -6035,6 +6118,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
           }
         ],
         "responses": {
@@ -6063,6 +6156,16 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
             }
           }
         ],
@@ -6503,6 +6606,16 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
             }
           }
         ],
@@ -7116,6 +7229,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
           }
         ],
         "requestBody": {
@@ -7372,7 +7495,18 @@
       },
       "post": {
         "operationId": "CrmController_campaign",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -7437,7 +7571,18 @@
     "/api/crm/expire": {
       "post": {
         "operationId": "CrmController_expire",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -7853,7 +7998,18 @@
     "/api/sales-orders": {
       "post": {
         "operationId": "SalesOrdersController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -8280,6 +8436,16 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse this opaque key with the same request for up to 24 hours. A changed payload returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-A-Za-z0-9._:]{1,128}$"
             }
           }
         ],
