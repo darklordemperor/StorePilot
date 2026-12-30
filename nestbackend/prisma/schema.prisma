@@ -1090,7 +1090,28 @@ model DailyDigestLog {
   @@index([createdAt])
 }
 
+model JobAttempt {
+  lease String @id
+  jobId String
+  job BackgroundJob @relation(fields:[jobId],references:[id],onDelete:Cascade)
+  attempt Int
+  startedAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  outcome String @default("RUNNING")
+  @@index([jobId])
+}
+
+model JobEffect {
+  jobId String @id
+  job BackgroundJob @relation(fields:[jobId],references:[id],onDelete:Cascade)
+}
+
 model BackgroundJob {
+  priority Int @default(1)
+  lease String?
+  history JobAttempt[]
+  effect JobEffect?
+  @@index([status,priority(sort: Desc),runAt])
   id          String              @id @default(uuid())
   type        String
   name        String

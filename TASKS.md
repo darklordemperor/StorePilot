@@ -1050,10 +1050,12 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 ### Phase 2 — Distributed architecture and scalability
 
-### [ ] ARCH-06 — Background jobs and worker architecture (P1, Very high)
+### [x] ARCH-06 — Background jobs and worker architecture (P1, Very high)
 
 - Extend the PostgreSQL queue with dedicated worker operation, priority lanes, concurrency caps, deduplication, schedule coordination, backpressure, history and controlled dead-letter replay. Protect webhook, finance and inventory jobs from bulk exports.
 - Acceptance: Run at least 10,000 synthetic jobs across three workers separately from the API. Recover abandoned leases, prevent duplicate business effects, enforce retry limits and demonstrate high-priority progress during exports. Expose depth, duration, retries and failures. Benchmark BullMQ before switching if the current queue is a measured bottleneck.
+
+- [x] [Worker results](docs/performance/arch-05-10.md) with 10,000 bulk jobs and a finance probe on three worker processes. 10,001 distinct effects. Lease recovery, backpressure, priority and retry limit passed.
 
 ### [ ] ARCH-07 — Domain events and transactional outbox (P0, Very high)
 

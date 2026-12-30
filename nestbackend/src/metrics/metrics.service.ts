@@ -168,9 +168,9 @@ export class MetricsService {
   }
 
   async scrape(): Promise<string> {
-    const [db, cache] = await Promise.all([
+    const [db, cache, jobs] = await Promise.all([
       this.prisma?.snapshot(),
-      this.cache?.snapshot(),
+      this.cache?.snapshot(),this.jobQueue?.attemptStats?.(),
     ]);
     const registry = Registry.merge(
       this.prisma
@@ -179,7 +179,7 @@ export class MetricsService {
     );
     for (const [prefix, values] of [
       ['db', db],
-      ['cache', cache],
+      ['cache', cache],['jobs_hour',jobs],
       ['business', this.prisma?.business],
     ] as const) {
       for (const [key, value] of Object.entries(values ?? {})) {

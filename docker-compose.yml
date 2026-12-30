@@ -155,11 +155,12 @@ services:
   worker:
     build:
       context: ./nestbackend
-    container_name: storepilot-worker
     labels:
       storepilot.logs: "true"
     # The backend applies migrations; the worker only starts the app.
-    command: ["node", "dist/src/main.js"]
+    command: ["node", "dist/src/worker.js"]
+    healthcheck:
+      disable: true
     init: true
     profiles:
       - scale
