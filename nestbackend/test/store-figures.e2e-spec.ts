@@ -372,6 +372,33 @@ describeWithDatabase('Store figures (e2e)', () => {
     const today = () =>
       new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format();
 
+    it('keeps late completions and refunds when the draft predates the report', async () => {
+      const { storeId, sell, refundUnits } = await openStore({
+        timezone: 'Asia/Bangkok',
+      });
+      const draft = await sell({ status: 'DRAFT' });
+      await prisma.salesOrder.update({
+        where: { id: draft.id },
+        data: { createdAt: new Date('2020-01-01T12:00:00Z') },
+      });
+      await orders.update(draft.id, { status: 'COMPLETED' }, userId);
+      await refundUnits(draft);
+      const { branches } = await statistics.branchPerformance({
+        storeId,
+        startDate: today(),
+        endDate: today(),
+      });
+      expect(branches).toMatchObject([
+        {
+          completedOrders: 1,
+          grossSales: '100.00',
+          refunds: '50.00',
+          netSales: '50.00',
+          cogs: '30.00',
+        },
+      ]);
+    });
+
     it('leaves out the tax and takes off what lost stock had cost', async () => {
       const { storeId, branchId, productId, sell, refundUnits } =
         await openStore({ taxRate: 7, timezone: 'Asia/Bangkok' });

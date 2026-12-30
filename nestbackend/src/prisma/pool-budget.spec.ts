@@ -1,4 +1,41 @@
-import { poolBudget } from './pool-budget';
+import { Pool, type PoolClient } from 'pg';
+import { poolBudget, TimedPool } from './pool-budget';
+
+it('records successful and failed acquisitions for callbacks and promises', async () => {
+  const pool = new TimedPool({});
+  const release = jest.fn();
+  const client = { release } as unknown as PoolClient;
+  const error = new Error('acquisition timeout');
+  const connect = jest.spyOn(Pool.prototype, 'connect');
+  try {
+    connect.mockImplementationOnce((cb) => cb(undefined, client, release));
+    const done = jest.fn();
+    pool.connect(done);
+    expect(done).toHaveBeenCalledWith(undefined, client, release);
+    connect.mockImplementationOnce((cb) => cb(error, undefined, release));
+    pool.connect(done);
+    expect(done).toHaveBeenLastCalledWith(error, undefined, release);
+    // Jest infers the callback overload. Exercise the promise overload separately.
+    const promiseConnect = connect as unknown as jest.SpyInstance<
+      Promise<PoolClient>,
+      []
+    >;
+    promiseConnect.mockResolvedValueOnce(client);
+    await expect(pool.connect()).resolves.toBe(client);
+    promiseConnect.mockRejectedValueOnce(error);
+    await expect(pool.connect()).rejects.toBe(error);
+    const counts = (await pool.waits.get()).values.filter((v) =>
+      v.metricName?.endsWith('_count'),
+    );
+    expect(counts.map((v) => [v.labels.result, v.value])).toEqual([
+      ['ok', 2],
+      ['error', 2],
+    ]);
+  } finally {
+    connect.mockRestore();
+    await pool.end();
+  }
+});
 
 it('shares an explicit ceiling across all process roles including rollout replicas', () => {
   const env = {

@@ -1071,3 +1071,7 @@ Run suites serially against disposable test data. Sample host CPU and available 
 - Sequential stages (virtual users / minutes): smoke 5/1, baseline 10/3, load 25/5, stress 50/5, spike 100/1, soak 20/30, recovery 20/5.
 - Acceptance: Report aggregate and per-route results. Load, stress and soak P95 below 300 ms, load P99 below 600 ms, unexpected HTTP errors below 0.1%, pool wait P95 below 50 ms, read-heavy cache hits at least 85% and event delivery P95 below two seconds.
 - Require 100% reconciliation and store isolation, zero duplicate transactions, lost committed events or negative stock, new backend module line coverage at least 90%, duplication below 3% and all GitHub Actions jobs green.
+
+- [x] [Fixture counts, matched comparisons, serial stages, reconciliation and limitations](docs/performance/arch-10.md). [Route metrics](docs/performance/arch-10-runs.json). Load P95 fell from 798.824 to 57.539 ms. Stress and soak P95 were 62.728 and 61.170 ms.
+- [x] 36,170 accepted-stage requests, zero unexpected errors, pool P95 within 50 ms, 96.67% repeated-read hits. All 100 branches reconciled. Store isolation passed. New module line coverage 100%, duplication 0.43%.
+- [ ] ARCH-07 dependency remains open. Exercise 100k durable outbox events, verify delivery P95 below two seconds and reconcile committed events after recovery. Local notifications alone cannot establish durability.

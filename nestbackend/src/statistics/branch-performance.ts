@@ -82,6 +82,18 @@ export async function getBranchPerformance(
       SELECT b."id", b."name", b."archivedAt", s."name" AS "storeName"
       FROM "Branch" b JOIN "Store" s ON s."id" = b."storeId"
       WHERE ${storeId}::text IS NULL OR b."storeId" = ${storeId}::text
+    ), touched AS (
+      -- Older drafts can complete in this window. Include both their sale
+      -- movements and later refunds before looking up each full history.
+      SELECT m."salesOrderId" FROM branches b CROSS JOIN bounds
+      CROSS JOIN LATERAL (
+        SELECT "salesOrderId" FROM "StockMovement"
+        WHERE "branchId"=b.id AND "createdAt">=bounds."startUtc" AND "createdAt"<bounds."endUtc"
+          AND "salesOrderId" IS NOT NULL OFFSET 0
+      ) m
+      UNION ALL
+      SELECT r."salesOrderId" FROM "SalesRefund" r CROSS JOIN bounds
+      WHERE r."createdAt">=bounds."start" AND r."createdAt"<bounds."end"
     ), orders AS (
       SELECT o."id", o."branchId", o."status", o."totalAmount", o."refundedAmount", o."updatedAt",
         CASE WHEN o."totalAmount" > 0 THEN o."taxAmount" / o."totalAmount" ELSE 0 END AS "taxShare",
@@ -93,6 +105,8 @@ export async function getBranchPerformance(
         FROM "StockMovement" m WHERE m."salesOrderId" = o."id"
       ) events
       WHERE o."createdAt" < bounds."endUtc"
+        AND (o."createdAt" >= bounds."startUtc" OR o.status IN ('REFUNDED','CANCELLED')
+             OR o.id IN (SELECT "salesOrderId" FROM touched))
         AND (o."status" IN ('COMPLETED', 'REFUNDED') OR (o."status" = 'CANCELLED' AND events."soldAt" IS NOT NULL))
     ), sales AS (
       SELECT "branchId", COUNT(*)::integer AS "completedOrders", SUM("totalAmount" * (1 - "taxShare")) AS gross,
@@ -123,7 +137,12 @@ export async function getBranchPerformance(
         BOOL_OR(m."createdAt" >= bounds."endUtc" AND m."type" = 'ADJUSTMENT') AS "resetAfterEnd",
         SUM(CASE WHEN m."type" IN ('IN', 'RETURN') THEN m.quantity WHEN m."type" IN ('OUT', 'SALE') THEN -m.quantity ELSE 0 END)
           FILTER (WHERE m."createdAt" >= bounds."endUtc") AS "deltaAfterEnd"
-      FROM "StockMovement" m JOIN branches b ON b."id" = m."branchId" CROSS JOIN bounds
+      -- Keep the branch restriction inside the scan even when the planner
+      -- overestimates the cardinality of the branches CTE.
+      FROM branches b CROSS JOIN bounds CROSS JOIN LATERAL (
+        SELECT "branchId","productId","createdAt",type,quantity
+        FROM "StockMovement" WHERE "branchId"=b.id OFFSET 0
+      ) m
       GROUP BY m."branchId", m."productId"
     ), balances AS (
       SELECT COALESCE(s."branchId", a."branchId") AS "branchId", COALESCE(s."productId", a."productId") AS "productId",
@@ -156,7 +175,10 @@ export async function getBranchPerformance(
       SELECT o."branchId",
         COALESCE(SUM(GREATEST(i."quantity" - i."refundedQuantity", 0) * COALESCE(i."unitCost", 0)), 0) AS amount
       FROM orders o
-      JOIN "SalesOrderItem" i ON i."salesOrderId" = o."id"
+      CROSS JOIN LATERAL (
+        SELECT quantity,"refundedQuantity","unitCost"
+        FROM "SalesOrderItem" WHERE "salesOrderId" = o.id OFFSET 0
+      ) i
       CROSS JOIN bounds
       WHERE o."status" <> 'CANCELLED'
         AND o."soldAt" >= bounds."startUtc"
