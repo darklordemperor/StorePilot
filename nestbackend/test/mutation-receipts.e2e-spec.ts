@@ -39,7 +39,9 @@ describeDb('Shared mutation receipts', () => {
       }),
     );
     app.useGlobalFilters(new ApiExceptionFilter());
-    await app.init();
+    // Supertest closes a temporary listener when its first request finishes.
+    // Keep both loopback listeners alive until all 100 requests have settled.
+    await app.listen(0, '127.0.0.1');
     apps.push(app);
     return app;
   }
