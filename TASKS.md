@@ -1057,10 +1057,12 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [Worker results](docs/performance/arch-05-10.md) with 10,000 bulk jobs and a finance probe on three worker processes. 10,001 distinct effects. Lease recovery, backpressure, priority and retry limit passed.
 
-### [ ] ARCH-07 — Domain events and transactional outbox (P0, Very high)
+### [x] ARCH-07 — Domain events and transactional outbox (P0, Very high)
 
 - Persist versioned events in the business transaction, starting with SALE_COMPLETED. Cover cancellations, refunds, stock changes, purchase receipts, gift cards, points and shift closes. Build an ordered per-aggregate dispatcher with consumer deduplication, retry, dead letters, monitoring and replay.
 - Acceptance: Rollbacks leave no event. Crash immediately after commit and prove eventual delivery. Test at-least-once delivery without repeated effects in controlled consumers. Normal-load delivery P95 below two seconds. Inspect and replay stalled events. Keep stock and financial writes atomic in the original transaction.
+
+- [x] [Delivery and recovery](docs/performance/arch-05-10.md) including 100k events and a five-user smoke delivery P95 of 367 ms.
 
 ### [ ] ARCH-08 — API resilience and fault tolerance (P1, High)
 

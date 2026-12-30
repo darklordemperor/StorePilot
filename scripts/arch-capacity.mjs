@@ -31,6 +31,7 @@ Object.assign(process.env, {
   THROTTLE_DISABLED: 'true',
   OBS_BUSINESS_ENABLED: 'false',
   JOB_PROCESSING_ENABLED: 'false',
+  OUTBOX_ENABLED:'true',
   DB_POOL_MAX: '8',
   DB_POOL_CONNECT_TIMEOUT_MS: '1000',
 });
@@ -65,6 +66,7 @@ app.useGlobalPipes(apiValidation);
 await pg.connect();
 try {
   await app.listen(0, '127.0.0.1');
+  const startId=(await pg.query('SELECT coalesce(max(id),0) id FROM "DomainEvent"')).rows[0].id;
   const root = (await app.getUrl()) + '/api/';
   const {
     rows: [scope],
@@ -247,6 +249,13 @@ try {
   ]);
   const elapsed = (performance.now() - execStart) / 1000;
   subscription.unsubscribe();
+  await sleep(2100);
+  const durable=(await pg.query(`SELECT count(*)::int events,count(i.event)::int consumed,
+  count(*) FILTER(WHERE e.kind='SALE_COMPLETED')::int sales,
+  count(*) FILTER(WHERE e.kind='SALE_REFUNDED')::int refunds,
+  count(*) FILTER(WHERE e.kind='STOCK_CHANGED')::int stock,
+  percentile_disc(0.95) WITHIN GROUP(ORDER BY extract(epoch from e.delivered-e.created)*1000)::float8 p95
+  FROM "DomainEvent" e LEFT JOIN "EventInbox" i ON e.id=i.event AND i.consumer='activity-v1' WHERE e.id>$1`,[startId])).rows[0];
   const scopes = await audit(pg, { store: storeId, branch: branchId });
   const {
     rows: [ledger],
@@ -277,6 +286,7 @@ try {
       stock.moves === stocks,
     cache: hitRatio >= 0.85,
     pool: poolWaitBelow50 >= 0.95,
+    durable: durable.events>0&&durable.events===durable.consumed&&durable.sales===checkoutIds.size&&durable.refunds===refunds&&durable.stock===stocks+refunds+checkoutIds.size&&durable.p95!==null&&durable.p95<2000,
     localEvents:
       eventMs.length === checkoutIds.size && pct(eventMs, 0.95) < 2000,
     latency:
@@ -297,6 +307,7 @@ try {
       stocks,
       refunds,
       findings: scopes.count,
+      durable,
       localEvents: summary(eventMs),
       cacheHits: cacheEnd.l1_hits - cacheStart.l1_hits,
       poolWaitBelow50,

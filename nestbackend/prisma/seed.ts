@@ -29,6 +29,8 @@ async function main() {
   const demoPassword = process.env.STOREPILOT_DEMO_PASSWORD || 'password123';
   const passwordHash = await bcrypt.hash(demoPassword, 12);
 
+  await prisma.domainEvent.deleteMany();
+  await prisma.eventTotal.deleteMany();
   await prisma.mutationReceipt.deleteMany();
   await prisma.activityEvent.deleteMany();
   await prisma.dailyDigestLog.deleteMany();
