@@ -56,6 +56,21 @@ describe('ApiExceptionFilter', () => {
     await rm(logDirectory, { recursive: true, force: true });
   });
 
+  it('does not write another response if headers are committed during logging', async () => {
+    const { host, response } = createHost();
+    const res = { ...response, headersSent: false, end: jest.fn() };
+    const http = host.switchToHttp();
+    const logging = filter.catch(new Error('late failure'), {
+      switchToHttp: () => ({ ...http, getResponse: () => res }),
+    } as never);
+    res.headersSent = true;
+    await logging;
+    expect(res.setHeader).not.toHaveBeenCalled();
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.end).toHaveBeenCalledTimes(1);
+    expect(await readEntries()).toHaveLength(1);
+  });
+
   async function readEntries() {
     const contents = await readFile(logPath, 'utf8');
     return contents

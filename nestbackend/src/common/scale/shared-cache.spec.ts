@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { firstValueFrom, of, type Observable } from 'rxjs';
 import { SharedCache, cacheLifetime } from './shared-cache';
 import { ReadCacheInterceptor } from './read-cache.interceptor';
@@ -61,6 +62,7 @@ describe('shared reads', () => {
       firstValueFrom(
         interceptor.intercept(
           {
+            getHandler: () => () => undefined,
             switchToHttp: () => ({
               getRequest: () => ({
                 path,

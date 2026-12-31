@@ -59,6 +59,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
       userId: request.user?.userId ?? null,
     });
 
+    // A stream can commit or disconnect while the error log is being written.
+    if (response.destroyed || response.writableEnded) return;
+    if (response.headersSent) {
+      response.end();
+      return;
+    }
     response.setHeader(API_ERROR_ID_HEADER, id);
     response.status(statusCode).json({
       statusCode,
