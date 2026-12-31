@@ -62,3 +62,9 @@ Targeted page refreshes remain where mounted views must reread immediately. Test
 Before, invalid drawer amounts could be clamped to 0 or 0.01, stock quantities used Number alone and the report compared strings. Three cash fields now share MoneyField. Stock and date inputs use the same native constraints and localized validation mechanism. Shift submission rejects excess precision rather than silently changing cash. Decimal normalization uses digits for half-up rounding. Movement adjustments allow zero, regular movements require positive integer quantities, and date ranges require real calendar dates in order.
 
 Frontend tests 46 → 48 passing with leap day, reversed range, precision, minimum and overflow cases. TypeScript passed. The new browser journey exercises Enter, invalid focus and correction in Thai on mobile and English on desktop.
+
+## FEQ-09 — Split bilingual labels into feature dictionaries
+
+The FEQ-01 translation file had 2,463 lines. The 108-line entry point now composes 18 feature dictionaries and preserves t(), TranslationKey, and existing label maps. A source comparison against FEQ-08 found 1,209 unchanged entries per language and two new shift CSV headers per language. English headers stay compatible. Machine-readable import columns retain their contract.
+
+Use feature plus meaning for new camelCase keys, e.g. shiftOpenedAt for a timestamp and shiftOpenedSuccess for feedback. Keep existing wire codes such as PAYMENT_TOTAL intact. Put both values in one lib/locales file. TypeScript checks each pair, and a test scans all domains for collisions, missing registrations and unequal key sets. Unsupported and missing language values default to Thai. Tests 48 → 49 passing, TypeScript passed.

@@ -37,8 +37,8 @@ function CashShifts() {
         t("expectedCash"),
         t("countedCash"),
         t("cashVariance"),
-        "Opened At",
-        "Closed At",
+        t("shiftOpenedAt"),
+        t("shiftClosedAt"),
       ],
       ...shifts.map((shift) => [
         shift.branch.name,

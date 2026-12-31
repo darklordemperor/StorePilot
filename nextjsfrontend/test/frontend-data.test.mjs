@@ -270,3 +270,25 @@ test("a write drops stale lists and reports but preserves unrelated reads until 
   clearResourceCache();
   assert.equal(await read('/users'), 'new');
 });
+
+import { readdirSync } from 'node:fs';
+import { preferredLanguage } from '../lib/i18n.ts';
+
+test('locale domains own distinct paired keys, including localized cash CSV headings', async () => {
+  const directory = new URL('../lib/locales/', import.meta.url);
+  const seen = new Set();
+  for (const file of readdirSync(directory).filter(name => name.endsWith('.ts'))) {
+    const domain = await import(new URL(file, directory));
+    assert.deepEqual(Object.keys(domain.en).sort(), Object.keys(domain.th).sort());
+    for (const key of Object.keys(domain.en)) {
+      assert.ok(!seen.has(key), 'duplicate translation ' + key);
+      seen.add(key);
+      for (const lang of ['en', 'th']) assert.equal(translations[lang][key], domain[lang][key]);
+    }
+  }
+  assert.equal(seen.size, Object.keys(translations.en).length);
+  assert.equal(translations.th.shiftOpenedAt, 'เวลาเปิดกะ');
+  assert.equal(translations.en.shiftClosedAt, 'Closed At');
+  assert.equal(preferredLanguage('en'), 'en');
+  for (const value of [null, 'th', 'unknown']) assert.equal(preferredLanguage(value), 'th');
+});

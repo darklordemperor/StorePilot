@@ -8,7 +8,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { translations, type Language, type TranslationKey } from "@/lib/i18n";
+import { preferredLanguage, translations, type Language, type TranslationKey } from "@/lib/i18n";
 
 export type ThemeMode = "light" | "dark" | "system";
 /** "language" follows the language: IBM Plex Sans Thai for Thai, Geist for English. */
@@ -62,7 +62,7 @@ function readLanguage(): Language {
     return DEFAULT_LANGUAGE;
   }
 
-  return window.localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "th";
+  return preferredLanguage(window.localStorage.getItem(LANGUAGE_KEY));
 }
 
 function readTheme(): ThemeMode {

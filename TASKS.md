@@ -1119,7 +1119,7 @@ Unify mutation and live-event invalidation paths. Audit full clears and document
 ### [x] FEQ-08 — Shared UI and validation (P1)
 Consolidate repeated form fields and validation for money, dates and quantities. Preserve keyboard access and focus. Test invalid input, rounding and bilingual errors on mobile and desktop.
 
-### [ ] FEQ-09 — Localization and naming (P1)
+### [x] FEQ-09 — Localization and naming (P1)
 Partition translations by domain while preserving t(), TranslationKey and language parity. Check missing and duplicate keys, CSV labels, fallback behavior and naming examples.
 
 ### [ ] FEQ-10 — CI and developer onboarding (P1)
