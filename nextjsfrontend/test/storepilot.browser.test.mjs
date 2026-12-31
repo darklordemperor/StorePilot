@@ -2485,3 +2485,18 @@ test('switching stores clears the open shift draft and submits only a current br
     assert.deepEqual({ branchId, openingFloat, displayedFloat }, { branchId: branches[2].id, openingFloat: 1000, displayedFloat: '1000' });
   });
 });
+
+test('product draft is isolated by active store', async () => {
+  await withPage(desktop, async page => {
+    const stores = ['First', 'Second'].map(name => ({ id: randomUUID(), name, currency: 'USD', timezone: 'UTC' }));
+    await page.route('**/api/stores', route => route.fulfill({ json: stores }));
+    await page.route('**/api/products?*', route => route.fulfill({ json: [] }));
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/products');
+    const name = page.getByPlaceholder('Specialty Dark Roast');
+    await name.fill('private draft');
+    await page.getByRole('combobox', { name: 'Active store' }).selectOption(stores[1].id);
+    await page.waitForFunction(() => document.querySelector('input[placeholder="Specialty Dark Roast"]')?.value === '');
+    assert.equal(await name.inputValue(), '');
+  });
+});

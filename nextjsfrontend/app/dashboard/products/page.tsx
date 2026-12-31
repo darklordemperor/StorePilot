@@ -1,5 +1,7 @@
 "use client";
 
+import { useStoreContext } from "@/components/store-context-provider";
+
 import { ArchiveRestore, Download, Plus, Printer } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { DataTable, PageAction, Section } from "@/components/dashboard-ui";
@@ -17,6 +19,11 @@ import { ProductCatalog } from "./product-catalog";
 import { ProductEditor } from "./product-editor";
 
 export default function ProductsPage() {
+  const { activeStoreId } = useStoreContext();
+  return <ProductsWorkspace key={activeStoreId} />;
+}
+
+function ProductsWorkspace() {
   const model = useProductsModel();
   const {
     auth,

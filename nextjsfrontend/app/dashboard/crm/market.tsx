@@ -1,4 +1,5 @@
 "use client";
+import { createSubmissionGate } from "@/lib/form-lifecycle";
 import { useCallback, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -40,8 +41,9 @@ export function BenefitsPanel({
     [store, id],
   );
   const { data, error, reload } = useApiResource(load);
+  const [submission] = useState(createSubmissionGate);
   async function submit() {
-    if (!auth || !data || busy || !action) return;
+    if (!auth || !data || busy || !action || !submission.enter()) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -58,6 +60,7 @@ export function BenefitsPanel({
       setFailed(true);
     } finally {
       setAction(null);
+      submission.release();
       setBusy(false);
       reload();
     }
@@ -217,8 +220,9 @@ export function Campaigns({ store }: { store: string }) {
     "idle",
   );
   const [version, setVersion] = useState(0);
+  const [submission] = useState(createSubmissionGate);
   async function send(input: Offer, quote?: string) {
-    if (!auth || state === "busy") return;
+    if (!auth || state === "busy" || !submission.enter()) return;
     setState("busy");
     try {
       const plan = await api.planCampaign(auth.accessToken, input, quote);
@@ -234,6 +238,8 @@ export function Campaigns({ store }: { store: string }) {
     } catch {
       setReview(undefined);
       setState("error");
+    } finally {
+      submission.release();
     }
   }
   function preview(e: FormEvent<HTMLFormElement>) {

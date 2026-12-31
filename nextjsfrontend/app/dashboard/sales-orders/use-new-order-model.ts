@@ -1,3 +1,4 @@
+import { createSubmissionGate, createDraftScope } from "@/lib/form-lifecycle";
 import { splitAmounts, usesGiftCard } from "./order-payment";
 import {
   type FormEvent,
@@ -128,6 +129,15 @@ export function useNewOrderModel({
   const promo = usePromoDiscount(branch?.storeId, promoCode, subtotal);
   const hasSelectedItems = form.lines.some((line) => Boolean(line.productId));
 
+  const [scans] = useState(createDraftScope);
+  function resetScans() {
+    scans.reset();
+    submitAfterScan.current = false;
+    setScansRunning(0);
+    setScanMessage("");
+    setScanInput("");
+  }
+
   async function parkCurrentCart() {
     if (!hasSelectedItems || !branch) return;
     const { customerName } = form;
@@ -138,6 +148,7 @@ export function useNewOrderModel({
     try {
       // The form is emptied only when the server has the cart.
       if (await heldCarts.hold({ branchId: branch.id, label: label.slice(0, 300), form: toHeldForm(form) })) {
+        resetScans();
         setForm({ ...initialForm, branchId: branch.id });
       }
     } catch (failure) {
@@ -151,6 +162,7 @@ export function useNewOrderModel({
     try {
       const cart = await heldCarts.take(id);
       if (!cart || !resume) return;
+      resetScans();
       setForm({
         ...cart.form,
         branchId: cart.branchId,
@@ -201,11 +213,8 @@ export function useNewOrderModel({
 
   function selectBranch(branchId: string) {
     const changedStore = branches.find((item) => item.id === branchId)?.storeId !== branch?.storeId;
-    setForm((current) => ({
-      ...current,
-      branchId,
-      ...(changedStore ? { customerId: "", customerName: "", lines: [emptyOrderLine] } : {}),
-    }));
+    resetScans();
+    setForm((current) => ({ ...(changedStore ? initialForm : current), branchId }));
     setError("");
   }
 
@@ -219,6 +228,7 @@ export function useNewOrderModel({
     setScanInput("");
     setScanMessage("");
     setScansRunning((current) => current + 1);
+    const currentCart = scans.capture();
     let match: SellableProduct | undefined;
     try {
       const { items } = await api.sellableProducts(auth.accessToken, {
@@ -226,14 +236,16 @@ export function useNewOrderModel({
         branchId: branch?.id,
         search: scanned,
       });
+      if (!currentCart()) return;
       match =
         items.find((item) => item.sku.toLowerCase() === query || item.barcode?.toLowerCase() === query) ??
         items.find((item) => item.name.toLowerCase().includes(query));
       if (!match) setScanMessage(`${t("posScanNotFound")} (${scanned})`);
     } catch (failure) {
+      if (!currentCart()) return;
       setScanMessage(failure instanceof ApiError ? failure.message : t("requestFailed"));
     } finally {
-      setScansRunning((current) => current - 1);
+      if (currentCart()) setScansRunning((current) => current - 1);
     }
     if (!match) {
       submitAfterScan.current = false;
@@ -258,9 +270,10 @@ export function useNewOrderModel({
     });
   }
 
+  const [submission] = useState(createSubmissionGate);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit || !branch || busy) return;
+    if (!canSubmit || !branch || busy || !submission.enter()) return;
     setError("");
     setCreated(false);
     try {
@@ -271,10 +284,13 @@ export function useNewOrderModel({
       attempt.current = matchingAttempt(input, attempt.current, createClientReference);
       await onCreate({ ...input, idempotencyKey: attempt.current.key });
       attempt.current = null;
+      resetScans();
       setForm(initialForm);
       setCreated(true);
     } catch (failure) {
       setError(failure instanceof ApiError ? failure : t("requestFailed"));
+    } finally {
+      submission.release();
     }
   }
 

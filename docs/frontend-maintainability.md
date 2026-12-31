@@ -42,3 +42,11 @@ Follow use-shift-list.ts for filtering, pagination and events. use-shift-actions
 Serial watchdog checks waited for ten seconds under 45% CPU and over 12 GiB free. Two preliminary browser attempts were excluded after five consecutive samples at or above 85% CPU. The completed baseline reproduction failed on both ID and amount. The isolated regression passed on the rebuilt app, then the reseeded browser suite passed 41/41 with zero skips. Host CPU averaged 22.3%, peaked at 49.3% and free memory stayed above 26.59 GiB. PostgreSQL was shut down after testing.
 
 npm.cmd run verify passed 475 backend and 42 frontend tests, builds, lint and Compose configuration. Host CPU average/peak 21.8/59.2%, minimum free 21.22 GiB. The existing backend request-logger lint warning remains. Boundary checks found zero violations in 442 files. Repository CPD measured 220 duplicated lines in 52,803 (0.42%). The local browser fixture and mocked store-switch case do not test server authorization across real stores.
+
+## FEQ-06 — Scope drafts and guard outstanding submissions
+
+Before, switching stores reused product and sale state. A slow file read or barcode lookup could repopulate a cleared field. A failed image upload after creation could repeat the create request.
+
+Product and sale workspaces now remount on store change, as CRM already did. Profile identity follows customer ID. Same-store refresh keeps drafts. Replacing a cart or cancelling an image invalidates outstanding results together, while scans in the same cart still accumulate. A synchronous gate covers product, sale and CRM saves through finally. Failed uploads retain the created product ID for retry. Existing sale retry keys remain intact.
+
+Frontend tests 42 → 44 passing, including cancellation and gate retry. TypeScript passed. Added an owner browser journey for switching stores with an unsaved product. Browser results are grouped under FEQ-10.

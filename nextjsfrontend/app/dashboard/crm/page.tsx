@@ -1,5 +1,6 @@
 "use client";
 
+import { createSubmissionGate } from "@/lib/form-lifecycle";
 import { useCallback, useState, type FormEvent } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { PaginationBar } from "@/components/dashboard-ui";
@@ -353,8 +354,9 @@ function Results({ store, query }: { store: string; query: string }) {
     setOpen("");
     setSaved(undefined);
   }
+  const [submission] = useState(createSubmissionGate);
   async function save() {
-    if (!auth || saving) return;
+    if (!auth || saving || !submission.enter()) return;
     setSaving(true);
     try {
       const result = await api.saveCrm(auth.accessToken, params);
@@ -364,6 +366,7 @@ function Results({ store, query }: { store: string; query: string }) {
     } catch {
       setSaved(-1);
     } finally {
+      submission.release();
       setSaving(false);
     }
   }
@@ -447,7 +450,7 @@ function Results({ store, query }: { store: string; query: string }) {
             <p className={hint}>{t("crmPath")}</p>
             <p>{item.path.map((k) => t(`crm${k}`)).join(" → ")}</p>
             {open === item.id && (
-              <Profile store={store} id={item.id} revision={revision} />
+              <Profile key={item.id} store={store} id={item.id} revision={revision} />
             )}
           </article>
         ))}

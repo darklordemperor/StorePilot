@@ -56,3 +56,21 @@ test('a stale selection cannot send an old branch to a different store', () => {
   assert.equal(selectedShiftBranch(branches, ''), 'new');
   assert.equal(selectedShiftBranch([], 'old'), '');
 });
+
+import { createDraftScope, createSubmissionGate } from '../lib/form-lifecycle.ts';
+
+test('same-cart scans survive refresh but cancellation discards every old result', () => {
+  const scope = createDraftScope();
+  const first = scope.capture(), second = scope.capture();
+  assert.ok(first() && second());
+  scope.reset();
+  assert.ok(!first() && !second() && scope.capture()());
+});
+
+test('duplicate submits are blocked synchronously and failure allows retry', () => {
+  const gate = createSubmissionGate();
+  assert.equal(gate.enter(), true);
+  assert.equal(gate.enter(), false);
+  gate.release();
+  assert.equal(gate.enter(), true);
+});

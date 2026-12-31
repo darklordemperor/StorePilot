@@ -1,3 +1,4 @@
+import { createSubmissionGate, createDraftScope } from "@/lib/form-lifecycle";
 import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -117,7 +118,9 @@ export function useProductsModel() {
   const hasFieldChanges = changes !== null && Object.values(changes).some((value) => value !== undefined);
   const hasChanges = hasFieldChanges || imageFile !== null;
 
+  const [images] = useState(createDraftScope);
   function clearImageFile() {
+    images.reset();
     setImageFile(null);
     setImageFileError("");
     if (imageInput.current) imageInput.current.value = "";
@@ -125,12 +128,15 @@ export function useProductsModel() {
 
   function pickImageFile(file: File | undefined) {
     setImageFileError("");
-    if (!file) return setImageFile(null);
+    images.reset();
+    setImageFile(null);
+    if (!file) return;
+    const current = images.capture();
     if (!allowedImageTypes.has(file.type)) return setImageFileError(t("productImageInvalidType"));
     if (file.size > maxImageBytes) return setImageFileError(t("productImageTooLarge"));
     const reader = new FileReader();
-    reader.onload = () => setImageFile({ name: file.name, dataUrl: String(reader.result) });
-    reader.onerror = () => setImageFileError(t("requestFailed"));
+    reader.onload = () => current() && setImageFile({ name: file.name, dataUrl: String(reader.result) });
+    reader.onerror = () => current() && setImageFileError(t("requestFailed"));
     reader.readAsDataURL(file);
   }
 
@@ -226,6 +232,7 @@ export function useProductsModel() {
     ]);
   }
 
+  const [submission] = useState(createSubmissionGate);
   async function saveProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isBusy || (editing && !hasChanges)) return;
@@ -235,6 +242,7 @@ export function useProductsModel() {
       return;
     }
 
+    if (!submission.enter()) return;
     setActionError("");
     setIsSaving(true);
 
@@ -269,7 +277,14 @@ export function useProductsModel() {
               )
             : undefined,
         });
-        if (imageFile) await api.uploadProductImage(auth.accessToken, created.id, imageFile.dataUrl);
+        if (imageFile) {
+          // A retry after upload failure must update the row already created.
+          setEditing({ productId: created.id, original: form, form });
+          setCreateForm(emptyForm);
+          reload();
+          await api.uploadProductImage(auth.accessToken, created.id, imageFile.dataUrl);
+          setEditing(null);
+        }
         clearImageFile();
         setCreateForm(emptyForm);
         setSuccess("productAdded");
@@ -279,6 +294,7 @@ export function useProductsModel() {
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
     } finally {
+      submission.release();
       setIsSaving(false);
     }
   }

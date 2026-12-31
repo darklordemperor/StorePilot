@@ -24,6 +24,11 @@ import { OrderQueue, type OrderAction } from "./order-queue";
 const LinkedDetails = lazy(async () => ({ default: (await import("./order-details-panel")).OrderDetailsPanel }));
 
 export default function SalesOrdersPage() {
+  const { activeStoreId } = useStoreContext();
+  return <SalesOrdersWorkspace key={activeStoreId} />;
+}
+
+function SalesOrdersWorkspace() {
   const linkedId = useSearchParams().get("orderId");
   const { auth } = useAuth();
   const { t } = usePreferences();

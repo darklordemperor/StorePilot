@@ -1110,7 +1110,7 @@ Extract sale submission mapping, retry-key reuse and cash shift branch selection
 ### [x] FEQ-05 — Component responsibilities (P0)
 Split the cash shift screen into independently understandable data, actions, list and form responsibilities. Reset store-specific state on a store change. Separate product catalog and editor concerns. Target ≤200 lines per component and ≤150 per hook in these extractions. Verify store switching and existing workflows with the browser suite, lint, build and before/after metrics.
 
-### [ ] FEQ-06 — State and form lifecycle (P0)
+### [x] FEQ-06 — State and form lifecycle (P0)
 Review product, CRM and sale forms for stale drafts, racing requests and repeated submissions. Group related transitions and test cancellation, store switching, failure recovery and intentional draft preservation. No silent cross-store carry-over.
 
 ### [ ] FEQ-07 — Cache invalidation and mutations (P1)
