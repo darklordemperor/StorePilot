@@ -40,6 +40,17 @@ try {
   assert(orders >= 2000000);
   assert.equal(findings, 0);
   assert(Object.values(extra).every((x) => x === 0));
+  const { rows: [delivery] } = await db.query(`
+    SELECT count(*)::int events, count(e.delivered)::int delivered, count(i.event)::int consumed,
+      (SELECT count(*)::int FROM "EventTotal" t FULL JOIN
+       (SELECT kind,count(*) total FROM "DomainEvent" GROUP BY kind) d USING(kind)
+       WHERE t.total IS DISTINCT FROM d.total) mismatches
+    FROM "DomainEvent" e LEFT JOIN "EventInbox" i ON i.event=e.id AND i.consumer='activity-v1'`);
+  console.log(JSON.stringify(delivery));
+  assert(delivery.events >= 100000);
+  assert.equal(delivery.events, delivery.delivered);
+  assert.equal(delivery.events, delivery.consumed);
+  assert.equal(delivery.mismatches, 0);
   await db.query('COMMIT');
 } finally {
   await db.end();

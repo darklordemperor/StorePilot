@@ -85,10 +85,7 @@ export class RequestBudget implements CanActivate {
     if (process.env.DB_POOL_ROLE === 'reporting' && !report)
       throw new ServiceUnavailableException('Reporting routes only');
     const lane = report ? 'reports' : 'writes';
-    if (
-      this[lane] >=
-      (report ? Math.max(1, Math.floor(this.slots / 3)) : this.max)
-    )
+    if (this[lane] >= (report ? Math.max(1, this.slots - 2) : this.max))
       throw new ServiceUnavailableException('Request capacity reached');
     this[lane]++;
     let done = false;

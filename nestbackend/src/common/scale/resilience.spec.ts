@@ -107,3 +107,22 @@ it('aborts a hanging loopback webhook then delivers after recovery', async () =>
     else process.env.WEBHOOK_ALLOW_PRIVATE_HOSTS = prev;
   }
 }, 10000);
+
+it('admits six overlapping reports on an eight-slot pool while bounding excess traffic', () => {
+  const budget = new RequestBudget(8);
+  const response = new EventEmitter();
+  const admit = (path: string) =>
+    budget.canActivate({
+      switchToHttp: () => ({
+        getRequest: () => ({ path, method: 'GET' }),
+        getResponse: () => response,
+      }),
+    } as never);
+  for (let i = 0; i < 6; i++) {
+    expect(admit('/api/statistics/branch-performance')).toBe(true);
+  }
+  expect(() => admit('/api/crm/profile')).toThrow('capacity');
+  expect(admit('/api/sales-orders')).toBe(true);
+  response.emit('finish');
+  expect(admit('/api/crm/profile')).toBe(true);
+});

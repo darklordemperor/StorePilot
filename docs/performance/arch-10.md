@@ -50,4 +50,31 @@ Latency in ms. CPU is host average/peak percent and RAM is minimum available GiB
 - Across the seven accepted runs, 36,170 requests produced zero unexpected errors, 5,426 checkouts, 1,808 refunds and 1,811 stock receipts. Over 99.9% of successful pool waits fell within 50 ms in every stage. A separate read-heavy probe had 29 L1 hits in 30 reads (96.67%) per stage. Mixed traffic has no measured hit ratio.
 - Reconciliation covered 2,006,735 completed/refunded orders across 100 branches including earlier trials. Zero financial findings, negative balances, duplicate keys or ledger mismatches.
 - Added callback and promise tests for the timed pool. Backend coverage passed 443 tests in 96 suites, 87.56% lines overall and 100% in both new modules (pool-budget.ts and summary-orders.ts). Duplication was 0.43% across 351 files.
-- Open gate: the event timer ends at the in-process SALE_COMPLETED notification. ARCH-07 must provide durable storage and replay before measuring 100,000 outbox events, delivery P95 below two seconds and zero lost committed events across recovery. GitHub Actions results belong to the exact pushed revision.
+- Historical open gate before ARCH-07: the event timer ends at the in-process SALE_COMPLETED notification. ARCH-07 must provide durable storage and replay before measuring 100,000 outbox events, delivery P95 below two seconds and zero lost committed events across recovery. GitHub Actions results belong to the exact pushed revision.
+
+
+## Durable replay on 31 December 2026
+
+[Per-route evidence, excluded attempts, replica results and the final audit](arch-10-durable.json). See [ARCH-05 through ARCH-09](arch-05-10.md) for the implementation, operator recovery and separate crash injection.
+
+Before, the harness could verify only a process-local event. After deploying the outbox, run node scripts/arch-events.mjs large once before the seven stages, then node scripts/arch-reconcile.mjs. Each stage now checks the committed event count by kind and consumer acknowledgement, queries the delivery timestamp, and uses the API budget guard and error filter. The final repeatable-read audit compares every event to the activity-v1 inbox and the per-kind effect totals.
+
+|Stage|Requests|HTTP P95 ms|HTTP P99 ms|Events|Delivery P95 ms|Pool ≤50 ms %|CPU avg/peak %|Min free GiB|
+|---|---:|---:|---:|---:|---:|---:|---|---:|
+|smoke|150|108.001|178.584|68|228|99.798|8.5/20|31.04|
+|baseline|897|78.522|105.53|405|209|99.978|7.8/17|31.04|
+|load|3735|127.542|157.232|1681|212|99.952|8.8/19.1|32.24|
+|stress|7474|224.694|302.86|3364|230|99.978|11.1/24|32.05|
+|spike|2992|151.826|170.234|1346|210|99.934|17.3/27.5|32.2|
+|soak|17931|191.259|209.327|8069|209|99.994|10.1/29.1|32.1|
+|recovery|2992|215.711|227.077|1346|209|100|10.1/21.4|32.26|
+
+All 36,171 requests in accepted stages succeeded. All 16,279 corresponding events reached the consumer. Pool waits within 50 ms exceeded 99.7% throughout. Repeated reads hit 29/30 times per stage, not a mixed-traffic cache ratio. The recovery read took 5.17 ms after retiring a client. The audit included earlier runs and 100,000 synthetic events. All 118,625 committed rows had both delivery timestamps and inbox entries, with zero discrepancies by kind. Across 100 branches, 2,012,946 orders reconciled with no negative stock, duplicate test keys, ledger mismatches or financial findings. Store isolation was separately exercised in the earlier regression suite.
+
+### Changed conditions and failed attempts
+
+- The previous local-only load/stress/soak P95 values were 57.539/62.728/61.170 ms. The new values are higher and still below 300 ms. The database accumulated transactions, the UTC reporting day changed, the guard and dispatcher are active, and CPU placement changed. This is not a controlled estimate of dispatcher cost.
+- With only two concurrent report admissions on eight connections, the first load attempt ended early after six 503s. The admission cap is now max(1, pool size minus two) for report requests. It does not reserve physical connections. A regression admits six overlapping requests, rejects the seventh and permits sales. A second partial run under contention saw two 500s and one 503. The earlier harness omitted error codes, so those 500s remain unattributed. The final run uses ApiExceptionFilter.
+- The runner and database initially shared CPU affinity mask 1. Spike failed with five 503s and only 23.66% of acquisitions within 50 ms. PostgreSQL was restarted on mask 84 while the runner stayed on 1. Spike was replayed at 100 users, then soak and recovery used that same separation. The single-CPU configuration did not pass spike. The mix, pacing, duration, thresholds and pool size were unchanged. The accepted stages are separate executions. No failed attempt is counted as a pass.
+- The final watchdog waited for 25 consecutive seconds below 32% host CPU and above 12 GiB free. A prior verification was stopped at the five-second 85% CPU limit. The final npm.cmd run verify passed (473 backend, 38 frontend, both builds and Compose rendering), host CPU average/peak 13.9/32.4%, minimum free 28.49 GiB. A pg client concurrency deprecation warning remains.
+- Backend line coverage rose from the first incomplete run at 87.09% to 88.01% (473 tests, 103 suites). Mutation context/receipt went from 68.08/15.21% to 100% each. Shared cache scored 97.05%, transaction retry 97.5%, and worker, drain, outbox, cache interceptor, resilience, pool budget and summary orders 100%. CPD found 220 duplicated lines across 51,790 lines in 359 files (0.42%, previously 0.43%). GitHub Actions is checked separately on the pushed SHA.

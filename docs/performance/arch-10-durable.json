@@ -1,0 +1,1311 @@
+{
+  "accepted": [
+    {
+      "monitor": {
+        "name": "smoke10u",
+        "code": 0,
+        "samples": 71,
+        "avg": 8.5,
+        "peak": 20,
+        "free": 31.04
+      },
+      "results": [
+        {
+          "stage": "smoke",
+          "vus": 5,
+          "elapsed": 61.8094179,
+          "issued": 150,
+          "overall": {
+            "count": 150,
+            "p95": 108.001,
+            "p99": 178.584
+          },
+          "byRoute": {
+            "checkout": {
+              "count": 23,
+              "p95": 116.839,
+              "p99": 234.766
+            },
+            "products": {
+              "count": 23,
+              "p95": 27.752,
+              "p99": 72.888
+            },
+            "orders": {
+              "count": 23,
+              "p95": 51.086,
+              "p99": 153.085
+            },
+            "inventory": {
+              "count": 22,
+              "p95": 23.89,
+              "p99": 32.552
+            },
+            "dashboard": {
+              "count": 22,
+              "p95": 138.023,
+              "p99": 138.214
+            },
+            "crm": {
+              "count": 15,
+              "p95": 108.001,
+              "p99": 108.001
+            },
+            "stock": {
+              "count": 8,
+              "p95": 67.243,
+              "p99": 67.243
+            },
+            "other": {
+              "count": 7,
+              "p95": 29.789,
+              "p99": 29.789
+            },
+            "refund": {
+              "count": 7,
+              "p95": 178.584,
+              "p99": 178.584
+            }
+          },
+          "ledger": {
+            "orders": 23,
+            "keys": 23,
+            "refunds": 7
+          },
+          "stocks": 8,
+          "refunds": 7,
+          "findings": 0,
+          "durable": {
+            "events": 68,
+            "consumed": 68,
+            "sales": 23,
+            "refunds": 7,
+            "stock": 38,
+            "p95": 228
+          },
+          "localEvents": {
+            "count": 23,
+            "p95": 115.81,
+            "p99": 232.925
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.997979797979798,
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "baseline10u",
+        "code": 0,
+        "samples": 186,
+        "avg": 7.8,
+        "peak": 17,
+        "free": 31.04
+      },
+      "results": [
+        {
+          "stage": "baseline",
+          "vus": 10,
+          "elapsed": 181.9907238,
+          "issued": 897,
+          "overall": {
+            "count": 897,
+            "p95": 78.522,
+            "p99": 105.53
+          },
+          "byRoute": {
+            "checkout": {
+              "count": 135,
+              "p95": 60.965,
+              "p99": 93.879
+            },
+            "products": {
+              "count": 135,
+              "p95": 28.856,
+              "p99": 39.409
+            },
+            "orders": {
+              "count": 135,
+              "p95": 58.823,
+              "p99": 105.53
+            },
+            "inventory": {
+              "count": 134,
+              "p95": 27.454,
+              "p99": 35.028
+            },
+            "dashboard": {
+              "count": 134,
+              "p95": 103.447,
+              "p99": 139.142
+            },
+            "crm": {
+              "count": 89,
+              "p95": 39.342,
+              "p99": 113.56
+            },
+            "stock": {
+              "count": 45,
+              "p95": 37.142,
+              "p99": 61.144
+            },
+            "other": {
+              "count": 45,
+              "p95": 25.018,
+              "p99": 28.918
+            },
+            "refund": {
+              "count": 45,
+              "p95": 69.795,
+              "p99": 102.037
+            }
+          },
+          "ledger": {
+            "orders": 135,
+            "keys": 135,
+            "refunds": 45
+          },
+          "stocks": 45,
+          "refunds": 45,
+          "findings": 0,
+          "durable": {
+            "events": 405,
+            "consumed": 405,
+            "sales": 135,
+            "refunds": 45,
+            "stock": 225,
+            "p95": 209
+          },
+          "localEvents": {
+            "count": 135,
+            "p95": 60.391,
+            "p99": 93.281
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9997827031725337,
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "load10u",
+        "code": 0,
+        "samples": 304,
+        "avg": 8.8,
+        "peak": 19.1,
+        "free": 32.24
+      },
+      "results": [
+        {
+          "stage": "load",
+          "vus": 25,
+          "elapsed": 301.8116706,
+          "issued": 3735,
+          "overall": {
+            "count": 3735,
+            "p95": 127.542,
+            "p99": 157.232
+          },
+          "byRoute": {
+            "checkout": {
+              "count": 560,
+              "p95": 66.177,
+              "p99": 92.591
+            },
+            "inventory": {
+              "count": 560,
+              "p95": 38.49,
+              "p99": 47.03
+            },
+            "products": {
+              "count": 561,
+              "p95": 39.762,
+              "p99": 63.42
+            },
+            "orders": {
+              "count": 560,
+              "p95": 60.18,
+              "p99": 79.783
+            },
+            "crm": {
+              "count": 373,
+              "p95": 49.148,
+              "p99": 74.389
+            },
+            "stock": {
+              "count": 187,
+              "p95": 52.821,
+              "p99": 67.985
+            },
+            "dashboard": {
+              "count": 560,
+              "p95": 161.148,
+              "p99": 202.367
+            },
+            "other": {
+              "count": 187,
+              "p95": 33.251,
+              "p99": 48.305
+            },
+            "refund": {
+              "count": 187,
+              "p95": 82.221,
+              "p99": 165.957
+            }
+          },
+          "ledger": {
+            "orders": 560,
+            "keys": 560,
+            "refunds": 187
+          },
+          "stocks": 187,
+          "refunds": 187,
+          "findings": 0,
+          "durable": {
+            "events": 1681,
+            "consumed": 1681,
+            "sales": 560,
+            "refunds": 187,
+            "stock": 934,
+            "p95": 212
+          },
+          "localEvents": {
+            "count": 560,
+            "p95": 65.709,
+            "p99": 91.943
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9995221598375343,
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "stress10u",
+        "code": 0,
+        "samples": 302,
+        "avg": 11.1,
+        "peak": 24,
+        "free": 32.05
+      },
+      "results": [
+        {
+          "stage": "stress",
+          "vus": 50,
+          "elapsed": 301.9901661,
+          "issued": 7474,
+          "overall": {
+            "count": 7474,
+            "p95": 224.694,
+            "p99": 302.86
+          },
+          "byRoute": {
+            "products": {
+              "count": 1121,
+              "p95": 108.683,
+              "p99": 151.838
+            },
+            "dashboard": {
+              "count": 1121,
+              "p95": 300.474,
+              "p99": 358.654
+            },
+            "stock": {
+              "count": 374,
+              "p95": 137.49,
+              "p99": 199.024
+            },
+            "orders": {
+              "count": 1121,
+              "p95": 131.312,
+              "p99": 192.53
+            },
+            "checkout": {
+              "count": 1121,
+              "p95": 127.831,
+              "p99": 274.976
+            },
+            "inventory": {
+              "count": 1121,
+              "p95": 71.984,
+              "p99": 120.664
+            },
+            "other": {
+              "count": 374,
+              "p95": 85.753,
+              "p99": 125.662
+            },
+            "crm": {
+              "count": 747,
+              "p95": 120.755,
+              "p99": 154.895
+            },
+            "refund": {
+              "count": 374,
+              "p95": 123.46,
+              "p99": 281.394
+            }
+          },
+          "ledger": {
+            "orders": 1121,
+            "keys": 1121,
+            "refunds": 374
+          },
+          "stocks": 374,
+          "refunds": 374,
+          "findings": 0,
+          "durable": {
+            "events": 3364,
+            "consumed": 3364,
+            "sales": 1121,
+            "refunds": 374,
+            "stock": 1869,
+            "p95": 230
+          },
+          "localEvents": {
+            "count": 1121,
+            "p95": 123.815,
+            "p99": 271.484
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9997753602259234,
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "spike10v",
+        "code": 0,
+        "samples": 68,
+        "avg": 17.3,
+        "peak": 27.5,
+        "free": 32.2
+      },
+      "results": [
+        {
+          "stage": "spike",
+          "vus": 100,
+          "elapsed": 61.96718,
+          "issued": 2992,
+          "overall": {
+            "count": 2992,
+            "p95": 151.826,
+            "p99": 170.234
+          },
+          "byRoute": {
+            "products": {
+              "count": 449,
+              "p95": 27.812,
+              "p99": 57.966
+            },
+            "orders": {
+              "count": 449,
+              "p95": 52.306,
+              "p99": 74.365
+            },
+            "dashboard": {
+              "count": 448,
+              "p95": 170.09,
+              "p99": 205.124
+            },
+            "inventory": {
+              "count": 449,
+              "p95": 25.819,
+              "p99": 36.692
+            },
+            "crm": {
+              "count": 299,
+              "p95": 42.988,
+              "p99": 66.835
+            },
+            "other": {
+              "count": 150,
+              "p95": 26.305,
+              "p99": 29.775
+            },
+            "checkout": {
+              "count": 449,
+              "p95": 57.257,
+              "p99": 144.599
+            },
+            "stock": {
+              "count": 150,
+              "p95": 40.801,
+              "p99": 71.102
+            },
+            "refund": {
+              "count": 149,
+              "p95": 58.474,
+              "p99": 69.955
+            }
+          },
+          "ledger": {
+            "orders": 449,
+            "keys": 449,
+            "refunds": 149
+          },
+          "stocks": 150,
+          "refunds": 149,
+          "findings": 0,
+          "durable": {
+            "events": 1346,
+            "consumed": 1346,
+            "sales": 449,
+            "refunds": 149,
+            "stock": 748,
+            "p95": 210
+          },
+          "localEvents": {
+            "count": 449,
+            "p95": 56.77,
+            "p99": 142.591
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9993445846305096,
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "soak10v",
+        "code": 0,
+        "samples": 1791,
+        "avg": 10.1,
+        "peak": 29.1,
+        "free": 32.1
+      },
+      "results": [
+        {
+          "stage": "soak",
+          "vus": 20,
+          "elapsed": 1801.9624377999999,
+          "issued": 17931,
+          "overall": {
+            "count": 17931,
+            "p95": 191.259,
+            "p99": 209.327
+          },
+          "byRoute": {
+            "checkout": {
+              "count": 2690,
+              "p95": 61.034,
+              "p99": 111.128
+            },
+            "products": {
+              "count": 2690,
+              "p95": 31.336,
+              "p99": 41.426
+            },
+            "orders": {
+              "count": 2690,
+              "p95": 51.668,
+              "p99": 70.536
+            },
+            "inventory": {
+              "count": 2689,
+              "p95": 33.126,
+              "p99": 49.261
+            },
+            "crm": {
+              "count": 1793,
+              "p95": 44.088,
+              "p99": 75.232
+            },
+            "dashboard": {
+              "count": 2689,
+              "p95": 212.132,
+              "p99": 237.715
+            },
+            "stock": {
+              "count": 897,
+              "p95": 42.283,
+              "p99": 56.696
+            },
+            "other": {
+              "count": 897,
+              "p95": 28.043,
+              "p99": 37.017
+            },
+            "refund": {
+              "count": 896,
+              "p95": 69.074,
+              "p99": 120.394
+            }
+          },
+          "ledger": {
+            "orders": 2690,
+            "keys": 2690,
+            "refunds": 896
+          },
+          "stocks": 897,
+          "refunds": 896,
+          "findings": 0,
+          "durable": {
+            "events": 8069,
+            "consumed": 8069,
+            "sales": 2690,
+            "refunds": 896,
+            "stock": 4483,
+            "p95": 209
+          },
+          "localEvents": {
+            "count": 2690,
+            "p95": 60.414,
+            "p99": 110.545
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9999385061924264,
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "recovery10v",
+        "code": 0,
+        "samples": 306,
+        "avg": 10.1,
+        "peak": 21.4,
+        "free": 32.26
+      },
+      "results": [
+        {
+          "stage": "recovery",
+          "vus": 20,
+          "elapsed": 301.9964456,
+          "issued": 2992,
+          "overall": {
+            "count": 2992,
+            "p95": 215.711,
+            "p99": 227.077
+          },
+          "byRoute": {
+            "checkout": {
+              "count": 449,
+              "p95": 50.852,
+              "p99": 75.721
+            },
+            "products": {
+              "count": 449,
+              "p95": 24.769,
+              "p99": 29.467
+            },
+            "orders": {
+              "count": 449,
+              "p95": 52.027,
+              "p99": 61.81
+            },
+            "inventory": {
+              "count": 449,
+              "p95": 24.713,
+              "p99": 30.086
+            },
+            "crm": {
+              "count": 299,
+              "p95": 39.418,
+              "p99": 48.489
+            },
+            "dashboard": {
+              "count": 448,
+              "p95": 230.732,
+              "p99": 262.918
+            },
+            "stock": {
+              "count": 150,
+              "p95": 36.108,
+              "p99": 43.099
+            },
+            "other": {
+              "count": 150,
+              "p95": 25.717,
+              "p99": 29.766
+            },
+            "refund": {
+              "count": 149,
+              "p95": 49.221,
+              "p99": 88.871
+            }
+          },
+          "ledger": {
+            "orders": 449,
+            "keys": 449,
+            "refunds": 149
+          },
+          "stocks": 150,
+          "refunds": 149,
+          "findings": 0,
+          "durable": {
+            "events": 1346,
+            "consumed": 1346,
+            "sales": 449,
+            "refunds": 149,
+            "stock": 748,
+            "p95": 209
+          },
+          "localEvents": {
+            "count": 449,
+            "p95": 50.274,
+            "p99": 75.302
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 1,
+          "recovery": {
+            "connectionRetired": true,
+            "nextReadMs": 5.17
+          },
+          "failures": [],
+          "checks": {
+            "errors": true,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "monitor": {
+        "name": "load10r",
+        "code": 1,
+        "samples": 244,
+        "avg": 22.8,
+        "peak": 92.5,
+        "free": 28.72
+      },
+      "results": [
+        {
+          "stage": "load",
+          "vus": 25,
+          "elapsed": 237.20602609999997,
+          "issued": 2922,
+          "overall": {
+            "count": 2922,
+            "p95": 227.199,
+            "p99": 304.62
+          },
+          "byRoute": {
+            "products": {
+              "count": 439,
+              "p95": 34,
+              "p99": 172.626
+            },
+            "checkout": {
+              "count": 439,
+              "p95": 72.32,
+              "p99": 268.627
+            },
+            "inventory": {
+              "count": 438,
+              "p95": 29.641,
+              "p99": 142.508
+            },
+            "orders": {
+              "count": 438,
+              "p95": 62.166,
+              "p99": 168.108
+            },
+            "crm": {
+              "count": 292,
+              "p95": 51.801,
+              "p99": 217.964
+            },
+            "dashboard": {
+              "count": 438,
+              "p95": 273.955,
+              "p99": 361.524
+            },
+            "stock": {
+              "count": 146,
+              "p95": 38.513,
+              "p99": 89.29
+            },
+            "other": {
+              "count": 146,
+              "p95": 30.658,
+              "p99": 38.564
+            },
+            "refund": {
+              "count": 146,
+              "p95": 57.466,
+              "p99": 140.467
+            }
+          },
+          "ledger": {
+            "orders": 439,
+            "keys": 439,
+            "refunds": 146
+          },
+          "stocks": 146,
+          "refunds": 146,
+          "findings": 0,
+          "durable": {
+            "events": 1316,
+            "consumed": 1316,
+            "sales": 439,
+            "refunds": 146,
+            "stock": 731,
+            "p95": 212
+          },
+          "localEvents": {
+            "count": 439,
+            "p95": 69.258,
+            "p99": 264.72
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9955725190839695,
+          "failures": [
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 undefined"
+            },
+            {
+              "route": "crm",
+              "message": "crm/profile 503 undefined"
+            },
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 undefined"
+            },
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 undefined"
+            },
+            {
+              "route": "crm",
+              "message": "crm/profile 503 undefined"
+            },
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 undefined"
+            }
+          ],
+          "checks": {
+            "errors": false,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "load10s",
+        "code": 1,
+        "samples": 76,
+        "avg": 47,
+        "peak": 99.3,
+        "free": 20.92
+      },
+      "results": [
+        {
+          "stage": "load",
+          "vus": 25,
+          "elapsed": 69.9358879,
+          "issued": 825,
+          "overall": {
+            "count": 825,
+            "p95": 733.699,
+            "p99": 2456.386
+          },
+          "byRoute": {
+            "checkout": {
+              "count": 124,
+              "p95": 806.455,
+              "p99": 2418.533
+            },
+            "products": {
+              "count": 124,
+              "p95": 560.026,
+              "p99": 2515.137
+            },
+            "inventory": {
+              "count": 124,
+              "p95": 391.376,
+              "p99": 2205.651
+            },
+            "orders": {
+              "count": 124,
+              "p95": 753.824,
+              "p99": 2456.386
+            },
+            "crm": {
+              "count": 82,
+              "p95": 297.87,
+              "p99": 2478.596
+            },
+            "dashboard": {
+              "count": 124,
+              "p95": 869.913,
+              "p99": 3647.282
+            },
+            "stock": {
+              "count": 41,
+              "p95": 420.728,
+              "p99": 2446.243
+            },
+            "other": {
+              "count": 41,
+              "p95": 485.584,
+              "p99": 2221.383
+            },
+            "refund": {
+              "count": 41,
+              "p95": 790.045,
+              "p99": 2318.94
+            }
+          },
+          "ledger": {
+            "orders": 124,
+            "keys": 124,
+            "refunds": 41
+          },
+          "stocks": 41,
+          "refunds": 41,
+          "findings": 0,
+          "durable": {
+            "events": 371,
+            "consumed": 371,
+            "sales": 124,
+            "refunds": 41,
+            "stock": 206,
+            "p95": 322
+          },
+          "localEvents": {
+            "count": 124,
+            "p95": 799.712,
+            "p99": 2417.553
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.9773533424283766,
+          "failures": [
+            {
+              "route": "other",
+              "message": "customers 500 undefined"
+            },
+            {
+              "route": "crm",
+              "message": "crm/profile 500 undefined"
+            },
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 undefined"
+            }
+          ],
+          "checks": {
+            "errors": false,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": true,
+            "durable": true,
+            "localEvents": true,
+            "latency": false
+          }
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "spike10u",
+        "code": 1,
+        "samples": 10,
+        "avg": 12.3,
+        "peak": 17.6,
+        "free": 32.4
+      },
+      "results": [
+        {
+          "stage": "spike",
+          "vus": 100,
+          "elapsed": 3.7378146,
+          "issued": 87,
+          "overall": {
+            "count": 87,
+            "p95": 1450.88,
+            "p99": 1872.356
+          },
+          "byRoute": {
+            "dashboard": {
+              "count": 13,
+              "p95": 948.666,
+              "p99": 948.666
+            },
+            "inventory": {
+              "count": 13,
+              "p95": 696.452,
+              "p99": 696.452
+            },
+            "checkout": {
+              "count": 13,
+              "p95": 1872.356,
+              "p99": 1872.356
+            },
+            "stock": {
+              "count": 4,
+              "p95": 1580.13,
+              "p99": 1580.13
+            },
+            "other": {
+              "count": 4,
+              "p95": 778.336,
+              "p99": 778.336
+            },
+            "products": {
+              "count": 14,
+              "p95": 1022.387,
+              "p99": 1022.387
+            },
+            "orders": {
+              "count": 13,
+              "p95": 1013.044,
+              "p99": 1013.044
+            },
+            "crm": {
+              "count": 9,
+              "p95": 935.114,
+              "p99": 935.114
+            },
+            "refund": {
+              "count": 4,
+              "p95": 1554.034,
+              "p99": 1554.034
+            }
+          },
+          "ledger": {
+            "orders": 13,
+            "keys": 13,
+            "refunds": 4
+          },
+          "stocks": 4,
+          "refunds": 4,
+          "findings": 0,
+          "durable": {
+            "events": 38,
+            "consumed": 38,
+            "sales": 13,
+            "refunds": 4,
+            "stock": 21,
+            "p95": 1104
+          },
+          "localEvents": {
+            "count": 13,
+            "p95": 1852.348,
+            "p99": 1852.348
+          },
+          "cacheHits": 29,
+          "poolWaitBelow50": 0.2366412213740458,
+          "failures": [
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 SERVICE_UNAVAILABLE"
+            },
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 SERVICE_UNAVAILABLE"
+            },
+            {
+              "route": "crm",
+              "message": "crm/profile 503 SERVICE_UNAVAILABLE"
+            },
+            {
+              "route": "crm",
+              "message": "crm/profile 503 SERVICE_UNAVAILABLE"
+            },
+            {
+              "route": "dashboard",
+              "message": "statistics/branch-performance 503 SERVICE_UNAVAILABLE"
+            }
+          ],
+          "checks": {
+            "errors": false,
+            "balanced": true,
+            "unique": true,
+            "cache": true,
+            "pool": false,
+            "durable": true,
+            "localEvents": true,
+            "latency": true
+          }
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "monitor": {
+      "name": "audit10v",
+      "code": 0,
+      "samples": 58,
+      "avg": 13.5,
+      "peak": 21.6,
+      "free": 32.48
+    },
+    "results": [
+      {
+        "branches": 100,
+        "orders": 2012946,
+        "findings": 0,
+        "negative": 0,
+        "duplicate_keys": 0,
+        "ledger_mismatches": 0
+      },
+      {
+        "events": 118625,
+        "delivered": 118625,
+        "consumed": 118625,
+        "mismatches": 0
+      }
+    ]
+  },
+  "scaling": [
+    {
+      "monitor": {
+        "name": "scale09b",
+        "code": 0,
+        "samples": 51,
+        "avg": 40.7,
+        "peak": 99.9,
+        "free": 34.84
+      },
+      "results": [
+        {
+          "replicas": 1,
+          "count": 6586,
+          "p95": 25.26,
+          "p99": 33.61,
+          "rps": 658.12,
+          "cpuPct": [
+            110
+          ],
+          "rssMiB": [
+            408
+          ],
+          "freeGiB": 38.97
+        },
+        {
+          "replicas": 2,
+          "count": 3843,
+          "p95": 88.22,
+          "p99": 250.49,
+          "rps": 380.92,
+          "cpuPct": [
+            56,
+            63
+          ],
+          "rssMiB": [
+            461,
+            286
+          ],
+          "freeGiB": 36.45
+        },
+        {
+          "replicas": 3,
+          "count": 6802,
+          "p95": 47.45,
+          "p99": 63.26,
+          "rps": 679.5,
+          "cpuPct": [
+            62,
+            70,
+            70
+          ],
+          "rssMiB": [
+            283,
+            267,
+            326
+          ],
+          "freeGiB": 35.07
+        },
+        {
+          "checkout": {
+            "count": 30,
+            "p95": 107.71,
+            "p99": 131.1
+          },
+          "reports": 25,
+          "sales": 30,
+          "gain": 1.032,
+          "pools": [
+            {
+              "under50": 54458,
+              "count": 54468,
+              "errors": 0
+            },
+            {
+              "under50": 21208,
+              "count": 21218,
+              "errors": 0
+            },
+            {
+              "under50": 29,
+              "count": 29,
+              "errors": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "monitor": {
+        "name": "scale09c",
+        "code": 0,
+        "samples": 45,
+        "avg": 31,
+        "peak": 55.4,
+        "free": 35.01
+      },
+      "results": [
+        {
+          "replicas": 1,
+          "count": 7442,
+          "p95": 21.79,
+          "p99": 27.87,
+          "rps": 743.21,
+          "cpuPct": [
+            110
+          ],
+          "rssMiB": [
+            439
+          ],
+          "freeGiB": 36
+        },
+        {
+          "replicas": 2,
+          "count": 12993,
+          "p95": 15.34,
+          "p99": 19.39,
+          "rps": 1298.63,
+          "cpuPct": [
+            101,
+            109
+          ],
+          "rssMiB": [
+            441,
+            446
+          ],
+          "freeGiB": 35.68
+        },
+        {
+          "replicas": 3,
+          "count": 15951,
+          "p95": 12.47,
+          "p99": 16.3,
+          "rps": 1594.48,
+          "cpuPct": [
+            92,
+            100,
+            106
+          ],
+          "rssMiB": [
+            440,
+            441,
+            413
+          ],
+          "freeGiB": 35.18
+        },
+        {
+          "checkout": {
+            "count": 30,
+            "p95": 97.79,
+            "p99": 106.58
+          },
+          "reports": 21,
+          "sales": 30,
+          "gain": 2.145,
+          "pools": [
+            {
+              "under50": 96859,
+              "count": 96868,
+              "errors": 0
+            },
+            {
+              "under50": 59333,
+              "count": 59343,
+              "errors": 0
+            },
+            {
+              "under50": 24,
+              "count": 25,
+              "errors": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

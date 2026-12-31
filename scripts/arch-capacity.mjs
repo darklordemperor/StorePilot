@@ -63,6 +63,10 @@ const app = (
 ).createNestApplication({ logger: false });
 app.setGlobalPrefix('api');
 app.useGlobalPipes(apiValidation);
+const { ApiExceptionFilter } = require('./dist/src/common/filters/api-exception.filter.js');
+app.useGlobalFilters(new ApiExceptionFilter());
+const { RequestBudget } = require('./dist/src/common/scale/resilience.js');
+app.useGlobalGuards(new RequestBudget(app.get(PrismaService).poolLimit));
 await pg.connect();
 try {
   await app.listen(0, '127.0.0.1');

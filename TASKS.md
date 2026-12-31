@@ -1006,7 +1006,7 @@ BI2 preserves the original BI-01 to BI-10 sales analytics history. Each number m
 
 ## Advanced Backend Architecture & Infrastructure Optimization (ARCH)
 
-MKT remains on hold. ARCH-01 through ARCH-04 passed locally. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
+MKT remains on hold. ARCH-01 through ARCH-10 passed their local checks. Unchecked gates remain targets. Keep Prisma 7.7.0. Reuse existing PERF, OBS, INFRA, SEC and QUAL checks. Document a baseline, a matching retest, limitations, changed files and CI evidence per task. Keep commits separate.
 
 Run suites serially against disposable test data. Sample host CPU and available RAM every second. Wait for 10 seconds below 45% CPU with over 12 GiB free before each suite. Stop on five consecutive samples at or above 85% CPU or any sample below 8 GiB free. Ramp gradually, preflight disk and move oversized tests to a suitable runner. Never mark an unrun gate as passed.
 
@@ -1078,7 +1078,7 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [Replica measurements and drain](docs/performance/arch-05-10.md). 743.21 to 1594.48 requests/s, checkout P95 97.79 ms with reporting. Compose validated separately.
 
-### [ ] ARCH-10 — Capacity planning and architecture validation (P0, Very high)
+### [x] ARCH-10 — Capacity planning and architecture validation (P0, Very high)
 
 - Target 100 stores, 250,000 customers, 2M orders, 5M items, 5M stock movements, 100k jobs and 100k outbox events. Baseline against the smaller 100-store, 100k-customer, 1M-order fixture and compare changes at equal scale.
 - Mix: 30% products and inventory, 15% dashboards, 15% order reads, 15% checkout, 10% CRM and analytics, 5% stock writes, 5% refunds and 5% other.
@@ -1088,4 +1088,4 @@ Run suites serially against disposable test data. Sample host CPU and available 
 
 - [x] [Fixture counts, matched comparisons, serial stages, reconciliation and limitations](docs/performance/arch-10.md). [Route metrics](docs/performance/arch-10-runs.json). Load P95 fell from 798.824 to 57.539 ms. Stress and soak P95 were 62.728 and 61.170 ms.
 - [x] 36,170 accepted-stage requests, zero unexpected errors, pool P95 within 50 ms, 96.67% repeated-read hits. All 100 branches reconciled. Store isolation passed. New module line coverage 100%, duplication 0.43%.
-- [ ] ARCH-07 dependency remains open. Exercise 100k durable outbox events, verify delivery P95 below two seconds and reconcile committed events after recovery. Local notifications alone cannot establish durability.
+- [x] [Durable replay and excluded attempts](docs/performance/arch-10.md#durable-replay-on-31-december-2026). 36,171 requests, zero errors across accepted runs. Load/stress/soak P95 127.542/224.694/191.259 ms. Spike required separate PostgreSQL CPU capacity. Durable P95 ≤230 ms. All 118,625 committed events reconciled, including the 100k burst. New modules ≥97.05% lines, CPD 0.42%. [Revision-specific CI](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml) must pass for the pushed commit.
