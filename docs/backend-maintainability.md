@@ -174,3 +174,9 @@ ProductsService fell from 517 to 356 lines. importCatalog fell from 135 to 25 li
 The regression test first failed because a row with two issues reduced validCount twice (0 instead of 1). Each invalid row now contributes one error with all its issues. The frontend reads message and provides Thai and English duplicate explanations. SKU comparisons ignore case. Barcode matching is exact after trimming. A dry run or any duplicate returns before writes. With a clean batch, categories, products and opening balances share one transaction. The HTTP regression checks zero products after preview, successful barcode persistence, and zero partial inserts when a valid row accompanies two collisions. The focused products run passed 11 tests.
 
 The request limit remains 1–500 rows. The 1,000 and 10,000 row previews below are respectively 2 and 20 serial requests at the service layer. Duplicate detection inside a file applies within one batch. There is no atomicity across requests and no claim about write throughput.
+
+### BEQ-09 Authentication
+
+AuthService fell from 590 to 99 lines. The same Nest constructor and public methods delegate to four collaborators. AuthCredentials owns registration, sign-in and password change. AuthFactors owns TOTP setup, verification and recovery codes. AuthProfile scopes public fields and avatar changes. AuthSessions owns signing, rotation, family locks, expiry, logout and revocation. The 30-second replacement grace period, 15-minute access token and seven-day refresh window are unchanged.
+
+Public signup still sets STAFF explicitly. Login and refresh use the existing field allowlist for output and keep passwordHash internal. Changing a password terminates prior sessions and deletes reset tokens before issuing new credentials. The focused auth and users run passed 57 tests. The linked branch workflow runs the separate security suite and its negative fixture.

@@ -1165,7 +1165,7 @@ Separate creating, receiving, cancelling, weighted costs, reorder generation and
 Separate CSV parsing, normalization, duplicate checks, persistence, images and price history.
 - Acceptance requires row-level errors, duplicate SKU/barcode cases, a write-free dry run, unchanged transaction behavior and benchmarks at 1,000 and 10,000 rows where supported. Document enforced limits.
 
-### [ ] BEQ-09 — Authentication and session separation (P0, Very high)
+### [x] BEQ-09 — Authentication and session separation (P0, Very high)
 Isolate login, registration, token rotation, MFA/recovery, password handling, profile and session lifecycle.
 - Acceptance requires working rotation, logout and revocation, STAFF-only public registration, no passwordHash exposure and a passing security regression suite.
 
