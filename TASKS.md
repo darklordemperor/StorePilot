@@ -1124,3 +1124,75 @@ Partition translations by domain while preserving t(), TranslationKey and langua
 
 ### [x] FEQ-10 — CI and developer onboarding (P1)
 Compare against FEQ-01 and document justified exceptions for files over 500 lines, components over 200 and hooks over 150. Add reviewed regression checks, ownership guidance and a worked change spanning UI, API, tests and cache. Require green CI and browser journeys.
+
+## Backend Code Quality & Maintainability (BEQ)
+
+Track work against [the backend maintenance guide](docs/backend-maintainability.md). Preserve the API, Prisma 7.7.0 and transaction semantics. Run local checks serially against an isolated test database and sample host CPU and available RAM. Size thresholds are review signals with documented exceptions.
+
+### Phase 1 — Foundation
+
+### [x] BEQ-01 — Backend readability and complexity audit (P0, Medium)
+Inventory production TypeScript by module, file, class, function and constructor. Measure length, complexity, nesting, dependency count, duplication, type safety and baseline coverage.
+- Acceptance requires a repeatable command, JSON and Markdown, the top 20 ranked hotspots, exclusions, metric definitions and a pinned baseline for BEQ-15.
+
+### [ ] BEQ-02 — Module boundaries and dependency direction (P0, High)
+Map feature dependencies and public entry points. Review cross-module imports, cycles and Prisma access in controllers.
+- Acceptance requires a dependency diagram, documented exceptions, no unmanaged cycles and positive and negative fixtures enforced by the existing boundary check.
+
+### [ ] BEQ-03 — Naming, folder structure and coding conventions (P1, Medium)
+Clarify service, query, helper, mapper, type, constant and boolean names. Apply a consistent feature-first layout in the pilot modules without altering public contracts.
+- Acceptance requires before/after examples, conventions for future modules, passing imports and boundaries and unchanged OpenAPI.
+
+### [ ] BEQ-04 — Business logic characterization tests (P0, High)
+Capture sales, inventory, purchase receiving, payment/refund, authentication/session, RBAC and tenant isolation before larger refactors.
+- Acceptance requires a behavior matrix linked to executable happy, failure and edge cases, observed database side effects and repeatable checks on an isolated PostgreSQL fixture before and after changes.
+
+### Phase 2 — Business workflows
+
+### [ ] BEQ-05 — Sales order lifecycle and state transitions (P0, Very high)
+Separate draft edits, completion, cancellation and refunds from orchestration. Preserve retry keys, payment, stock and loyalty effects.
+- Acceptance requires a tested transition matrix, unchanged data on invalid transitions, no duplicate deductions or refunds, green concurrency tests and a target of 80 lines for update with reviewed exceptions.
+
+### [ ] BEQ-06 — Inventory domain service decomposition (P0, Very high)
+Extract availability, movement validation, batch aggregation, transfer, reconciliation and receiving rules behind InventoryDomainService.
+- Acceptance requires all mutations through the existing transactional entry point, nonnegative stock, append-only movements, rollback and concurrent sale/transfer/adjustment tests, plus pure rule tests.
+
+### [ ] BEQ-07 — Purchasing and supplier logic separation (P0, High)
+Separate creating, receiving, cancelling, weighted costs, reorder generation and supplier scoring.
+- Acceptance requires partial/full delivery, over-receipt rejection and retry tests, exact decimal cost expectations, and equivalent supplier scores independent of receiving.
+
+### [ ] BEQ-08 — Product catalog and bulk import (P1, High)
+Separate CSV parsing, normalization, duplicate checks, persistence, images and price history.
+- Acceptance requires row-level errors, duplicate SKU/barcode cases, a write-free dry run, unchanged transaction behavior and benchmarks at 1,000 and 10,000 rows where supported. Document enforced limits.
+
+### [ ] BEQ-09 — Authentication and session separation (P0, Very high)
+Isolate login, registration, token rotation, MFA/recovery, password handling, profile and session lifecycle.
+- Acceptance requires working rotation, logout and revocation, STAFF-only public registration, no passwordHash exposure and a passing security regression suite.
+
+### [ ] BEQ-10 — Analytics and reporting decomposition (P1, High)
+Split executive, alert, inventory valuation, staff, branch and finance reports into query, calculation and mapping responsibilities.
+- Acceptance requires a simpler getBranchPerformance, decimal/timezone/range tests, equivalent baseline outputs and query/latency comparisons against agreed budgets.
+
+### Phase 3 — Shared logic
+
+### [ ] BEQ-11 — Money, date and quantity rules (P0, Medium)
+Share equivalent decimal rounding, tax, discount, percentage, quantity and business-date rules. Keep distinct business policies separate.
+- Acceptance requires Decimal-safe computation and tests for rounding boundaries, zeroes, leap days and time zone boundaries.
+
+### [ ] BEQ-12 — Error handling and domain validation (P1, Medium)
+Distinguish DTO validation, business rules, persistence errors and public exceptions.
+- Acceptance requires a code catalog, unchanged error envelope and frontend compatibility, no database internals in responses and negative cases for critical endpoints.
+
+### [ ] BEQ-13 — Transaction, event and side-effect readability (P0, Very high)
+Trace locking, retry receipts, durable events, cache, jobs and external calls through ARCH-03, ARCH-04 and ARCH-07.
+- Acceptance requires sequence diagrams, clear transaction boundaries, no unnecessary external calls inside transactions, rollback and retry safety and passing ARCH regressions.
+
+### [ ] BEQ-14 — Test quality and reusable fixtures (P1, Medium)
+Improve data builders, Prisma mocks, authentication fixtures, setup and arrange/act/assert naming.
+- Acceptance requires isolated, independently runnable suites, less repeated setup, no shared mutable state, maintained coverage, green mutation checks and three successive critical runs.
+
+### Phase 4 — Long-term assurance
+
+### [ ] BEQ-15 — Maintainability CI gate and developer onboarding (P1, High)
+Compare BEQ-01 metrics and enforce complexity, dependency and size budgets with reviewed exceptions. Provide onboarding from DTO through tests and diagrams for sales, inventory and purchasing.
+- Acceptance requires reviewed before/after reports, regression fixtures, verify, API and browser journeys and green Actions on the latest SHA. Review targets are at most one file above 500 lines, two methods above 100, maximum method length 100, complexity 15 and nesting 4. Track whole-project duplication at or below 0.5%, preserve critical coverage and document any exceptions. No breaking contracts or business regressions.

@@ -1,0 +1,247 @@
+{
+  "revision": "e8f610e",
+  "counts": {
+    "files": 276,
+    "lines": 26023,
+    "classes": 255,
+    "functions": 1579,
+    "filesOver500": 5,
+    "namedOver100": 11,
+    "complexityOver15": 9,
+    "nestingOver4": 2,
+    "constructorsOver5": 0,
+    "explicitAny": 0,
+    "assertions": 83
+  },
+  "top": [
+    {
+      "path": "supply/health.ts",
+      "name": "health",
+      "start": 64,
+      "lines": 42,
+      "complexity": 20,
+      "nesting": 3
+    },
+    {
+      "path": "supply/planning.ts",
+      "name": "analyze",
+      "start": 43,
+      "lines": 88,
+      "complexity": 19,
+      "nesting": 2
+    },
+    {
+      "path": "metrics/rum.ts",
+      "name": "record",
+      "start": 28,
+      "lines": 24,
+      "complexity": 19,
+      "nesting": 1
+    },
+    {
+      "path": "sales-orders/sales-orders.service.ts",
+      "name": "(callback)",
+      "start": 319,
+      "lines": 119,
+      "complexity": 18,
+      "nesting": 5
+    },
+    {
+      "path": "gift-cards/gift-cards.service.ts",
+      "name": "(callback)",
+      "start": 116,
+      "lines": 67,
+      "complexity": 18,
+      "nesting": 3
+    },
+    {
+      "path": "common/image-upload.util.ts",
+      "name": "validateAndStoreImage",
+      "start": 142,
+      "lines": 96,
+      "complexity": 17,
+      "nesting": 1
+    },
+    {
+      "path": "supply/lead.ts",
+      "name": "leadProfile",
+      "start": 20,
+      "lines": 62,
+      "complexity": 16,
+      "nesting": 3
+    },
+    {
+      "path": "common/filters/api-error-log.ts",
+      "name": "readRecent",
+      "start": 64,
+      "lines": 45,
+      "complexity": 16,
+      "nesting": 3
+    },
+    {
+      "path": "common/mutation-receipt.ts",
+      "name": "tenant",
+      "start": 21,
+      "lines": 57,
+      "complexity": 16,
+      "nesting": 2
+    },
+    {
+      "path": "cash-shifts/shift-totals.ts",
+      "name": "calculateShiftTotals",
+      "start": 65,
+      "lines": 99,
+      "complexity": 15,
+      "nesting": 5
+    },
+    {
+      "path": "common/scale/shared-cache.ts",
+      "name": "read",
+      "start": 52,
+      "lines": 84,
+      "complexity": 15,
+      "nesting": 2
+    },
+    {
+      "path": "products/products.service.ts",
+      "name": "update",
+      "start": 243,
+      "lines": 53,
+      "complexity": 15,
+      "nesting": 2
+    },
+    {
+      "path": "activity/activity.service.ts",
+      "name": "findAll",
+      "start": 20,
+      "lines": 72,
+      "complexity": 15,
+      "nesting": 1
+    },
+    {
+      "path": "purchasing/purchase-orders.service.ts",
+      "name": "supplierScorecard",
+      "start": 503,
+      "lines": 101,
+      "complexity": 14,
+      "nesting": 3
+    },
+    {
+      "path": "statistics/statistics.service.ts",
+      "name": "staffPerformance",
+      "start": 612,
+      "lines": 96,
+      "complexity": 14,
+      "nesting": 2
+    },
+    {
+      "path": "statistics/backtest.ts",
+      "name": "backtest",
+      "start": 43,
+      "lines": 44,
+      "complexity": 14,
+      "nesting": 2
+    },
+    {
+      "path": "promo-codes/promo-codes.service.ts",
+      "name": "update",
+      "start": 139,
+      "lines": 51,
+      "complexity": 14,
+      "nesting": 1
+    },
+    {
+      "path": "common/filters/api-exception.filter.ts",
+      "name": "catch",
+      "start": 31,
+      "lines": 50,
+      "complexity": 14,
+      "nesting": 1
+    },
+    {
+      "path": "sales-orders/edit-sale-draft.ts",
+      "name": "editSaleDraft",
+      "start": 15,
+      "lines": 120,
+      "complexity": 13,
+      "nesting": 2
+    },
+    {
+      "path": "purchasing/purchase-orders.service.ts",
+      "name": "(callback)",
+      "start": 180,
+      "lines": 103,
+      "complexity": 13,
+      "nesting": 2
+    }
+  ],
+  "duplication": {
+    "clones": 10,
+    "duplicatedLines": 199,
+    "duplicatedTokens": 769,
+    "lines": 25489,
+    "newClones": 0,
+    "newDuplicatedLines": 0,
+    "percentage": 0.7807289418965043,
+    "percentageTokens": 0.546029041076437,
+    "sources": 230,
+    "tokens": 140835
+  },
+  "coverage": {
+    "lines": {
+      "total": 25426,
+      "covered": 22381,
+      "skipped": 0,
+      "pct": 88.02
+    },
+    "statements": {
+      "total": 25426,
+      "covered": 22381,
+      "skipped": 0,
+      "pct": 88.02
+    },
+    "functions": {
+      "total": 1211,
+      "covered": 1050,
+      "skipped": 0,
+      "pct": 86.7
+    },
+    "branches": {
+      "total": 4246,
+      "covered": 3434,
+      "skipped": 0,
+      "pct": 80.87
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": 100
+    }
+  },
+  "longFiles": [
+    [
+      "auth/auth.service.ts",
+      590
+    ],
+    [
+      "inventory/inventory-domain.service.ts",
+      588
+    ],
+    [
+      "products/products.service.ts",
+      545
+    ],
+    [
+      "purchasing/purchase-orders.service.ts",
+      604
+    ],
+    [
+      "statistics/statistics.service.ts",
+      708
+    ]
+  ],
+  "longConstructors": [
+    "metrics/metrics.service.ts"
+  ]
+}

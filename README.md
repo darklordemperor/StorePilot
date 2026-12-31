@@ -1,5 +1,7 @@
 # StorePilot
 
+For backend changes see the [backend maintenance guide](docs/backend-maintainability.md). Run `npm.cmd run quality:backend` for a fresh inventory, duplication and coverage report.
+
 StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs a role-aware Next.js operations console with a NestJS API, PostgreSQL, Prisma migrations, JWT auth, Swagger docs, seeded demo data, dashboard statistics, and Docker Compose.
 
 For frontend changes, see the [route, API and testing guide](docs/frontend-maintainability.md). Run `node scripts/frontend-readability.mjs` to review the largest modules and functions. Run `npm.cmd run quality:frontend` to enforce reviewed size limits before pushing.
