@@ -1098,7 +1098,7 @@ Work feature by feature. Preserve URLs, public imports, API payloads, permission
 ### [x] FEQ-01 — Readability and complexity baseline (P0)
 Inventory production TypeScript in app, components and lib. Record file and function sizes, direct branch counts, hook state and cache clearing. Acceptance requires a repeatable read-only command, a baseline snapshot, definitions and named priorities.
 
-### [ ] FEQ-02 — Feature-based organization (P0)
+### [x] FEQ-02 — Feature-based organization (P0)
 Pilot route-local organization on Dashboard. Separate chart rendering, controls and summary calculations from fetching. Document dependency direction, where a new feature belongs and testing entry points. Preserve routes and pass import boundaries.
 
 ### [ ] FEQ-03 — Modular API client and types (P0)

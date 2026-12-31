@@ -5,3 +5,7 @@ Start at the App Router URL under nextjsfrontend/app. Follow a route-local compo
 ## FEQ-01 — Measure frontend readability with the TypeScript AST
 
 Before, the review had no repeatable inventory. Run node scripts/frontend-readability.mjs from the repository root. [Baseline](feq-baseline.json) at d2bdcc0 covers 132 files, 26,000 physical lines after trimming trailing whitespace, seven files above 500, 64 direct cache clears including 16 full clears. Counts include TS and TSX in app, components and lib. Function spans include nested text. Direct if, loop, case, catch and ternary counts and useState calls belong to the nearest function. These heuristics do not measure cognitive complexity or follow aliases. Prioritize cash shift state (514-line component), checkout retry handling and the 2,230-line API. Translation partitioning waits for FEQ-09.
+
+## FEQ-02 — Organize dashboard presentation by feature
+
+The 782-line Dashboard page owned controls, chart interaction and metric transformation. The page retains resource loading and composition. Follow _overview/period-controls.tsx for filters, metrics.ts for calculations, cards.tsx and rank-panel.tsx for summaries, and charts.tsx for visual and tabular presentation. The private folder adds no URL. TypeScript passed and the boundary check reported zero violations across 414 files.
