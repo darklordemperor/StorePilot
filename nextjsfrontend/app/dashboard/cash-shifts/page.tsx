@@ -16,6 +16,7 @@ import { api, ApiError } from "@/lib/api";
 import type { Branch, CashShift, CashShiftZReport } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatCurrency, formatDateTime } from "@/lib/dashboard-data";
+import { selectedShiftBranch } from "./shift-branch";
 import { canManage } from "@/lib/roles";
 import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
 
@@ -95,7 +96,7 @@ function CashShifts() {
   const [successKey, setSuccessKey] = useState<"shiftOpenedSuccess" | "shiftClosedSuccess" | "shiftReviewedSuccess" | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const selectedBranchId = branchId || activeBranches[0]?.id || "";
+  const selectedBranchId = selectedShiftBranch(activeBranches, branchId);
 
   async function handleOpenShift(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

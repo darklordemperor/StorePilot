@@ -1104,7 +1104,7 @@ Pilot route-local organization on Dashboard. Separate chart rendering, controls 
 ### [x] FEQ-03 — Modular API client and types (P0)
 Separate transport, query serialization, domain methods and contracts. Keep the public lib/api import and all previous exports. Verify endpoint bodies and type definitions against the baseline and typecheck all consumers. No changes to auth, retries or caching.
 
-### [ ] FEQ-04 — Business logic extraction (P0)
+### [x] FEQ-04 — Business logic extraction (P0)
 Extract sale submission mapping, retry-key reuse and cash shift branch selection as pure functions. Test unchanged retries, changed payload, split payments, missing and stale branch IDs. Require ≥90% line coverage in extracted rules. Backend retains validation and authorization.
 
 ### [ ] FEQ-05 — Component responsibilities (P0)

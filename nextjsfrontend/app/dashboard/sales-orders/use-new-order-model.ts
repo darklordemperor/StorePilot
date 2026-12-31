@@ -18,7 +18,6 @@ import {
   ApiError,
   type Branch,
   type CreateSalesOrderInput,
-  type PaymentMethod,
   type SellableProduct,
   type Store,
 } from "@/lib/api";
@@ -26,30 +25,14 @@ import { createClientReference } from "@/lib/client-reference";
 import { formatCurrency } from "@/lib/dashboard-data";
 import { calculateOrderTotals, maxPointsFor } from "@/lib/draft-totals";
 import { getServerPlatformOs, readClientPlatformOs, subscribePlatformOs } from "@/lib/platform-shortcut";
-import { emptyOrderLine, type OrderLine, orderSubtotal, priceOrderLines } from "./order-line-data";
+import { emptyOrderLine, orderSubtotal, priceOrderLines } from "./order-line-data";
 import { isCartGone, toHeldForm, useHeldCarts } from "./use-held-carts";
 import { useOrderProducts } from "./use-order-products";
 import { usePromoDiscount } from "./use-promo-discount";
 import { useApiResource } from "@/lib/use-api-resource";
 
-export type NewOrderForm = {
-  orderNumber: string;
-  status: "DRAFT" | "COMPLETED";
-  branchId: string;
-  customerId: string;
-  customerName?: string;
-  paymentMethod: PaymentMethod;
-  splitPayment: boolean;
-  secondaryPaymentMethod: PaymentMethod;
-  secondaryPaymentAmount: string;
-  discountAmount: string;
-  /** Null until it is changed here: the rate of the store counts then. */
-  taxRate: string | null;
-  promoCode: string;
-  pointsToRedeem: string;
-  giftCardCode: string;
-  lines: OrderLine[];
-};
+import { buildSaleInput, matchingAttempt, type NewOrderForm, type SaleAttempt } from "./sale-submission";
+export type { NewOrderForm } from "./sale-submission";
 
 const initialForm: NewOrderForm = {
   orderNumber: "",
@@ -96,7 +79,7 @@ export function useNewOrderModel({
   const scanInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const submitAfterScan = useRef(false);
-  const attempt = useRef<{ sale: string; key: string } | null>(null);
+  const attempt = useRef<SaleAttempt | null>(null);
   const [form, setForm] = useState(initialForm);
   const [scanInput, setScanInput] = useState("");
   const [scansRunning, setScansRunning] = useState(0);
@@ -281,36 +264,11 @@ export function useNewOrderModel({
     setError("");
     setCreated(false);
     try {
-      const input: CreateSalesOrderInput = {
-        orderNumber: form.orderNumber,
-        status: form.status,
-        storeId: branch.storeId,
-        branchId: branch.id,
-        customerId: customerId || undefined,
-        paymentMethod: form.paymentMethod,
-        payments:
-          form.splitPayment && validSplit
-            ? [
-                { method: form.paymentMethod, amount: primaryAmount },
-                { method: form.secondaryPaymentMethod, amount: secondaryAmount },
-              ]
-            : undefined,
-        discountAmount: discountValue > 0 ? discountValue : undefined,
-        // Always sent, so the sale has the terms that were shown here.
-        taxRate: taxRateValue,
-        taxInclusive,
-        promoCode: promoCode || undefined,
-        pointsToRedeem: pointsToRedeem || undefined,
-        giftCardCode: form.giftCardCode.trim() || undefined,
-        items: pricedLines.map(({ line, quantity, unitPrice }) => ({
-          productId: line.productId,
-          quantity,
-          unitPrice: Number(unitPrice),
-        })),
-      };
-      // Sending the same sale again reuses its key, so a lost reply cannot record it twice.
-      const sale = JSON.stringify(input);
-      if (attempt.current?.sale !== sale) attempt.current = { sale, key: createClientReference() };
+      const input = buildSaleInput({
+        form, branch, pricedLines, primaryAmount, secondaryAmount, validSplit,
+        discountValue, taxRateValue, taxInclusive, pointsToRedeem,
+      });
+      attempt.current = matchingAttempt(input, attempt.current, createClientReference);
       await onCreate({ ...input, idempotencyKey: attempt.current.key });
       attempt.current = null;
       setForm(initialForm);
