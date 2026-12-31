@@ -1,0 +1,7 @@
+# Frontend maintenance guide and change log
+
+Start at the App Router URL under nextjsfrontend/app. Follow a route-local component to its model, then the API client. Place reusable visual primitives in components, cross-route non-UI code in lib and single-feature helpers next to their route. Shared code never imports a page. Run npm.cmd run quality:boundaries to check that direction. Run npm.cmd run test:frontend for pure rules and the browser suite against an isolated seeded database for interactions.
+
+## FEQ-01 — Measure frontend readability with the TypeScript AST
+
+Before, the review had no repeatable inventory. Run node scripts/frontend-readability.mjs from the repository root. [Baseline](feq-baseline.json) at d2bdcc0 covers 132 files, 26,000 physical lines after trimming trailing whitespace, seven files above 500, 64 direct cache clears including 16 full clears. Counts include TS and TSX in app, components and lib. Function spans include nested text. Direct if, loop, case, catch and ternary counts and useState calls belong to the nearest function. These heuristics do not measure cognitive complexity or follow aliases. Prioritize cash shift state (514-line component), checkout retry handling and the 2,230-line API. Translation partitioning waits for FEQ-09.

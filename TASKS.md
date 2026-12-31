@@ -1090,3 +1090,37 @@ Run suites serially against disposable test data. Sample host CPU and available 
 - [x] 36,170 accepted-stage requests, zero unexpected errors, pool P95 within 50 ms, 96.67% repeated-read hits. All 100 branches reconciled. Store isolation passed. New module line coverage 100%, duplication 0.43%.
 - [x] [Durable replay and excluded attempts](docs/performance/arch-10.md#durable-replay-on-31-december-2026). 36,171 requests, zero errors across accepted runs. Load/stress/soak P95 127.542/224.694/191.259 ms. Spike required separate PostgreSQL CPU capacity. Durable P95 ≤230 ms. All 118,625 committed events reconciled, including the 100k burst. New modules ≥97.05% lines, CPD 0.42%. [Revision-specific CI](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml) must pass for the pushed commit.
 - [x] [Browser regression follow-up](docs/performance/arch-10.md#browser-regression-follow-up). Fixed late header writes and SSE forwarding after run 31. Local verify 475 backend and 38 frontend tests, browser 40/40.
+
+## Frontend Code Quality & Maintainability (FEQ)
+
+Work feature by feature. Preserve URLs, public imports, API payloads, permissions and Thai/English behavior. Length thresholds trigger review, not mechanical splitting. [Measurements and change log](docs/frontend-maintainability.md).
+
+### [x] FEQ-01 — Readability and complexity baseline (P0)
+Inventory production TypeScript in app, components and lib. Record file and function sizes, direct branch counts, hook state and cache clearing. Acceptance requires a repeatable read-only command, a baseline snapshot, definitions and named priorities.
+
+### [ ] FEQ-02 — Feature-based organization (P0)
+Pilot route-local organization on Dashboard. Separate chart rendering, controls and summary calculations from fetching. Document dependency direction, where a new feature belongs and testing entry points. Preserve routes and pass import boundaries.
+
+### [ ] FEQ-03 — Modular API client and types (P0)
+Separate transport, query serialization, domain methods and contracts. Keep the public lib/api import and all previous exports. Verify endpoint bodies and type definitions against the baseline and typecheck all consumers. No changes to auth, retries or caching.
+
+### [ ] FEQ-04 — Business logic extraction (P0)
+Extract sale submission mapping, retry-key reuse and cash shift branch selection as pure functions. Test unchanged retries, changed payload, split payments, missing and stale branch IDs. Require ≥90% line coverage in extracted rules. Backend retains validation and authorization.
+
+### [ ] FEQ-05 — Component responsibilities (P0)
+Split the cash shift screen into independently understandable data, actions, list and form responsibilities. Reset store-specific state on a store change. Separate product catalog and editor concerns. Target ≤200 lines per component and ≤150 per hook in these extractions. Verify store switching and existing workflows with the browser suite, lint, build and before/after metrics.
+
+### [ ] FEQ-06 — State and form lifecycle (P0)
+Review product, CRM and sale forms for stale drafts, racing requests and repeated submissions. Group related transitions and test cancellation, store switching, failure recovery and intentional draft preservation. No silent cross-store carry-over.
+
+### [ ] FEQ-07 — Cache invalidation and mutations (P1)
+Unify mutation and live-event invalidation paths. Audit full clears and document necessary exceptions. Test affected lists and aggregates, unaffected entries, late responses and logout isolation.
+
+### [ ] FEQ-08 — Shared UI and validation (P1)
+Consolidate repeated form fields and validation for money, dates and quantities. Preserve keyboard access and focus. Test invalid input, rounding and bilingual errors on mobile and desktop.
+
+### [ ] FEQ-09 — Localization and naming (P1)
+Partition translations by domain while preserving t(), TranslationKey and language parity. Check missing and duplicate keys, CSV labels, fallback behavior and naming examples.
+
+### [ ] FEQ-10 — CI and developer onboarding (P1)
+Compare against FEQ-01 and document justified exceptions for files over 500 lines, components over 200 and hooks over 150. Add reviewed regression checks, ownership guidance and a worked change spanning UI, API, tests and cache. Require green CI and browser journeys.
