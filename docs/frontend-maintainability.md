@@ -9,3 +9,7 @@ Before, the review had no repeatable inventory. Run node scripts/frontend-readab
 ## FEQ-02 — Organize dashboard presentation by feature
 
 The 782-line Dashboard page owned controls, chart interaction and metric transformation. The page retains resource loading and composition. Follow _overview/period-controls.tsx for filters, metrics.ts for calculations, cards.tsx and rank-panel.tsx for summaries, and charts.tsx for visual and tabular presentation. The private folder adds no URL. TypeScript passed and the boundary check reported zero violations across 414 files.
+
+## FEQ-03 — Separate API transport and domain contracts
+
+Before, lib/api.ts mixed 168 methods, transport and contracts in 2,230 lines. The 47-line public entry now composes nine domain clients. Start at lib/api/client.ts for headers, cache and query serialization. Change a domain request beside its .types.ts contracts. Shared query types live in queries.types.ts. Imports from @/lib/api still work. The catalog batch lookup now references its local catalogApi to avoid a cycle. During migration an AST comparison against the original file found matching method names and bodies (168), alias definitions including private types (139), and helper bodies (4) before and after formatting, normalizing the local catalog reference. Missing type-only auth and finance imports were caught and corrected by a full frontend TypeScript check.

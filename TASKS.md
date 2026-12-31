@@ -1101,7 +1101,7 @@ Inventory production TypeScript in app, components and lib. Record file and func
 ### [x] FEQ-02 — Feature-based organization (P0)
 Pilot route-local organization on Dashboard. Separate chart rendering, controls and summary calculations from fetching. Document dependency direction, where a new feature belongs and testing entry points. Preserve routes and pass import boundaries.
 
-### [ ] FEQ-03 — Modular API client and types (P0)
+### [x] FEQ-03 — Modular API client and types (P0)
 Separate transport, query serialization, domain methods and contracts. Keep the public lib/api import and all previous exports. Verify endpoint bodies and type definitions against the baseline and typecheck all consumers. No changes to auth, retries or caching.
 
 ### [ ] FEQ-04 — Business logic extraction (P0)
