@@ -2510,9 +2510,17 @@ test('invalid cash input retains keyboard focus with localized feedback', async 
       await signIn(page, 'owner', language);
       await page.goto(site + '/dashboard/cash-shifts');
       const field = page.getByLabel(label, { exact: true });
+      // The form mounts before its branch lookup. Enter cannot submit a disabled form.
+      const form = page.locator('form').filter({ has: field });
+      await form.locator('button[type="submit"]:enabled').waitFor();
       await field.fill('-1');
       await field.press('Enter');
-      await page.waitForFunction(message => document.activeElement?.validationMessage?.includes(message), message);
+      const invalid = await field.evaluate(input => ({
+        focused: input === document.activeElement,
+        message: input.validationMessage,
+      }));
+      assert.equal(invalid.focused, true);
+      assert.ok(invalid.message.includes(message), invalid.message);
       await field.fill('1.20');
       assert.equal(await field.evaluate(input => input.checkValidity()), true);
     });
