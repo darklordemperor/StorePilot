@@ -5,7 +5,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Decimal } from '@prisma/client/runtime/client';
 import { recordPurchaseActivity } from '../activity/record-activity';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import {
@@ -20,12 +19,11 @@ import {
   PurchaseOrderQueryDto,
   ReceivePurchaseOrderDto,
 } from './dto/purchase-order.dto';
-import {
-  purchaseDetailInclude,
-  purchaseListQuery,
-  purchaseSummaryInclude,
-} from './purchase-queries';
-import { PurchaseDecimal, purchaseTotals } from './purchase-totals';
+import { purchaseDetailInclude, purchaseListQuery } from './purchase-queries';
+import { purchaseTotals } from './purchase-totals';
+import { generateLowStockOrders } from './generate-low-stock-orders';
+import { receiveDelivery } from './receive-delivery';
+import { supplierScorecard } from './supplier-scorecard';
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -103,109 +101,16 @@ export class PurchaseOrdersService {
   }
 
   receive(id: string, dto: ReceivePurchaseOrderDto, actorId: string) {
-    const { receiptId, items } = dto;
     return mutation(this.prisma, async (tx) => {
-      // Serialize changes against the outstanding quantities of this order.
-      const locked = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id" FROM "PurchaseOrder" WHERE "id" = ${id} FOR UPDATE
-      `;
-      if (!locked.length)
-        throw new NotFoundException('Purchase order not found');
-
-      const prior = await tx.purchaseReceipt.findUnique({
-        where: { id: receiptId },
-        include: { items: true },
-      });
-      if (prior) {
-        const requested = new Map(
-          items.map((item) => [item.productId, item.quantity]),
-        );
-        if (
-          prior.purchaseOrderId !== id ||
-          prior.items.length !== items.length ||
-          prior.items.some(
-            (item) => requested.get(item.productId) !== item.quantity,
-          )
-        ) {
-          throw new ConflictException(
-            'This receipt reference belongs to a different delivery',
-          );
-        }
-        return this.findOne(id, tx);
-      }
-
-      const order = await tx.purchaseOrder.findUniqueOrThrow({
-        where: { id },
-        include: { items: true },
-      });
-      if (order.status === PurchaseOrderStatus.RECEIVED)
-        throw new ConflictException(
-          'This purchase order has already been received',
-        );
-      if (order.status === PurchaseOrderStatus.CANCELLED)
-        throw new ConflictException('This purchase order has been cancelled');
-      const remainingByProduct = new Map(
-        order.items.map((item) => [
-          item.productId,
-          item.quantity - item.receivedQuantity,
-        ]),
-      );
-      for (const item of items) {
-        const remaining = remainingByProduct.get(item.productId) ?? 0;
-        if (item.quantity > remaining) {
-          throw new BadRequestException(
-            'Delivery quantities must be within the remaining quantities on the order',
-          );
-        }
-        remainingByProduct.set(item.productId, remaining - item.quantity);
-      }
-
-      const claim = await tx.purchaseReceipt.createMany({
-        data: { id: receiptId, purchaseOrderId: id, receivedById: actorId },
-        skipDuplicates: true,
-      });
-      if (!claim.count)
-        throw new ConflictException(
-          'This receipt reference belongs to a different delivery',
-        );
-      await tx.purchaseReceiptLine.createMany({
-        data: items.map((item) => ({ ...item, purchaseReceiptId: receiptId })),
-      });
-      await this.updateWeightedAverageCosts(tx, order.items, items);
-      await this.inventory.receivePurchaseStock(
+      const received = await receiveDelivery(
         tx,
-        { receiptId, branchId: order.branchId, items },
+        this.inventory,
+        id,
+        dto,
         actorId,
       );
-
-      const hasOutstandingItems = [...remainingByProduct.values()].some(
-        (remaining) => remaining > 0,
-      );
-      const updated = await tx.purchaseOrder.update({
-        where: { id },
-        data: {
-          status: hasOutstandingItems
-            ? PurchaseOrderStatus.PARTIALLY_RECEIVED
-            : PurchaseOrderStatus.RECEIVED,
-          items: {
-            update: items.map(({ productId, quantity }) => ({
-              where: {
-                purchaseOrderId_productId: { purchaseOrderId: id, productId },
-              },
-              data: { receivedQuantity: { increment: quantity } },
-            })),
-          },
-        },
-        include: purchaseDetailInclude,
-      });
-      const totals = purchaseTotals(updated.items, updated.status);
-      await recordPurchaseActivity(tx, 'PURCHASE_RECEIVED', actorId, {
-        id: updated.id,
-        orderNumber: updated.orderNumber,
-        branchId: updated.branchId,
-        relatedId: receiptId,
-      });
-      return { ...updated, ...totals };
+      // A matching receipt is a replay. Read the current order under the same lock.
+      return received ?? this.findOne(id, tx);
     });
   }
 
@@ -279,253 +184,11 @@ export class PurchaseOrdersService {
     });
   }
 
-  private async updateWeightedAverageCosts(
-    tx: TransactionClient,
-    orderLines: Array<{ productId: string; unitCost: Decimal }>,
-    receivedItems: Array<{ productId: string; quantity: number }>,
-  ) {
-    if (
-      !tx.inventoryStock?.aggregate ||
-      !tx.product?.findUnique ||
-      !tx.product?.update
-    ) {
-      return;
-    }
-    const costByProduct = new Map(
-      orderLines.map((line) => [
-        line.productId,
-        new PurchaseDecimal(line.unitCost),
-      ]),
-    );
-    for (const { productId, quantity } of receivedItems) {
-      const unitCost = costByProduct.get(productId);
-      if (!unitCost || quantity <= 0) continue;
-      const [stockSum, product] = await Promise.all([
-        tx.inventoryStock.aggregate({
-          where: { productId },
-          _sum: { quantity: true },
-        }),
-        tx.product.findUnique({
-          where: { id: productId },
-          select: { cost: true },
-        }),
-      ]);
-      const currentOnHand = Math.max(stockSum._sum.quantity ?? 0, 0);
-      const currentCost = new PurchaseDecimal(product?.cost ?? 0);
-      const nextCost =
-        currentOnHand <= 0
-          ? unitCost.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-          : currentCost
-              .times(currentOnHand)
-              .plus(unitCost.times(quantity))
-              .dividedBy(currentOnHand + quantity)
-              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-      await tx.product.update({
-        where: { id: productId },
-        data: { cost: nextCost.toFixed(2) },
-      });
-    }
+  generateLowStockOrders(dto: GenerateLowStockPosDto, actorId: string) {
+    return generateLowStockOrders(this.prisma, dto, actorId);
   }
 
-  async generateLowStockOrders(dto: GenerateLowStockPosDto, actorId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const branch = await tx.branch.findFirst({
-        where: { id: dto.branchId, archivedAt: null },
-        select: { id: true, name: true, storeId: true },
-      });
-      if (!branch) {
-        throw new BadRequestException('Choose a non-archived branch');
-      }
-
-      const [stocks, rules] = await Promise.all([
-        tx.inventoryStock.findMany({
-          where: {
-            branchId: branch.id,
-            product: { archivedAt: null, isActive: true },
-          },
-          include: {
-            product: {
-              select: {
-                id: true,
-                cost: true,
-                preferredSupplierId: true,
-              },
-            },
-          },
-        }),
-        tx.inventoryReorderRule.findMany({
-          where: { branchId: branch.id },
-          select: { productId: true, minimum: true, target: true },
-        }),
-      ]);
-
-      const ruleByProduct = new Map(rules.map((r) => [r.productId, r]));
-      const grouped = new Map<
-        string,
-        Array<{ productId: string; quantity: number; unitCost: number }>
-      >();
-      let skippedCount = 0;
-
-      for (const stock of stocks) {
-        const rule = ruleByProduct.get(stock.productId);
-        const minimum = rule?.minimum ?? 10;
-        if (stock.quantity > minimum) continue;
-        const target = rule?.target ?? Math.max(minimum * 2, 20);
-        const needed = Math.max(1, target - stock.quantity);
-        const supplierId =
-          stock.product.preferredSupplierId ?? dto.fallbackSupplierId;
-        if (!supplierId) {
-          skippedCount += 1;
-          continue;
-        }
-        const list = grouped.get(supplierId) ?? [];
-        list.push({
-          productId: stock.productId,
-          quantity: needed,
-          unitCost: Number(stock.product.cost ?? 0),
-        });
-        grouped.set(supplierId, list);
-      }
-
-      const orders: Array<Record<string, unknown>> = [];
-      let idx = 1;
-      const stamp = Date.now().toString().slice(-6);
-      for (const [supplierId, items] of grouped.entries()) {
-        const supplier = await tx.supplier.findFirst({
-          where: { id: supplierId, storeId: branch.storeId, archivedAt: null },
-          select: { id: true, name: true },
-        });
-        if (!supplier) {
-          skippedCount += items.length;
-          continue;
-        }
-        const created = await tx.purchaseOrder.create({
-          data: {
-            orderNumber: `PO-AUTO-${stamp}-${idx++}`,
-            branchId: branch.id,
-            supplierId: supplier.id,
-            orderedById: actorId,
-            items: { create: items },
-          },
-          include: purchaseSummaryInclude,
-        });
-        const totals = purchaseTotals(created.items, created.status);
-        await recordPurchaseActivity(tx, 'PURCHASE_ORDERED', actorId, {
-          id: created.id,
-          orderNumber: created.orderNumber,
-          branchId: branch.id,
-          amount: totals.totalAmount,
-        });
-        const { items: createdItems, ...summary } = created;
-        orders.push({
-          ...summary,
-          ...purchaseTotals(createdItems, created.status),
-        });
-      }
-
-      return { createdCount: orders.length, skippedCount, orders };
-    });
-  }
-
-  async supplierScorecard(storeId?: string) {
-    const orders = await this.prisma.purchaseOrder.findMany({
-      where: storeId ? { branch: { storeId } } : undefined,
-      include: {
-        supplier: { select: { id: true, name: true, leadTimeDays: true } },
-        items: {
-          select: { quantity: true, receivedQuantity: true, unitCost: true },
-        },
-        receipts: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          select: { createdAt: true },
-        },
-      },
-    });
-
-    const grouped = new Map<
-      string,
-      {
-        supplierId: string;
-        supplierName: string;
-        leadTimeDays: number;
-        orderCount: number;
-        openOrders: number;
-        cancelledOrders: number;
-        totalSpend: number;
-        orderedUnits: number;
-        receivedUnits: number;
-        evaluatedDeliveries: number;
-        onTimeDeliveries: number;
-      }
-    >();
-
-    for (const order of orders) {
-      const entry = grouped.get(order.supplier.id) ?? {
-        supplierId: order.supplier.id,
-        supplierName: order.supplier.name,
-        leadTimeDays: order.supplier.leadTimeDays ?? 3,
-        orderCount: 0,
-        openOrders: 0,
-        cancelledOrders: 0,
-        totalSpend: 0,
-        orderedUnits: 0,
-        receivedUnits: 0,
-        evaluatedDeliveries: 0,
-        onTimeDeliveries: 0,
-      };
-      entry.orderCount += 1;
-      if (
-        order.status === PurchaseOrderStatus.ORDERED ||
-        order.status === PurchaseOrderStatus.PARTIALLY_RECEIVED
-      ) {
-        entry.openOrders += 1;
-      }
-      if (order.status === PurchaseOrderStatus.CANCELLED) {
-        entry.cancelledOrders += 1;
-      }
-      for (const item of order.items) {
-        entry.orderedUnits += item.quantity;
-        entry.receivedUnits += item.receivedQuantity;
-        entry.totalSpend +=
-          (order.status === PurchaseOrderStatus.CANCELLED
-            ? item.receivedQuantity
-            : item.quantity) * Number(item.unitCost);
-      }
-      if (
-        order.status === PurchaseOrderStatus.RECEIVED &&
-        order.receipts.length > 0
-      ) {
-        entry.evaluatedDeliveries += 1;
-        const deadline =
-          order.createdAt.getTime() +
-          (order.promisedDays ?? entry.leadTimeDays) * 86_400_000;
-        if (order.receipts[0].createdAt.getTime() <= deadline) {
-          entry.onTimeDeliveries += 1;
-        }
-      }
-      grouped.set(order.supplier.id, entry);
-    }
-
-    const round2 = (n: number) => Math.round(n * 100) / 100;
-    return Array.from(grouped.values())
-      .map((row) => ({
-        supplierId: row.supplierId,
-        supplierName: row.supplierName,
-        leadTimeDays: row.leadTimeDays,
-        orderCount: row.orderCount,
-        openOrders: row.openOrders,
-        cancelledOrders: row.cancelledOrders,
-        totalSpend: round2(row.totalSpend),
-        fulfillmentPct:
-          row.orderedUnits > 0
-            ? round2((row.receivedUnits / row.orderedUnits) * 100)
-            : 0,
-        onTimeRatePct:
-          row.evaluatedDeliveries > 0
-            ? round2((row.onTimeDeliveries / row.evaluatedDeliveries) * 100)
-            : null,
-      }))
-      .sort((a, b) => b.totalSpend - a.totalSpend);
+  supplierScorecard(storeId?: string) {
+    return supplierScorecard(this.prisma, storeId);
   }
 }

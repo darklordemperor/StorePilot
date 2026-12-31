@@ -160,3 +160,9 @@ Edit means no lifecycle transition. Existing field and draft-only restrictions s
 InventoryDomainService fell from 588 to 438 lines. Previously stock reads, grouping and stale snapshot checks were interleaved with writes. stock-reads now owns transactional lookups and row locking. stock-rules validates movement quantities, groups multiple order lines by product in stable lock order and compares both quantity and movement count. Returning a balance to its original value cannot bypass reconciliation checks.
 
 Transfers, adjustments, receipts, sales and returns still mutate stock only through InventoryDomainService with the supplied transaction. No new ledger update or delete path was introduced. The inventory unit run passed 46 tests including the extracted rules.
+
+### BEQ-07 Purchasing
+
+PurchaseOrdersService fell from 531 to 194 lines. The receive method fell from 106 to 13. Create and cancel remain separate commands. receive-delivery checks combined quantities against outstanding lines under the existing lock. Replaying a receipt reads the order without another cost or inventory update. generate-low-stock-orders and supplier-scorecard now run independently of receipt code. The score formula is preserved and spend accumulates in Decimal.
+
+The purchasing run passed 19 tests including supplier scoring and partial, full and excessive deliveries. New cost assertions cover equal quantities at 1.00 and 1.01 rounding to 1.01, plus zero initial stock at an old cost of 99 receiving four at 3.29 and ending at 3.29.

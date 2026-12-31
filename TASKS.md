@@ -1157,7 +1157,7 @@ Separate draft edits, completion, cancellation and refunds from orchestration. P
 Extract availability, movement validation, batch aggregation, transfer, reconciliation and receiving rules behind InventoryDomainService.
 - Acceptance requires all mutations through the existing transactional entry point, nonnegative stock, append-only movements, rollback and concurrent sale/transfer/adjustment tests, plus pure rule tests.
 
-### [ ] BEQ-07 — Purchasing and supplier logic separation (P0, High)
+### [x] BEQ-07 — Purchasing and supplier logic separation (P0, High)
 Separate creating, receiving, cancelling, weighted costs, reorder generation and supplier scoring.
 - Acceptance requires partial/full delivery, over-receipt rejection and retry tests, exact decimal cost expectations, and equivalent supplier scores independent of receiving.
 
