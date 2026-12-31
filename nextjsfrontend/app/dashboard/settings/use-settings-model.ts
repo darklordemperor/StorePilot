@@ -6,7 +6,7 @@ import { api, ApiError } from "@/lib/api";
 import type { AuthSession, Branch, Store } from "@/lib/api";
 import type { AuthUser, Role } from "@/lib/auth";
 import { canAdminUsers, canManage } from "@/lib/roles";
-import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { useApiResource } from "@/lib/use-api-resource";
 
 type SettingsPayload = {
   users: AuthUser[];
@@ -117,7 +117,6 @@ export function useSettingsModel() {
       });
       setProfileDraft(null);
       setTaxInclusiveDraft(null);
-      clearResourceCache();
       reloadStores();
       setSuccessMessage(t("saveSuccess"));
       reload();
@@ -149,7 +148,6 @@ export function useSettingsModel() {
       setNewUserRole("STAFF");
       setNewUserStoreId("");
       setNewUserBranchId("");
-      clearResourceCache();
       setSuccessMessage(t("userCreated"));
       reload();
     } catch (err) {
@@ -168,7 +166,6 @@ export function useSettingsModel() {
     setSuccessMessage("");
     try {
       await api.updateUser(auth.accessToken, id, input);
-      clearResourceCache();
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
@@ -211,7 +208,6 @@ export function useSettingsModel() {
     try {
       await api.deleteUser(auth.accessToken, id);
       setConfirmDeleteId(null);
-      clearResourceCache();
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));

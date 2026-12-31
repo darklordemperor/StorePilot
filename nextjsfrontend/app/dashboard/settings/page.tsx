@@ -20,7 +20,6 @@ import { api, ApiError } from "@/lib/api";
 import type { Role } from "@/lib/auth";
 import { formatDateTime } from "@/lib/dashboard-data";
 import { roleLabels } from "@/lib/i18n";
-import { clearResourceCache } from "@/lib/use-api-resource";
 import { useSettingsModel } from "./use-settings-model";
 
 export default function SettingsPage() {
@@ -495,7 +494,6 @@ function SessionPanel({
                     setActionError("");
                     try {
                       await api.revokeSession(auth.accessToken, session.id);
-                      clearResourceCache();
                       reload();
                     } catch (err) {
                       setActionError(err instanceof ApiError ? err : t("requestFailed"));

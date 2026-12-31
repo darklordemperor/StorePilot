@@ -1113,7 +1113,7 @@ Split the cash shift screen into independently understandable data, actions, lis
 ### [x] FEQ-06 — State and form lifecycle (P0)
 Review product, CRM and sale forms for stale drafts, racing requests and repeated submissions. Group related transitions and test cancellation, store switching, failure recovery and intentional draft preservation. No silent cross-store carry-over.
 
-### [ ] FEQ-07 — Cache invalidation and mutations (P1)
+### [x] FEQ-07 — Cache invalidation and mutations (P1)
 Unify mutation and live-event invalidation paths. Audit full clears and document necessary exceptions. Test affected lists and aggregates, unaffected entries, late responses and logout isolation.
 
 ### [ ] FEQ-08 — Shared UI and validation (P1)

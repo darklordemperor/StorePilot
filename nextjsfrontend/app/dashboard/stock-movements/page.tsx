@@ -18,7 +18,7 @@ import { formatDateTime, movementQuantity } from "@/lib/dashboard-data";
 import { stockLossReasonLabels, stockMovementTypeLabels } from "@/lib/i18n";
 import { canManage } from "@/lib/roles";
 import { focusFormField } from "@/lib/focus-form-field";
-import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { useApiResource } from "@/lib/use-api-resource";
 import { usePagedList } from "@/lib/use-paged-list";
 import { StockLossesPanel } from "./stock-losses-panel";
 
@@ -83,7 +83,6 @@ export default function StockMovementsPage() {
       setForm(initialForm);
       setSelectedProduct(null);
       pager.setPage(0);
-      clearResourceCache();
       reload();
       setSaves((current) => current + 1);
     } catch (err) {

@@ -16,7 +16,7 @@ import { activeBranchCount } from "@/lib/dashboard-data";
 import { roleLabels } from "@/lib/i18n";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
 import { focusFormField } from "@/lib/focus-form-field";
-import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { useApiResource } from "@/lib/use-api-resource";
 
 type StoresPayload = {
   stores: Store[];
@@ -75,7 +75,6 @@ export default function StoresPage() {
         });
       }
       editBranch(null);
-      clearResourceCache();
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
@@ -90,7 +89,6 @@ export default function StoresPage() {
     try {
       await (archived ? api.archiveBranch : api.restoreBranch)(auth.accessToken, id);
       if (id === editingId) editBranch(null);
-      clearResourceCache();
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));

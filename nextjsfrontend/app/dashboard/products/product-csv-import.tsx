@@ -8,7 +8,6 @@ import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
 import type { Branch, ImportProductRowInput, ImportProductsResult } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
-import { clearResourceCache } from "@/lib/use-api-resource";
 
 type ProductCsvImportProps = {
   accessToken: string;
@@ -77,7 +76,6 @@ export function ProductCsvImport({
       if (!dryRun && result.createdCount > 0) {
         setSuccessCount(result.createdCount);
         setCsvText("");
-        clearResourceCache();
         onImported();
       }
     } catch (err) {

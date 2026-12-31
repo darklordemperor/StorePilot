@@ -254,3 +254,19 @@ test("line extensions round after multiplying the four-place price", () => {
   const rows = priceOrderLines([{productId:"x", quantity:"1"}, {productId:"x", quantity:"3"}], new Map([["x", {price:"1.0050"}]]));
   assert.deepEqual(rows.map(row=>row.cents), [101, 302]);
 });
+
+test("a write drops stale lists and reports but preserves unrelated reads until logout", async () => {
+  clearResourceCache();
+  const read = (path, value = 'new') => readResource('a', path, async () => value);
+  const pending = read('/products?store=1', 'late');
+  await read('/finance/report', 'old');
+  await read('/users', 'kept');
+  notifyResourceMutation('/stock-movements/1');
+  assert.equal(await pending, 'late');
+  assert.equal(await read('/products?store=1'), 'new');
+  assert.equal(await read('/finance/report'), 'new');
+  assert.equal(await read('/users'), 'kept');
+  assert.equal(await readResource('b', '/users', async () => 'other'), 'other');
+  clearResourceCache();
+  assert.equal(await read('/users'), 'new');
+});

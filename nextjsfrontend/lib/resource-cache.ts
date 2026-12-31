@@ -1,3 +1,5 @@
+import { invalidationPathsForMutation, mutationGroup } from "./live-events.ts";
+
 type Entry = {
   path: string;
   pending?: Promise<unknown>;
@@ -15,11 +17,21 @@ function freshnessMs(path: string) {
 // Broadcast only invalidation, never session tokens, search terms or response data.
 const updates = typeof window !== "undefined" && typeof window.BroadcastChannel === "function"
   ? new window.BroadcastChannel("storepilot-resource-invalidations") : null;
-if (updates) updates.onmessage = () => entries.clear();
+function invalidateGroup(group: string) {
+  const paths = invalidationPathsForMutation(group);
+  if (paths.length) clearResourceCache(...paths);
+}
+
+if (updates) updates.onmessage = ({ data }) => {
+  if (data === "invalidate") entries.clear(); // Tabs running the previous deployment.
+  else if (typeof data === "string" && data === mutationGroup(data)) invalidateGroup(data);
+};
 
 export function notifyResourceMutation(path: string) {
-  if (/^\/sales-orders(?:\/|$)/.test(path)) clearResourceCache("/statistics/sales-trends");
-  updates?.postMessage("invalidate");
+  const group = mutationGroup(path);
+  if (!group) return;
+  invalidateGroup(group);
+  updates?.postMessage(group);
 }
 const maxEntries = 150;
 

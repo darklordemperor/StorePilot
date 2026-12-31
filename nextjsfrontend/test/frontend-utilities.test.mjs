@@ -12,7 +12,7 @@ import { createClientReference } from "../lib/client-reference.ts";
 import { calculateOrderTotals, estimateDraftTotals, maxPointsFor } from "../lib/draft-totals.ts";
 import { downloadCsv, encodeCsv, resetCsvDownloadCooldown } from "../lib/csv.ts";
 import { formatIsoDateTimeInTimeZone, formatYmdInTimeZone } from "../lib/dashboard-data.ts";
-import { invalidationPathsForLiveEvent } from "../lib/live-events.ts";
+import { invalidationPathsForMutation, mutationGroup, invalidationPathsForLiveEvent } from "../lib/live-events.ts";
 import {
   detectPlatformOs,
   formatPrimaryShortcut,
@@ -270,7 +270,7 @@ test("clearing stock also clears the product lists, which include it", async () 
 
 test("held carts and shift reviews refresh only what they change", () => {
   assert.deepEqual(invalidationPathsForLiveEvent("HELD_CARTS_CHANGED"), ["/held-carts"]);
-  assert.deepEqual(invalidationPathsForLiveEvent("CASH_SHIFT_REVIEWED"), ["/cash-shifts", "/statistics"]);
+  assert.deepEqual(invalidationPathsForLiveEvent("CASH_SHIFT_REVIEWED"), ["/cash-shifts", "/statistics", "/finance", "/activity"]);
 });
 
 test("checkout rounds half-cent tax up and disables points with no value", () => {
@@ -329,4 +329,11 @@ test("supply CSV protects identifiers and excludes blocked spend and private quo
   const csv = encodeCsv(rows);
   assert.ok(csv.includes("'=1+1") && csv.includes("'@vendor"));
   assert.ok(!csv.includes("private"));
+});
+
+test("live events and successful writes share dependencies without sending IDs", () => {
+  const path = "/sales-orders/private/refund?storeId=secret";
+  assert.equal(mutationGroup(path), "/sales-orders");
+  assert.equal(mutationGroup("/sales-orders-export"), undefined);
+  assert.deepEqual(invalidationPathsForMutation(path), invalidationPathsForLiveEvent("SALE_COMPLETED"));
 });

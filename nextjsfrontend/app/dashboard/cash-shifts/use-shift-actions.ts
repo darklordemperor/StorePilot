@@ -58,7 +58,6 @@ function useOpenShift(
       });
       setOpenNote("");
       setSuccessKey("shiftOpenedSuccess");
-      clearResourceCache();
     });
   }
 
@@ -94,7 +93,6 @@ function useCloseShift({ submit, isSubmitting, setSuccessKey }: Submission) {
       setCountedCash("");
       setCloseNote("");
       setSuccessKey("shiftClosedSuccess");
-      clearResourceCache();
     });
   }
 
@@ -128,7 +126,6 @@ function useDrawerMovement({ submit, isSubmitting }: Submission) {
       setMovementShiftId(null);
       setMovementAmount("");
       setMovementReason("");
-      clearResourceCache();
     });
   }
 

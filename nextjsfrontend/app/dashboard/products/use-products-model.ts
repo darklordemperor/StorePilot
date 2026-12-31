@@ -8,7 +8,7 @@ import { useStoreContext } from "@/components/store-context-provider";
 import { downloadCsv } from "@/lib/csv";
 import { focusFormField } from "@/lib/focus-form-field";
 import { canDeleteOwnerOnly, canManage } from "@/lib/roles";
-import { clearResourceCache, useApiResource } from "@/lib/use-api-resource";
+import { useApiResource } from "@/lib/use-api-resource";
 import { usePagedList } from "@/lib/use-paged-list";
 
 import { emptyForm, productChanges, type ProductForm } from "./product-form";
@@ -289,7 +289,6 @@ export function useProductsModel() {
         setCreateForm(emptyForm);
         setSuccess("productAdded");
       }
-      clearResourceCache();
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));
@@ -306,7 +305,6 @@ export function useProductsModel() {
     setIsArchiving(true);
     try {
       await (isArchived ? api.archiveProduct : api.restoreProduct)(auth.accessToken, id);
-      clearResourceCache();
       reload();
     } catch (err) {
       setActionError(err instanceof ApiError ? err : t("requestFailed"));

@@ -50,3 +50,9 @@ Before, switching stores reused product and sale state. A slow file read or barc
 Product and sale workspaces now remount on store change, as CRM already did. Profile identity follows customer ID. Same-store refresh keeps drafts. Replacing a cart or cancelling an image invalidates outstanding results together, while scans in the same cart still accumulate. A synchronous gate covers product, sale and CRM saves through finally. Failed uploads retain the created product ID for retry. Existing sale retry keys remain intact.
 
 Frontend tests 42 → 44 passing, including cancellation and gate retry. TypeScript passed. Added an owner browser journey for switching stores with an unsaved product. Browser results are grouped under FEQ-10.
+
+## FEQ-07 — Share invalidation rules across HTTP, SSE and tabs
+
+Before, successful writes only evicted local sales trends centrally and flushed every peer tab. Fourteen page-level full clears covered products, shifts, stock movements, branches and settings. After, the HTTP client maps successful writes to an allowlisted resource group and the same dependency table as live events. Only that static group crosses tabs. The two remaining explicit full clears belong to auth-provider session transitions. Legacy tabs sending the literal invalidate still trigger a defensive peer reset. Session lists bypass the cache.
+
+Targeted page refreshes remain where mounted views must reread immediately. Tests cover stale pending completion, changed lists and finance totals, unaffected users, session isolation, exact group matching and SSE parity. Frontend 44 → 46 passing, TypeScript passed. Explicit .ts imports let Node run these contracts directly.
