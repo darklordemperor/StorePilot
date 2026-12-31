@@ -79,3 +79,21 @@ flowchart LR
 The [public path list](../scripts/backend-boundaries.mjs) is feature-owned. Import the exposed service or domain helper, keep new internals private and export providers through Nest modules when injecting them. The composition root wires features and generated Prisma types are shared. Health probes and SSE session revalidation retain the only controller PrismaService exceptions. The common strict validation pipe needs concrete write DTOs. Guards and key scopes link auth and api-keys in both directions at folder level, but the guard depends on a service and decorators, not the controller importing it. No runtime file cycles were found. Extract a leaf contract before introducing a reverse runtime dependency.
 
 The graph resolves literal relative imports, index files, re-exports, require and dynamic imports. Explicit type edges still obey visibility but are excluded from cycle detection. Computed paths, nonrelative aliases and arbitrary Nest injection tokens require review. The HTTP suite boots the composed app.
+
+## BEQ-03 — Feature-first pilot
+
+Before, product and purchase services mixed Prisma list shapes, filters, totals and writes. The order view selector used a nested conditional. ProductsService now delegates to productListQuery (545 → 517 lines), and PurchaseOrdersService uses purchaseListQuery, purchaseDetailInclude and purchaseTotals (604 → 531). The first type check found a leftover summaryIncludes in auto-reordering. It now shares purchaseSummaryInclude. No controller, public DTO, transaction, schema or dependency changed.
+
+Follow the existing sales-orders helper pattern. Keep each feature's controller, injectable service, dto/ and focused helpers together. Place pure query construction in feature-queries.ts and projections beside their consumers. Use satisfies against Prisma shapes to retain narrow results. A service coordinates I/O. A mapper translates response fields. A calculation such as purchaseTotals accepts values and has no Prisma client. A shared helper requires shared semantics. Prefer explicit imports from the feature over a barrel.
+
+| Before | After | Intent |
+| --- | --- | --- |
+| Inline findMany options | productListQuery and purchaseListQuery | Review filters, cursor and store scope independently |
+| seen and c | componentIds and component | Identify duplicate bundle product IDs |
+| 50 repeated twice | DEFAULT_CATALOG_LIMIT | Apply the same limit to page offset and take |
+| Nested purchase view ternaries | statusByView indexed by the DTO view | Require an entry for every allowed view |
+| PurchaseTotal | PurchaseDecimal | Name the existing 30-digit decimal constructor separately from the computed amount |
+
+Use is/has/can for predicates such as hasOutstandingItems. Use tx for a transaction client, dto for an input contract and explicit nouns for domain values. Keep wire fields and enums stable. Co-locate specs. Add subfolders when the workflow needs multiple related files.
+
+Typecheck, 19 focused tests, 14 policy fixtures across 467 scanned files and OpenAPI passed. Two further product tests cover archived components and cursor precedence. The three extracted files now have 100% line and branch coverage. The product query initially covered only 5/9 branches. This is a pilot. Both services still exceed 500 lines and their write workflows remain for BEQ-07 and BEQ-08.

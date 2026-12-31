@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { recordPurchaseActivity } from '../activity/record-activity';
-import type { Prisma } from '../generated/prisma/client';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import {
   InventoryDomainService,
@@ -21,52 +20,12 @@ import {
   PurchaseOrderQueryDto,
   ReceivePurchaseOrderDto,
 } from './dto/purchase-order.dto';
-
-const summaryIncludes = {
-  branch: { select: { id: true, name: true, storeId: true } },
-  supplier: { select: { id: true, name: true, leadTimeDays: true } },
-  items: { select: { quantity: true, receivedQuantity: true, unitCost: true } },
-} satisfies Prisma.PurchaseOrderInclude;
-
-const detailIncludes = {
-  ...summaryIncludes,
-  items: {
-    orderBy: [{ product: { name: 'asc' } }, { productId: 'asc' }],
-    include: { product: { select: { id: true, name: true, sku: true } } },
-  },
-  receipts: {
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    include: { items: { orderBy: { productId: 'asc' } } },
-  },
-} satisfies Prisma.PurchaseOrderInclude;
-
-const PurchaseTotal = Decimal.clone({ precision: 30 });
-
-function purchaseTotals(
-  items: Array<{
-    quantity: number;
-    receivedQuantity: number;
-    unitCost: Decimal;
-  }>,
-  status?: PurchaseOrderStatus,
-) {
-  return {
-    remainingQuantity:
-      status === PurchaseOrderStatus.CANCELLED
-        ? 0
-        : items.reduce(
-            (total, item) => total + item.quantity - item.receivedQuantity,
-            0,
-          ),
-    totalAmount: items
-      .reduce(
-        (total, item) =>
-          total.plus(new PurchaseTotal(item.unitCost).times(item.quantity)),
-        new PurchaseTotal(0),
-      )
-      .toFixed(2),
-  };
-}
+import {
+  purchaseDetailInclude,
+  purchaseListQuery,
+  purchaseSummaryInclude,
+} from './purchase-queries';
+import { PurchaseDecimal, purchaseTotals } from './purchase-totals';
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -76,41 +35,9 @@ export class PurchaseOrdersService {
   ) {}
 
   async findAll(query: PurchaseOrderQueryDto) {
-    const search = query.search?.trim();
-    const status =
-      query.view === 'awaiting'
-        ? {
-            in: [
-              PurchaseOrderStatus.ORDERED,
-              PurchaseOrderStatus.PARTIALLY_RECEIVED,
-            ],
-          }
-        : query.view === 'received'
-          ? PurchaseOrderStatus.RECEIVED
-          : query.view === 'cancelled'
-            ? PurchaseOrderStatus.CANCELLED
-            : undefined;
-    const orders = await this.prisma.purchaseOrder.findMany({
-      where: {
-        branchId: query.branchId,
-        supplier: query.storeId ? { storeId: query.storeId } : undefined,
-        status,
-        OR: search
-          ? [
-              { orderNumber: { contains: search, mode: 'insensitive' } },
-              { supplier: { name: { contains: search, mode: 'insensitive' } } },
-            ]
-          : undefined,
-      },
-      skip:
-        query.offset ??
-        (query.page && query.limit
-          ? (query.page - 1) * query.limit
-          : undefined),
-      take: query.limit,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      include: summaryIncludes,
-    });
+    const orders = await this.prisma.purchaseOrder.findMany(
+      purchaseListQuery(query),
+    );
     return orders.map(({ items, ...order }) => ({
       ...order,
       ...purchaseTotals(items, order.status),
@@ -120,7 +47,7 @@ export class PurchaseOrdersService {
   async findOne(id: string, tx: TransactionClient = this.prisma) {
     const order = await tx.purchaseOrder.findUniqueOrThrow({
       where: { id },
-      include: detailIncludes,
+      include: purchaseDetailInclude,
     });
     return { ...order, ...purchaseTotals(order.items, order.status) };
   }
@@ -162,7 +89,7 @@ export class PurchaseOrdersService {
           orderedById: actorId,
           items: { createMany: { data: items } },
         },
-        include: detailIncludes,
+        include: purchaseDetailInclude,
       });
       const totals = purchaseTotals(order.items, order.status);
       await recordPurchaseActivity(tx, 'PURCHASE_ORDERED', actorId, {
@@ -269,7 +196,7 @@ export class PurchaseOrdersService {
             })),
           },
         },
-        include: detailIncludes,
+        include: purchaseDetailInclude,
       });
       const totals = purchaseTotals(updated.items, updated.status);
       await recordPurchaseActivity(tx, 'PURCHASE_RECEIVED', actorId, {
@@ -337,7 +264,7 @@ export class PurchaseOrdersService {
               }
             : {}),
         },
-        include: detailIncludes,
+        include: purchaseDetailInclude,
       });
 
       const totals = purchaseTotals(updated.items, updated.status);
@@ -367,7 +294,7 @@ export class PurchaseOrdersService {
     const costByProduct = new Map(
       orderLines.map((line) => [
         line.productId,
-        new PurchaseTotal(line.unitCost),
+        new PurchaseDecimal(line.unitCost),
       ]),
     );
     for (const { productId, quantity } of receivedItems) {
@@ -384,7 +311,7 @@ export class PurchaseOrdersService {
         }),
       ]);
       const currentOnHand = Math.max(stockSum._sum.quantity ?? 0, 0);
-      const currentCost = new PurchaseTotal(product?.cost ?? 0);
+      const currentCost = new PurchaseDecimal(product?.cost ?? 0);
       const nextCost =
         currentOnHand <= 0
           ? unitCost.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
@@ -480,7 +407,7 @@ export class PurchaseOrdersService {
             orderedById: actorId,
             items: { create: items },
           },
-          include: summaryIncludes,
+          include: purchaseSummaryInclude,
         });
         const totals = purchaseTotals(created.items, created.status);
         await recordPurchaseActivity(tx, 'PURCHASE_ORDERED', actorId, {

@@ -1139,7 +1139,7 @@ Inventory production TypeScript by module, file, class, function and constructor
 Map feature dependencies and public entry points. Review cross-module imports, cycles and Prisma access in controllers.
 - Acceptance requires a dependency diagram, documented exceptions, no unmanaged cycles and positive and negative fixtures enforced by the existing boundary check.
 
-### [ ] BEQ-03 — Naming, folder structure and coding conventions (P1, Medium)
+### [x] BEQ-03 — Naming, folder structure and coding conventions (P1, Medium)
 Clarify service, query, helper, mapper, type, constant and boolean names. Apply a consistent feature-first layout in the pilot modules without altering public contracts.
 - Acceptance requires before/after examples, conventions for future modules, passing imports and boundaries and unchanged OpenAPI.
 

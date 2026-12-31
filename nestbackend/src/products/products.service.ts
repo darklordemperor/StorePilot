@@ -13,10 +13,6 @@ import {
   saveImageReference,
 } from '../common/image-upload.util';
 import { assertStoreAccess } from '../common/tenant-scope';
-import {
-  resolveCursorOption,
-  resolvePaginationSkip,
-} from '../common/dto/pagination-query.dto';
 import type { Prisma } from '../generated/prisma/client';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
@@ -27,6 +23,7 @@ import { ImportProductsDto } from './dto/import-products.dto';
 import type { ProductsQueryDto } from './dto/products-query.dto';
 import { SellableProductsQueryDto } from './dto/sellable-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { productListQuery } from './product-queries';
 
 @Injectable()
 export class ProductsService {
@@ -38,8 +35,10 @@ export class ProductsService {
   create(dto: CreateProductDto) {
     const { bundleComponents, ...data } = dto;
     if (bundleComponents?.length) {
-      const seen = new Set(bundleComponents.map((c) => c.componentProductId));
-      if (seen.size !== bundleComponents.length) {
+      const componentIds = new Set(
+        bundleComponents.map((component) => component.componentProductId),
+      );
+      if (componentIds.size !== bundleComponents.length) {
         throw new BadRequestException(
           'Bundle components must not contain duplicate products',
         );
@@ -60,36 +59,9 @@ export class ProductsService {
 
   /** Every match, or one page of them. `stock` is the total of all branches. */
   async findAll(query: ProductsQueryDto = {}) {
-    const search = query.search?.trim();
-    const contains = { contains: search, mode: 'insensitive' as const };
-    const cursor = resolveCursorOption(query);
-    const products = await this.prisma.product.findMany({
-      where: {
-        storeId: query.storeId,
-        categoryId: query.categoryId,
-        archivedAt:
-          query.view && (query.view === 'archived' ? { not: null } : null),
-        isBundle: query.usableAs ? false : undefined,
-        parentProductId: query.usableAs === 'parent' ? null : undefined,
-        OR: search
-          ? [
-              { name: contains },
-              { sku: contains },
-              { barcode: contains },
-              { description: contains },
-              { category: { name: contains } },
-            ]
-          : undefined,
-      },
-      take: query.limit ?? 50,
-      skip: resolvePaginationSkip({ ...query, limit: query.limit ?? 50 }),
-      ...(cursor ? { cursor } : {}),
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      include: {
-        store: { select: { id: true, name: true, code: true } },
-        category: { select: { id: true, name: true } },
-      },
-    });
+    const products = await this.prisma.product.findMany(
+      productListQuery(query),
+    );
     if (!products.length) return [];
     // Aggregate only this page. The unique (productId, branchId) index
     // already covers lookups by productId.
