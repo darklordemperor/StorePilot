@@ -75,8 +75,8 @@ The same TypeScript inventory was run against FEQ-01 source at d2bdcc0 and the [
 
 | Metric | FEQ-01 | FEQ-05 | FEQ-10 |
 | --- | ---: | ---: | ---: |
-| Source files | 132 | 165 | 186 |
-| Physical lines | 26,000 | 26,998 | 27,353 |
+| Source files | 132 | 165 | 187 |
+| Physical lines | 26,000 | 26,998 | 27,375 |
 | Files over 500 lines | 7 | 3 | 2 |
 | Explicit cache clears | 64 | 64 | 50 |
 | Full clears | 16 | 16 | 2 |
@@ -101,3 +101,5 @@ The local browser run passed seven journeys before the memory guard stopped it a
 [CI #35](https://github.com/darklordemperor/StorePilot/actions/runs/52926246153) passed the corrected cash journey, but pagination timed out waiting for search and the job stayed open after the last case. A first store lookup could replace the keyed product workspace before the 250 ms search debounce fired. Product, shift and sale workspaces now show a loading state until the first lookup settles. A delayed-store journey checks that the search field waits and the first query reaches the API. The fixture gives its own child servers ten seconds to exit gracefully before forced teardown.
 
 Latest local verification passed again (475 backend, 49 frontend, both builds). The host averaged 21.3% CPU over 582 samples with a transient 100% peak and 16.86 GiB minimum available RAM. The delayed-store test passed, and the pagination test passed after retrying a PostgreSQL connection loss at server startup. The bilingual cash test also passed locally. No application database was used. The updated inventory still has the same 18 exceptions.
+
+[CI #36](https://github.com/darklordemperor/StorePilot/actions/runs/52932222799) passed pagination and the delayed-store regression. The existing skeleton test caught a missing page heading while all GETs were delayed (43/44 passed). StoreWorkspaceLoading now keeps the localized dashboard heading and navigation around table and form placeholders on all three routes. Inputs stay unmounted until the store lookup settles. No browser assertion was removed. The updated inventory covers 187 files with the same 18 exceptions. Final local verify passed with 249 host samples, 29.5% mean CPU, 69.2% peak, 11.29 GiB minimum free RAM.

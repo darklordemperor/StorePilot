@@ -1,10 +1,11 @@
 "use client";
 
+import { StoreWorkspaceLoading } from "@/components/store-workspace-loading";
 import { Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { CardsSkeleton, FormSkeleton, LoadingState } from "@/components/skeleton";
+import { CardsSkeleton, FormSkeleton } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -25,7 +26,7 @@ const LinkedDetails = lazy(async () => ({ default: (await import("./order-detail
 
 export default function SalesOrdersPage() {
   const { activeStoreId, loadingStores } = useStoreContext();
-  if (loadingStores) return <LoadingState><FormSkeleton /></LoadingState>;
+  if (loadingStores) return <StoreWorkspaceLoading title="salesOrders" description="salesOrdersDescription" />;
   return <SalesOrdersWorkspace key={activeStoreId} />;
 }
 

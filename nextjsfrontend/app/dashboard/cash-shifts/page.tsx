@@ -1,6 +1,6 @@
 "use client";
 
-import { FormSkeleton, LoadingState } from "@/components/skeleton";
+import { StoreWorkspaceLoading } from "@/components/store-workspace-loading";
 import { Download } from "lucide-react";
 import { Suspense } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -16,7 +16,7 @@ import { OpenShiftForm, ReviewShiftForm, MovementShiftForm, ReportPanel, CloseSh
 
 export default function CashShiftsPage() {
   const { activeStoreId, loadingStores } = useStoreContext();
-  if (loadingStores) return <LoadingState><FormSkeleton /></LoadingState>;
+  if (loadingStores) return <StoreWorkspaceLoading title="cashShifts" description="cashShiftsDescription" />;
   return (
     <Suspense>
       <CashShifts key={activeStoreId} />
