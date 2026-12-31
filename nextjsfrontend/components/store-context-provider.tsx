@@ -16,6 +16,7 @@ const STORE_KEY = "storepilot.activeStoreId";
 
 type StoreContextValue = {
   stores: Store[];
+  loadingStores: boolean;
   activeStore: Store | null;
   activeStoreId: string;
   setActiveStoreId: (storeId: string) => void;
@@ -34,6 +35,8 @@ export function StoreContextProvider({
 }) {
   const { auth } = useAuth();
   const [stores, setStores] = useState<Store[]>([]);
+  const [resolved, setResolved] = useState(false);
+  const loadingStores = Boolean(auth?.accessToken) && !resolved;
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const [revision, setRevision] = useState(0);
 
@@ -45,6 +48,7 @@ export function StoreContextProvider({
     if (!auth?.accessToken) {
       setActiveStoreFormatting({ currency: "USD", timezone: undefined });
       queueMicrotask(() => {
+        setResolved(false);
         setStores([]);
         setSelectedStoreId("");
       });
@@ -57,6 +61,7 @@ export function StoreContextProvider({
       .then((loaded) => {
         if (cancelled) return;
         setStores(loaded);
+        setResolved(true);
         const saved =
           typeof window !== "undefined"
             ? window.localStorage.getItem(STORE_KEY)
@@ -69,7 +74,10 @@ export function StoreContextProvider({
         setSelectedStoreId(preferred);
       })
       .catch(() => {
-        if (!cancelled) setStores([]);
+        if (!cancelled) {
+          setStores([]);
+          setResolved(true);
+        }
       });
 
     return () => {
@@ -103,6 +111,7 @@ export function StoreContextProvider({
   const value = useMemo(
     () => ({
       stores,
+      loadingStores,
       activeStore,
       activeStoreId: activeStore?.id ?? "",
       setActiveStoreId,
@@ -113,6 +122,7 @@ export function StoreContextProvider({
     }),
     [
       stores,
+      loadingStores,
       activeStore,
       setActiveStoreId,
       defaultBranchId,

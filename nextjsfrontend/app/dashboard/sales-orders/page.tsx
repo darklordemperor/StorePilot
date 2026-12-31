@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { CardsSkeleton, FormSkeleton } from "@/components/skeleton";
+import { CardsSkeleton, FormSkeleton, LoadingState } from "@/components/skeleton";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { useLiveEvents } from "@/components/live-events-provider";
 import { useStoreContext } from "@/components/store-context-provider";
@@ -24,7 +24,8 @@ import { OrderQueue, type OrderAction } from "./order-queue";
 const LinkedDetails = lazy(async () => ({ default: (await import("./order-details-panel")).OrderDetailsPanel }));
 
 export default function SalesOrdersPage() {
-  const { activeStoreId } = useStoreContext();
+  const { activeStoreId, loadingStores } = useStoreContext();
+  if (loadingStores) return <LoadingState><FormSkeleton /></LoadingState>;
   return <SalesOrdersWorkspace key={activeStoreId} />;
 }
 

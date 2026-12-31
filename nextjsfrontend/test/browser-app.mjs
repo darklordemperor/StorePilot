@@ -82,7 +82,13 @@ async function startBrowserApp() {
       if (child.pid && child.exitCode === null && child.signalCode === null) {
         const exited = once(child, 'exit');
         child.kill();
-        await exited;
+        // A stuck test server must not consume the remaining CI job timeout.
+        const deadline = setTimeout(() => child.kill('SIGKILL'), 10_000);
+        try {
+          await exited;
+        } finally {
+          clearTimeout(deadline);
+        }
       }
     }));
     await mail.close();

@@ -2526,3 +2526,29 @@ test('invalid cash input retains keyboard focus with localized feedback', async 
     });
   }
 });
+
+test('product search waits for the initial store before accepting input', async () => {
+  await withPage(desktop, async page => {
+    await signIn(page, 'owner');
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/stores', async route => {
+      await gate;
+      await route.continue();
+    });
+    const pending = page.waitForRequest(api + '/stores');
+    const search = page.getByRole('searchbox', { name: 'Search products' }).first();
+    try {
+      await page.goto(site + '/dashboard/products');
+      await pending;
+      await page.locator('[data-skeleton]').first().waitFor();
+      assert.equal(await search.isVisible(), false);
+    } finally {
+      release();
+    }
+    const searched = page.waitForResponse(response => response.url().includes('search=InitialQuery'));
+    await search.fill('InitialQuery');
+    await searched;
+    assert.equal(await search.inputValue(), 'InitialQuery');
+  });
+});

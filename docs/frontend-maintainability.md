@@ -76,7 +76,7 @@ The same TypeScript inventory was run against FEQ-01 source at d2bdcc0 and the [
 | Metric | FEQ-01 | FEQ-05 | FEQ-10 |
 | --- | ---: | ---: | ---: |
 | Source files | 132 | 165 | 186 |
-| Physical lines | 26,000 | 26,998 | 27,338 |
+| Physical lines | 26,000 | 26,998 | 27,353 |
 | Files over 500 lines | 7 | 3 | 2 |
 | Explicit cache clears | 64 | 64 | 50 |
 | Full clears | 16 | 16 | 2 |
@@ -97,3 +97,7 @@ Local size policy fixtures and inventory passed. Sequential verification on the 
 The local browser run passed seven journeys before the memory guard stopped it at 7.50 GiB available. The isolated database was shut down. Use the [branch workflow history](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) for complete browser, CPD, boundary and recovery results. Acceptance requires both jobs green on the actual push, including the product draft and bilingual validation journeys.
 
 [CI #34](https://github.com/darklordemperor/StorePilot/actions/runs/52924060681) passed the size gate, boundaries, verification and API tests. Browser results were 42/43. The new validation journey pressed Enter as soon as the field appeared, while the submit button could still be disabled pending branch selection. Wait for the enabled submit button in that form. Check focus and localized text separately to report the actual feedback. The corrected value must still pass native validity.
+
+[CI #35](https://github.com/darklordemperor/StorePilot/actions/runs/52926246153) passed the corrected cash journey, but pagination timed out waiting for search and the job stayed open after the last case. A first store lookup could replace the keyed product workspace before the 250 ms search debounce fired. Product, shift and sale workspaces now show a loading state until the first lookup settles. A delayed-store journey checks that the search field waits and the first query reaches the API. The fixture gives its own child servers ten seconds to exit gracefully before forced teardown.
+
+Latest local verification passed again (475 backend, 49 frontend, both builds). The host averaged 21.3% CPU over 582 samples with a transient 100% peak and 16.86 GiB minimum available RAM. The delayed-store test passed, and the pagination test passed after retrying a PostgreSQL connection loss at server startup. The bilingual cash test also passed locally. No application database was used. The updated inventory still has the same 18 exceptions.

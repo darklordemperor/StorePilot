@@ -74,7 +74,7 @@
     }
   ],
   "files": 186,
-  "lines": 27338,
+  "lines": 27353,
   "over500": 2,
   "clears": 50,
   "fullClears": 2,
@@ -372,7 +372,7 @@
     {
       "path": "app/dashboard/sales-orders/page.tsx",
       "name": "SalesOrdersWorkspace",
-      "start": 31,
+      "start": 32,
       "lines": 155,
       "states": 8,
       "branches": 7
@@ -454,7 +454,7 @@
     {
       "path": "app/dashboard/products/page.tsx",
       "name": "ProductsWorkspace",
-      "start": 26,
+      "start": 28,
       "lines": 89,
       "states": 0,
       "branches": 3

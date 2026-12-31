@@ -1,5 +1,6 @@
 "use client";
 
+import { FormSkeleton, LoadingState } from "@/components/skeleton";
 import { useStoreContext } from "@/components/store-context-provider";
 
 import { ArchiveRestore, Download, Plus, Printer } from "lucide-react";
@@ -19,7 +20,8 @@ import { ProductCatalog } from "./product-catalog";
 import { ProductEditor } from "./product-editor";
 
 export default function ProductsPage() {
-  const { activeStoreId } = useStoreContext();
+  const { activeStoreId, loadingStores } = useStoreContext();
+  if (loadingStores) return <LoadingState><FormSkeleton /></LoadingState>;
   return <ProductsWorkspace key={activeStoreId} />;
 }
 
