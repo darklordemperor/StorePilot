@@ -17,3 +17,28 @@ Before, lib/api.ts mixed 168 methods, transport and contracts in 2,230 lines. Th
 ## FEQ-04 — Extract checkout mapping and store-scoped branch selection
 
 Before, checkout assembled the payload inside the React handler and an old branch ID took precedence even when absent from the active store. Now sale-submission.ts maps validated terms and matches an in-memory attempt by serialized sale. Only a changed sale allocates another key, and success clears the attempt. Keys do not survive reloads. shift-branch.ts falls back to the first active branch or disables submission with an empty ID. The UI supplies the active store's filtered branches. Four tests passed with 100% lines, branches and functions in both rule files. The frontend typecheck passed. The sub-second unit process completed between host samples.
+
+## FEQ-05 — Separate shift workflows and product editor components
+
+The open shift form previously retained a branch and draft amount when the owner switched stores. The pre-change production build showed the new branch in the select but submitted the first store's ID and 123. The Playwright test intercepts stores, branches, shift reads and the outgoing request, so the reproduction does not open a real shift. With branch validation and a keyed store boundary, the selected ID and POST now agree, the amount resets to 1000 and old dialogs and reports unmount. Switching stores intentionally discards an unfinished shift form.
+
+Follow use-shift-list.ts for filtering, pagination and events. use-shift-actions.ts coordinates submission and exposes separate form models. The table only invokes user actions. For product editing, follow product-editor.tsx into ProductDetailsFields or ProductRelations. Category management lives with product-catalog.tsx. Dashboard order and stock reads now belong to _overview/operations-feed.tsx.
+
+| Production source | Before | After |
+|---|---:|---:|
+| Dashboard page lines |782|218|
+| Products page lines |741|204|
+| Cash shifts page lines |550|78|
+| ProductEditor function lines |317|88|
+| Longest component in reviewed pages and extractions |514|196|
+| Files above 500 lines |7|3|
+| Files in app, components and lib |132|165|
+| Physical lines |26000|26998|
+
+[After inventory](feq-after-05.json). The largest new shift hook spans 47 lines. The inventory now includes rankings for this review scope. The extra files, type imports and formatting increased total source lines. The existing useProductsModel (351) and useNewOrderModel (346) remain large. FEQ-06 covers state transitions. The 16 full clears remain for FEQ-07. The three remaining files over 500 lines are i18n, CRM and settings.
+
+### Verification on 31 December 2026
+
+Serial watchdog checks waited for ten seconds under 45% CPU and over 12 GiB free. Two preliminary browser attempts were excluded after five consecutive samples at or above 85% CPU. The completed baseline reproduction failed on both ID and amount. The isolated regression passed on the rebuilt app, then the reseeded browser suite passed 41/41 with zero skips. Host CPU averaged 22.3%, peaked at 49.3% and free memory stayed above 26.59 GiB. PostgreSQL was shut down after testing.
+
+npm.cmd run verify passed 475 backend and 42 frontend tests, builds, lint and Compose configuration. Host CPU average/peak 21.8/59.2%, minimum free 21.22 GiB. The existing backend request-logger lint warning remains. Boundary checks found zero violations in 442 files. Repository CPD measured 220 duplicated lines in 52,803 (0.42%). The local browser fixture and mocked store-switch case do not test server authorization across real stores.

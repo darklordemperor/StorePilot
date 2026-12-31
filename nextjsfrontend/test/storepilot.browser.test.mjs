@@ -2458,3 +2458,30 @@ test('CRM manager saves a segment, opens the profile and downloads cohorts while
     await page.getByText('Owners and managers only',{exact:true}).waitFor();
   });
 });
+
+test('switching stores clears the open shift draft and submits only a current branch', async () => {
+  await withPage(desktop, async (page) => {
+    const stores = ['First', 'Second'].map(name => ({ id: randomUUID(), name, currency: 'USD', timezone: 'UTC' }));
+    const branches = [stores[0], stores[0], stores[1]].map(({ id }, index) => ({
+      id: randomUUID(), storeId: id, name: 'Desk ' + index, archivedAt: null,
+    }));
+    await page.route('**/api/stores', route => route.fulfill({ json: stores }));
+    await page.route('**/api/branches', route => route.fulfill({ json: branches }));
+    await page.route('**/api/cash-shifts?*', route => route.fulfill({ json: [] }));
+    await page.route('**/api/cash-shifts/open', route => route.fulfill({ status: 201, json: {} }));
+    await signIn(page, 'owner');
+    await openDashboardPage(page, '/dashboard/cash-shifts');
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Open cash shift', exact: true }) });
+    const branch = form.locator('select');
+    await branch.selectOption(branches[1].id);
+    await form.getByLabel('Opening float').fill('123');
+    await page.getByRole('combobox', { name: 'Active store' }).selectOption(stores[1].id);
+    await branch.locator('option', { hasText: 'Desk 2' }).waitFor({ state: 'attached' });
+    assert.equal(await branch.inputValue(), branches[2].id);
+    const displayedFloat = await form.getByLabel('Opening float').inputValue();
+    const submitted = page.waitForRequest(req => req.url() === api + '/cash-shifts/open' && req.method() === 'POST');
+    await form.getByRole('button', { name: 'Open cash shift', exact: true }).click();
+    const { branchId, openingFloat } = (await submitted).postDataJSON();
+    assert.deepEqual({ branchId, openingFloat, displayedFloat }, { branchId: branches[2].id, openingFloat: 1000, displayedFloat: '1000' });
+  });
+});

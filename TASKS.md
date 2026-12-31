@@ -1107,7 +1107,7 @@ Separate transport, query serialization, domain methods and contracts. Keep the 
 ### [x] FEQ-04 — Business logic extraction (P0)
 Extract sale submission mapping, retry-key reuse and cash shift branch selection as pure functions. Test unchanged retries, changed payload, split payments, missing and stale branch IDs. Require ≥90% line coverage in extracted rules. Backend retains validation and authorization.
 
-### [ ] FEQ-05 — Component responsibilities (P0)
+### [x] FEQ-05 — Component responsibilities (P0)
 Split the cash shift screen into independently understandable data, actions, list and form responsibilities. Reset store-specific state on a store change. Separate product catalog and editor concerns. Target ≤200 lines per component and ≤150 per hook in these extractions. Verify store switching and existing workflows with the browser suite, lint, build and before/after metrics.
 
 ### [ ] FEQ-06 — State and form lifecycle (P0)

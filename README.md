@@ -2,6 +2,8 @@
 
 StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs a role-aware Next.js operations console with a NestJS API, PostgreSQL, Prisma migrations, JWT auth, Swagger docs, seeded demo data, dashboard statistics, and Docker Compose.
 
+For frontend changes, see the [route, API and testing guide](docs/frontend-maintainability.md). Run `node scripts/frontend-readability.mjs` to review the largest modules and functions.
+
 ## Single-host production rehearsal
 
 ### Security regression checks

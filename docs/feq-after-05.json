@@ -1,0 +1,455 @@
+{
+  "files": 165,
+  "lines": 26998,
+  "over500": 3,
+  "clears": 64,
+  "fullClears": 16,
+  "largestFiles": [
+    {
+      "path": "lib/i18n.ts",
+      "lines": 2463,
+      "clears": 0,
+      "fullClears": 0
+    },
+    {
+      "path": "app/dashboard/crm/page.tsx",
+      "lines": 560,
+      "clears": 1,
+      "fullClears": 0
+    },
+    {
+      "path": "app/dashboard/settings/page.tsx",
+      "lines": 515,
+      "clears": 1,
+      "fullClears": 1
+    },
+    {
+      "path": "app/dashboard/supply/page.tsx",
+      "lines": 488,
+      "clears": 1,
+      "fullClears": 0
+    },
+    {
+      "path": "components/dashboard-ui.tsx",
+      "lines": 464,
+      "clears": 0,
+      "fullClears": 0
+    },
+    {
+      "path": "app/dashboard/sales-orders/new-order-editor.tsx",
+      "lines": 447,
+      "clears": 0,
+      "fullClears": 0
+    },
+    {
+      "path": "app/dashboard/customers/page.tsx",
+      "lines": 430,
+      "clears": 0,
+      "fullClears": 0
+    },
+    {
+      "path": "app/dashboard/sales-orders/use-new-order-model.ts",
+      "lines": 400,
+      "clears": 0,
+      "fullClears": 0
+    },
+    {
+      "path": "components/dashboard-shell.tsx",
+      "lines": 394,
+      "clears": 0,
+      "fullClears": 0
+    },
+    {
+      "path": "app/dashboard/products/use-products-model.ts",
+      "lines": 376,
+      "clears": 2,
+      "fullClears": 2
+    }
+  ],
+  "longestFunctions": [
+    {
+      "path": "app/dashboard/products/use-products-model.ts",
+      "name": "useProductsModel",
+      "start": 26,
+      "lines": 351,
+      "states": 15,
+      "branches": 1
+    },
+    {
+      "path": "app/dashboard/sales-orders/use-new-order-model.ts",
+      "name": "useNewOrderModel",
+      "start": 55,
+      "lines": 346,
+      "states": 8,
+      "branches": 4
+    },
+    {
+      "path": "components/webhooks-settings-panel.tsx",
+      "name": "WebhooksSettingsPanel",
+      "start": 17,
+      "lines": 330,
+      "states": 10,
+      "branches": 8
+    },
+    {
+      "path": "app/dashboard/expenses/page.tsx",
+      "name": "ExpensesPage",
+      "start": 28,
+      "lines": 317,
+      "states": 13,
+      "branches": 11
+    },
+    {
+      "path": "components/dashboard-shell.tsx",
+      "name": "DashboardShell",
+      "start": 112,
+      "lines": 283,
+      "states": 2,
+      "branches": 9
+    },
+    {
+      "path": "components/avatar-crop-modal.tsx",
+      "name": "AvatarCropModal",
+      "start": 18,
+      "lines": 277,
+      "states": 4,
+      "branches": 1
+    },
+    {
+      "path": "app/dashboard/customers/customer-segments.tsx",
+      "name": "CustomerSegments",
+      "start": 16,
+      "lines": 272,
+      "states": 5,
+      "branches": 7
+    },
+    {
+      "path": "app/dashboard/settings/use-settings-model.ts",
+      "name": "useSettingsModel",
+      "start": 23,
+      "lines": 262,
+      "states": 16,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/purchases/supplier-manager.tsx",
+      "name": "SupplierManager",
+      "start": 15,
+      "lines": 247,
+      "states": 6,
+      "branches": 6
+    },
+    {
+      "path": "app/dashboard/customers/customer-purchase-panel.tsx",
+      "name": "CustomerPurchasePanel",
+      "start": 18,
+      "lines": 244,
+      "states": 5,
+      "branches": 7
+    }
+  ],
+  "mostBranches": [
+    {
+      "path": "lib/api/client.ts",
+      "name": "toQueryString",
+      "start": 32,
+      "lines": 23,
+      "states": 0,
+      "branches": 19
+    },
+    {
+      "path": "app/dashboard/products/use-products-model.ts",
+      "name": "saveProduct",
+      "start": 229,
+      "lines": 56,
+      "states": 0,
+      "branches": 14
+    },
+    {
+      "path": "app/dashboard/cash-shifts/shift-table.tsx",
+      "name": "(callback)",
+      "start": 56,
+      "lines": 74,
+      "states": 0,
+      "branches": 13
+    },
+    {
+      "path": "app/dashboard/inventory/page.tsx",
+      "name": "InventoryPage",
+      "start": 36,
+      "lines": 161,
+      "states": 3,
+      "branches": 13
+    },
+    {
+      "path": "app/dashboard/products/product-form.ts",
+      "name": "productChanges",
+      "start": 20,
+      "lines": 31,
+      "states": 0,
+      "branches": 12
+    },
+    {
+      "path": "app/dashboard/sales-orders/[id]/receipt/sales-receipt.tsx",
+      "name": "ReceiptDocument",
+      "start": 54,
+      "lines": 192,
+      "states": 1,
+      "branches": 12
+    },
+    {
+      "path": "app/dashboard/settings/page.tsx",
+      "name": "(callback)",
+      "start": 371,
+      "lines": 91,
+      "states": 0,
+      "branches": 12
+    },
+    {
+      "path": "app/dashboard/expenses/page.tsx",
+      "name": "ExpensesPage",
+      "start": 28,
+      "lines": 317,
+      "states": 13,
+      "branches": 11
+    },
+    {
+      "path": "app/dashboard/sales-orders/order-details-panel.tsx",
+      "name": "OrderDetailsPanel",
+      "start": 19,
+      "lines": 157,
+      "states": 7,
+      "branches": 11
+    },
+    {
+      "path": "app/dashboard/stock-movements/page.tsx",
+      "name": "StockMovementsPage",
+      "start": 29,
+      "lines": 185,
+      "states": 5,
+      "branches": 11
+    }
+  ],
+  "mostState": [
+    {
+      "path": "app/dashboard/settings/use-settings-model.ts",
+      "name": "useSettingsModel",
+      "start": 23,
+      "lines": 262,
+      "states": 16,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/products/use-products-model.ts",
+      "name": "useProductsModel",
+      "start": 26,
+      "lines": 351,
+      "states": 15,
+      "branches": 1
+    },
+    {
+      "path": "app/dashboard/expenses/page.tsx",
+      "name": "ExpensesPage",
+      "start": 28,
+      "lines": 317,
+      "states": 13,
+      "branches": 11
+    },
+    {
+      "path": "components/webhooks-settings-panel.tsx",
+      "name": "WebhooksSettingsPanel",
+      "start": 17,
+      "lines": 330,
+      "states": 10,
+      "branches": 8
+    },
+    {
+      "path": "components/promo-codes-panel.tsx",
+      "name": "PromoCodesPanel",
+      "start": 18,
+      "lines": 159,
+      "states": 9,
+      "branches": 4
+    },
+    {
+      "path": "app/dashboard/customers/use-customers-model.ts",
+      "name": "useCustomersModel",
+      "start": 12,
+      "lines": 171,
+      "states": 8,
+      "branches": 1
+    },
+    {
+      "path": "app/dashboard/purchases/purchase-order-panel.tsx",
+      "name": "DeliveryForm",
+      "start": 98,
+      "lines": 219,
+      "states": 8,
+      "branches": 10
+    },
+    {
+      "path": "app/dashboard/sales-orders/page.tsx",
+      "name": "SalesOrdersPage",
+      "start": 26,
+      "lines": 155,
+      "states": 8,
+      "branches": 7
+    },
+    {
+      "path": "app/dashboard/sales-orders/use-new-order-model.ts",
+      "name": "useNewOrderModel",
+      "start": 55,
+      "lines": 346,
+      "states": 8,
+      "branches": 4
+    },
+    {
+      "path": "app/dashboard/gift-cards/page.tsx",
+      "name": "GiftCardsPage",
+      "start": 21,
+      "lines": 207,
+      "states": 7,
+      "branches": 6
+    }
+  ],
+  "reviewedComponents": [
+    {
+      "path": "app/dashboard/page.tsx",
+      "name": "DashboardPage",
+      "start": 23,
+      "lines": 196,
+      "states": 3,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/products/product-editor.tsx",
+      "name": "ProductDetailsFields",
+      "start": 101,
+      "lines": 140,
+      "states": 0,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/cash-shifts/shift-table.tsx",
+      "name": "ShiftTable",
+      "start": 12,
+      "lines": 131,
+      "states": 0,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/products/product-catalog.tsx",
+      "name": "ProductCatalog",
+      "start": 15,
+      "lines": 114,
+      "states": 0,
+      "branches": 3
+    },
+    {
+      "path": "app/dashboard/products/product-catalog.tsx",
+      "name": "CategoryManager",
+      "start": 130,
+      "lines": 113,
+      "states": 0,
+      "branches": 3
+    },
+    {
+      "path": "app/dashboard/_overview/charts.tsx",
+      "name": "StackedActivityChart",
+      "start": 76,
+      "lines": 104,
+      "states": 1,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/_overview/operations-feed.tsx",
+      "name": "OperationsFeed",
+      "start": 23,
+      "lines": 104,
+      "states": 0,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/products/product-editor.tsx",
+      "name": "ProductRelations",
+      "start": 242,
+      "lines": 93,
+      "states": 0,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/products/page.tsx",
+      "name": "ProductsPage",
+      "start": 19,
+      "lines": 89,
+      "states": 0,
+      "branches": 3
+    },
+    {
+      "path": "app/dashboard/products/product-editor.tsx",
+      "name": "ProductEditor",
+      "start": 12,
+      "lines": 88,
+      "states": 0,
+      "branches": 9
+    }
+  ],
+  "reviewedHooks": [
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-actions.ts",
+      "name": "useShiftActions",
+      "start": 168,
+      "lines": 47,
+      "states": 1,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-list.ts",
+      "name": "useShiftList",
+      "start": 16,
+      "lines": 41,
+      "states": 1,
+      "branches": 2
+    },
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-actions.ts",
+      "name": "useOpenShift",
+      "start": 39,
+      "lines": 40,
+      "states": 3,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-actions.ts",
+      "name": "useDrawerMovement",
+      "start": 113,
+      "lines": 35,
+      "states": 4,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-actions.ts",
+      "name": "useCloseShift",
+      "start": 80,
+      "lines": 32,
+      "states": 3,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-actions.ts",
+      "name": "useSubmission",
+      "start": 10,
+      "lines": 26,
+      "states": 3,
+      "branches": 0
+    },
+    {
+      "path": "app/dashboard/cash-shifts/use-shift-actions.ts",
+      "name": "useReviewShift",
+      "start": 149,
+      "lines": 18,
+      "states": 2,
+      "branches": 0
+    }
+  ]
+}

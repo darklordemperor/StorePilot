@@ -39,6 +39,10 @@ const modules = files.map(path => {
   visit(source);
   return { path, lines: text.trimEnd().split('\n').length, clears, fullClears };
 });
+const reviewTargets = functions.filter(({ path, name }) =>
+  /^(?:[A-Z]|use[A-Z])/.test(name) &&
+  /^app\/dashboard\/(?:page\.tsx|_overview\/.*|cash-shifts\/.*|products\/(?:page|product-editor|product-catalog)\.tsx)$/.test(path)
+);
 const sum = key => modules.reduce((total, item) => total + item[key], 0);
 const largest = (items, key) => [...items].sort((a,b) => b[key] - a[key]).slice(0, 10);
 console.log(JSON.stringify({
@@ -46,4 +50,6 @@ console.log(JSON.stringify({
   clears: sum('clears'), fullClears: sum('fullClears'), largestFiles: largest(modules, 'lines'),
   longestFunctions: largest(functions, 'lines'), mostBranches: largest(functions, 'branches'),
   mostState: largest(functions, 'states'),
+  reviewedComponents: largest(reviewTargets.filter(f => !f.name.startsWith('use')), 'lines'),
+  reviewedHooks: largest(reviewTargets.filter(f => f.name.startsWith('use')), 'lines'),
 }, null, 2));
