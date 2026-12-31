@@ -1644,6 +1644,23 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       expect((await stockOf(firstProduct)).quantity).toBe(10);
       expect((await stockOf(secondProduct)).quantity).toBe(1);
 
+      // A valid first line must not survive an over-receipt on the second.
+      const rejectedId = randomUUID();
+      await receive(rejectedId, [
+        { productId: firstProduct, quantity: 1 },
+        { productId: secondProduct, quantity: 3 },
+      ]).expect(400);
+      expect(
+        await prisma.purchaseReceipt.findUnique({ where: { id: rejectedId } }),
+      ).toBeNull();
+      expect(
+        await prisma.stockMovement.count({
+          where: { purchaseReceiptId: rejectedId },
+        }),
+      ).toBe(0);
+      expect((await stockOf(firstProduct)).quantity).toBe(10);
+      expect((await stockOf(secondProduct)).quantity).toBe(1);
+
       const finalItems = [
         { productId: firstProduct, quantity: 2 },
         { productId: secondProduct, quantity: 2 },

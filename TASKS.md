@@ -1143,7 +1143,7 @@ Map feature dependencies and public entry points. Review cross-module imports, c
 Clarify service, query, helper, mapper, type, constant and boolean names. Apply a consistent feature-first layout in the pilot modules without altering public contracts.
 - Acceptance requires before/after examples, conventions for future modules, passing imports and boundaries and unchanged OpenAPI.
 
-### [ ] BEQ-04 — Business logic characterization tests (P0, High)
+### [x] BEQ-04 — Business logic characterization tests (P0, High)
 Capture sales, inventory, purchase receiving, payment/refund, authentication/session, RBAC and tenant isolation before larger refactors.
 - Acceptance requires a behavior matrix linked to executable happy, failure and edge cases, observed database side effects and repeatable checks on an isolated PostgreSQL fixture before and after changes.
 

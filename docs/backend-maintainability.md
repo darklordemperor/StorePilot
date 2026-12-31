@@ -97,3 +97,43 @@ Follow the existing sales-orders helper pattern. Keep each feature's controller,
 Use is/has/can for predicates such as hasOutstandingItems. Use tx for a transaction client, dto for an input contract and explicit nouns for domain values. Keep wire fields and enums stable. Co-locate specs. Add subfolders when the workflow needs multiple related files.
 
 Typecheck, 19 focused tests, 14 policy fixtures across 467 scanned files and OpenAPI passed. Two further product tests cover archived components and cursor precedence. The three extracted files now have 100% line and branch coverage. The product query initially covered only 5/9 branches. This is a pilot. Both services still exceed 500 lines and their write workflows remain for BEQ-07 and BEQ-08.
+
+## BEQ-04 — Behavior matrix for subsequent refactors
+
+Before, existing cases covered competing writes and role checks but did not explicitly preserve the original ledger row through sequential repeats or assert the absence of receipt movements after a partially valid over-delivery. Two new sale tests and a stronger HTTP purchase scenario close those gaps.
+
+Use the [isolated PostgreSQL setup](../README.md) in a separate shell. Set DATABASE_URL and STOREPILOT_TEST_DATABASE_URL to the same disposable *_test database and apply migrations. No seed is required. Run `npm.cmd --workspace nestbackend run test:e2e -- --runInBand` before and after each workflow change. Confirm 13 executed suites and check for skips. A run without the database variable skips database-backed suites and is insufficient. Never target development or production. The matrix refers to files under nestbackend/test.
+
+| Workflow | Success | Failure and edge | Evidence |
+| --- | --- | --- | --- |
+| [Order lifecycle](../nestbackend/test/sale-lifecycle.e2e-spec.ts) | Draft completion deducts two units | Cancelling a draft then completing it fails. Repeating completion and cancellation preserves one original SALE and one RETURN | Stored status, balance, movement IDs, quantities and no queued webhook on rejection |
+| [Inventory](../nestbackend/test/stock-order-concurrency.e2e-spec.ts) | Approval and refund move units once | Competing approvals and insufficient later item | Atomic balances, movement attribution and history |
+| [Purchasing](../nestbackend/test/stock-order-concurrency.e2e-spec.ts) | Partial quantities and final delivery | An excessive second line after a valid first returns 400. Duplicate references and competing final receipts are checked | Receipt absent and zero movements for rejected ID, both stocks unchanged, two accepted receipts |
+| [Payments](../nestbackend/test/payment-concurrency.e2e-spec.ts) and [refunds](../nestbackend/test/sale-lifecycle.e2e-spec.ts) | Split tender and partial refunds | Concurrent spending, insufficient card, points across split refunds | Gift balance, payment allocations, loyalty balance and remaining refundable units |
+| [Authentication](../nestbackend/test/sign-in.e2e-spec.ts) | Login and overlapping refresh | Replayed credentials, ended session, single-use recovery | Session behavior, token rejection and recovery outcomes |
+| [Authorization](../nestbackend/test/store-isolation.e2e-spec.ts) | Permitted store reads and scoped totals | Foreign references, staff mutations, malformed nested writes | HTTP denial, unchanged data, scoped audit and five-field errors |
+
+### Local results against e8f610e
+
+| Metric | Before | After BEQ-04 |
+| --- | ---: | ---: |
+| Production files / physical lines | 276 / 26,023 | 279 / 26,047 |
+| Files above 500 / functions above complexity 15 | 5 / 9 | 5 / 9 |
+| Backend duplicated lines | 199 of 25,489 | 199 of 25,513 |
+| Unit suites / tests | 103 / 475 | 105 / 479 |
+| Line coverage | 88.02% | 88.03% |
+| Branch coverage | 80.87% | 80.98% |
+| Function coverage | 86.70% | 86.72% |
+| PostgreSQL tests | 116 (115 passed locally, 116 passed in CI #37) | 118 passed locally |
+
+The initial worker delivery timeout repeated on the reused test database. A retry still selected the old isolated fixture, so the subsequent run explicitly checked the new test database name and applied all 53 migrations. A sustained high host CPU reading stopped that run after another worker failure. A focused 3/3 worker run and the full 118/118 run then passed with one Jest process and three logical CPUs available. No worker timeout or assertion changed. The cause of the earlier timing failures is unconfirmed. The disposable BEQ database was dropped and the local test cluster stopped.
+
+Local suites ran sequentially with one-second host sampling, waiting for ten quiet samples below 45% CPU and over 12 GiB free. The guard stops the test process tree at five consecutive samples at or above 85% CPU or under 8 GiB free. Subsecond steps may have no samples.
+
+| Passing run | Samples | Mean CPU | Peak CPU | Minimum available RAM |
+| --- | ---: | ---: | ---: | ---: |
+| PostgreSQL E2E | 79 | 14.8% | 30.2% | 26.52 GiB |
+| verify | 224 | 30.7% | 96.0% | 24.51 GiB |
+| Final quality:backend | 131 | 29.7% | 73.0% | 26.93 GiB |
+
+Verify passed backend and frontend tests (479 and 49), production builds and Compose validation. Existing warnings include request-logger.middleware.ts:55 and a pg concurrent query deprecation in E2E. Sonar CLI reported zero secret findings. Vortex was unavailable on the connected account, so the CLI exited 1 with all 14 code files skipped. No Sonar quality-gate pass is claimed. See [branch CI](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) for the pushed revision.

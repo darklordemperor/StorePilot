@@ -247,6 +247,54 @@ describeWithDatabase('Sale lifecycle (e2e)', () => {
       where: { payload: { path: ['payload', 'orderId'], equals: orderId } },
     });
 
+  it('keeps cancelled drafts terminal without charging or posting stock', async () => {
+    const before = await stock();
+    const card = await issueCard(150);
+    const draft = await sell({
+      status: 'DRAFT',
+      paymentMethod: PaymentMethod.GIFT_CARD,
+      giftCardCode: card.code,
+    });
+    await setStatus(draft.id, 'CANCELLED');
+    await expect(setStatus(draft.id, 'COMPLETED')).rejects.toThrow(
+      'Invalid status transition',
+    );
+    expect((await orders.findOne(draft.id)).status).toBe('CANCELLED');
+    expect(await stock()).toBe(before);
+    expect(await cardBalance(card.id)).toBe(150);
+    expect(await queuedWebhooks(draft.id)).toBe(0);
+    expect(
+      await prisma.stockMovement.count({ where: { salesOrderId: draft.id } }),
+    ).toBe(0);
+  });
+
+  it('posts one sale and one return across repeated status updates', async () => {
+    const before = await stock();
+    const draft = await sell({ status: 'DRAFT' });
+    const ledger = () =>
+      prisma.stockMovement.findMany({
+        where: { salesOrderId: draft.id, productId, branchId },
+        select: { id: true, type: true, quantity: true },
+      });
+    expect(await ledger()).toEqual([]);
+    await setStatus(draft.id, 'COMPLETED');
+    await setStatus(draft.id, 'COMPLETED');
+    const posted = await ledger();
+    expect(posted).toEqual([
+      expect.objectContaining({ type: 'SALE', quantity: 2 }),
+    ]);
+    expect(await stock()).toBe(before - 2);
+    await setStatus(draft.id, 'CANCELLED');
+    await setStatus(draft.id, 'CANCELLED');
+    const restored = await ledger();
+    expect(restored).toHaveLength(2);
+    expect(restored).toContainEqual(posted[0]);
+    expect(restored).toContainEqual(
+      expect.objectContaining({ type: 'RETURN', quantity: 2 }),
+    );
+    expect(await stock()).toBe(before);
+  });
+
   it('charges the gift card and awards points when a draft is completed', async () => {
     const card = await issueCard(130);
     const customerId = await customerWithPoints(0);
