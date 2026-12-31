@@ -180,3 +180,56 @@ The request limit remains 1–500 rows. The 1,000 and 10,000 row previews below 
 AuthService fell from 590 to 99 lines. The same Nest constructor and public methods delegate to four collaborators. AuthCredentials owns registration, sign-in and password change. AuthFactors owns TOTP setup, verification and recovery codes. AuthProfile scopes public fields and avatar changes. AuthSessions owns signing, rotation, family locks, expiry, logout and revocation. The 30-second replacement grace period, 15-minute access token and seven-day refresh window are unchanged.
 
 Public signup still sets STAFF explicitly. Login and refresh use the existing field allowlist for output and keep passwordHash internal. Changing a password terminates prior sessions and deletes reset tokens before issuing new credentials. The focused auth and users run passed 57 tests. The linked branch workflow runs the separate security suite and its negative fixture.
+
+### BEQ-10 Reports and comparison
+
+StatisticsService fell from 708 to 311 lines. Executive summary, alerts, inventory valuation, staff performance and consolidated profit now have separate readers and mappers. Consolidated and inventory totals add rounded amounts using Decimal. The branch entry point shrank from 167 to 18 lines. It resolves store time, validates the interval and returns the original response shape. The parameterized SQL and transaction-local JIT setting moved together to branch-performance.query.ts. The CTEs still calculate historical stock, refunds, cancellations, tax and costs in PostgreSQL. The query itself is still long and should be reviewed with its plan when changing joins.
+
+The statistics run passed 43 tests including Bangkok boundaries, reversed ranges, the 23-hour New York day on March 8, 2026, and fractional inventory totals (0.90 cost and 1.98 retail).
+
+#### Same-seed measurements
+
+Use the README commands for scripts/backend-workload.cjs. Both compiled versions read the same isolated seeded PostgreSQL database, scoped to the same completed order's store. Each case ran once for warm-up then 20 times serially without the service cache. Calls are driver histogram deltas divided by 20. P95 is the 19th sorted sample in milliseconds. The harness checks each response hash against warm-up and baseline, compares valid counts for previews, requires no additional queries and caps P95 at the larger of twice baseline or baseline plus 25 ms.
+
+| Workload | Calls before / after | P95 before | P95 after |
+| --- | ---: | ---: | ---: |
+| Branch | 4 / 4 | 16.84 | 14.32 |
+| Executive | 3 / 3 | 14.28 | 15.69 |
+| Alerts | 7 / 7 | 19.31 | 9.42 |
+| Valuation | 3 / 3 | 3.22 | 2.85 |
+| Staff | 2 / 2 | 1.83 | 3.63 |
+| Consolidated finance | 5 / 5 | 9.71 | 8.61 |
+| Preview 1,000 | 2 / 2 | 9.22 | 8.80 |
+| Preview 10,000 | 20 / 20 | 82.98 | 59.92 |
+
+All eight comparisons passed. Staff rose by 1.80 ms and executive by 1.41 ms. This small local sample includes host scheduling noise and excludes HTTP and browser costs. It cannot establish production latency or a general speedup.
+
+#### Cross-module verification and resource log
+
+| Backend production inventory | Before | After |
+| --- | ---: | ---: |
+| Files / lines | 279 / 26,047 | 299 / 26,531 |
+| Files above 500 lines | 5 | 0 |
+| Named functions above 100 lines | 11 | 7 |
+| Complexity above 15 | 9 | 8 |
+| Nesting above 4 | 2 | 1 |
+| Explicit any | 0 | 0 |
+| Duplicate lines | 199 (0.78%) | 199 (0.77%) |
+| Line / branch / function coverage | 88.03 / 80.98 / 86.72% | 88.19 / 81.22 / 87.08% |
+
+The split adds files and lines. The absolute duplicated line count did not change. quality:boundaries found zero violations across 488 files. quality:frontend reviewed 188 files and 18 exceptions. OpenAPI matched the rebuilt schema. verify passed type checking, lint, backend tests (479 to 504 across 108 current suites), frontend tests (49 to 50), builds and Compose validation. Existing warnings remain for request-logger.middleware.ts line 55 and pg concurrent queries.
+
+Local commands ran serially at below-normal priority. The watchdog waited for ten seconds below 45% CPU with over 12 GiB free. It stopped the command at five consecutive seconds at or above 85% or under 8 GiB free. Values below are one-second host samples, including other processes. Two combined E2E attempts stopped at 100% peak. Rerunning one file at a time passed all 70 targeted PostgreSQL tests. An intermediate typecheck saw an incomplete report extraction. The first verify found an unused import after moving product lookups. After removing it the second run was stopped by the CPU guard (99.7% peak, 18.33 GiB minimum free). The final verify and coverage runs used one logical processor with unchanged stop conditions.
+
+| Passing run | Samples | Mean CPU | Peak CPU | Minimum free GiB |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline workload | 4 | 32.3% | 45.0% | 22.81 |
+| Candidate workload | 3 | 27.6% | 28.5% | 25.50 |
+| Sale lifecycle (18) | 9 | 26.4% | 41.4% | 24.41 |
+| Stock and orders (24) | 21 | 34.7% | 63.5% | 23.92 |
+| Payment races (10) | 9 | 14.5% | 22.5% | 24.29 |
+| Store isolation (18) | 9 | 43.7% | 75.2% | 23.40 |
+| verify | 273 | 24.6% | 98.1% | 20.95 |
+| quality:backend | 176 | 41.8% | 93.4% | 20.78 |
+
+The seeded benchmark database was dropped and the isolated PostgreSQL cluster was confirmed shut down. See the [branch workflow](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) for security regression, full PostgreSQL, browser and recovery checks on the pushed revision.

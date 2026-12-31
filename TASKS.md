@@ -1169,7 +1169,7 @@ Separate CSV parsing, normalization, duplicate checks, persistence, images and p
 Isolate login, registration, token rotation, MFA/recovery, password handling, profile and session lifecycle.
 - Acceptance requires working rotation, logout and revocation, STAFF-only public registration, no passwordHash exposure and a passing security regression suite.
 
-### [ ] BEQ-10 — Analytics and reporting decomposition (P1, High)
+### [x] BEQ-10 — Analytics and reporting decomposition (P1, High)
 Split executive, alert, inventory valuation, staff, branch and finance reports into query, calculation and mapping responsibilities.
 - Acceptance requires a simpler getBranchPerformance, decimal/timezone/range tests, equivalent baseline outputs and query/latency comparisons against agreed budgets.
 

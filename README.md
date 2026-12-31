@@ -2,6 +2,8 @@
 
 For backend changes see the [backend maintenance guide](docs/backend-maintainability.md). Run `npm.cmd run quality:backend` for a fresh inventory, duplication and coverage report.
 
+To compare report and catalog preview workloads, point both `STOREPILOT_TEST_DATABASE_URL` and `DATABASE_URL` to the same isolated, seeded PostgreSQL database ending in `_test`. Build the baseline with `npm.cmd --workspace nestbackend run build` and run `node scripts/backend-workload.cjs before`. Rebuild the candidate and run `node scripts/backend-workload.cjs after` on the unchanged seed. Keep the harness available in both revisions. Results go to `output/beq/workload-{before,after}.json`. The comparison checks hashes, query counts and local service P95. See the maintenance guide for sample sizes and limits.
+
 StorePilot is a portfolio-ready fullstack retail operations dashboard. It pairs a role-aware Next.js operations console with a NestJS API, PostgreSQL, Prisma migrations, JWT auth, Swagger docs, seeded demo data, dashboard statistics, and Docker Compose.
 
 For frontend changes, see the [route, API and testing guide](docs/frontend-maintainability.md). Run `node scripts/frontend-readability.mjs` to review the largest modules and functions. Run `npm.cmd run quality:frontend` to enforce reviewed size limits before pushing.

@@ -52,6 +52,34 @@ describe('StatisticsService', () => {
     );
   });
 
+  it('ends a 23-hour New York trading day at the next local midnight', () => {
+    expect(
+      branchPerformanceRange('2026-03-08', '2026-03-08', 'America/New_York'),
+    ).toEqual({
+      start: new Date('2026-03-08T05:00:00Z'),
+      end: new Date('2026-03-09T04:00:00Z'),
+    });
+  });
+
+  it('totals fractional unit values and clamps the inactivity window', async () => {
+    prisma.inventoryStock.findMany.mockResolvedValueOnce(
+      ['0.10', '0.20'].map((cost, index) => ({
+        productId: String(index),
+        quantity: 3,
+        product: { cost, price: '0.33', sku: String(index), name: 'Tea' },
+      })),
+    );
+    Object.assign(prisma, {
+      salesOrderItem: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    await expect(service.inventoryValuation('s-1', 0)).resolves.toMatchObject({
+      deadStockDays: 1,
+      totalCostValue: 0.9,
+      totalRetailValue: 1.98,
+      deadStockCostValue: 0.9,
+    });
+  });
+
   describe('findAll', () => {
     const mockStatRows = [
       {
