@@ -37,6 +37,7 @@
     "verify": "npm run db:generate && npm run typecheck && npm run lint && npm run test && npm run test:frontend && npm run build && docker compose config",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
+    "quality:frontend": "node --test --test-concurrency=1 scripts/frontend-size-policy.test.mjs && node scripts/frontend-readability.mjs --check",
     "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs && node scripts/check-boundaries.mjs",
     "quality:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-lines=90 --test-coverage-functions=90 --test-coverage-branches=90 --test-coverage-exclude=\"**/*.test.mjs\" --test --test-concurrency=1 nextjsfrontend/test/quality.test.mjs",
     "quality:mutations": "node scripts/quality-mutations.mjs",

@@ -68,3 +68,30 @@ Frontend tests 46 → 48 passing with leap day, reversed range, precision, minim
 The FEQ-01 translation file had 2,463 lines. The 108-line entry point now composes 18 feature dictionaries and preserves t(), TranslationKey, and existing label maps. A source comparison against FEQ-08 found 1,209 unchanged entries per language and two new shift CSV headers per language. English headers stay compatible. Machine-readable import columns retain their contract.
 
 Use feature plus meaning for new camelCase keys, e.g. shiftOpenedAt for a timestamp and shiftOpenedSuccess for feedback. Keep existing wire codes such as PAYMENT_TOTAL intact. Put both values in one lib/locales file. TypeScript checks each pair, and a test scans all domains for collisions, missing registrations and unequal key sets. Unsupported and missing language values default to Thai. Tests 48 → 49 passing, TypeScript passed.
+
+## FEQ-10 — Enforce reviewed frontend limits and document ownership
+
+The same TypeScript inventory was run against FEQ-01 source at d2bdcc0 and the [current tree](feq-after-10.json). Counts cover app, components and lib. PascalCase TSX functions and useX functions are proxies for components and hooks. Anonymous functions, aliases and runtime complexity require review.
+
+| Metric | FEQ-01 | FEQ-05 | FEQ-10 |
+| --- | ---: | ---: | ---: |
+| Source files | 132 | 165 | 186 |
+| Physical lines | 26,000 | 26,998 | 27,338 |
+| Files over 500 lines | 7 | 3 | 2 |
+| Explicit cache clears | 64 | 64 | 50 |
+| Full clears | 16 | 16 | 2 |
+
+The same size policy found 16 → 12 components over 200 lines and 4 → 4 hooks over 150. The product model grew from 351 to 364 lines to protect upload retry and draft cancellation. These are outstanding refactoring opportunities. [Reviewed exceptions](../scripts/frontend-exceptions.json) record the current maximum and next extraction for each of the 18 remaining cases. Run `npm.cmd run quality:frontend` before pushing. CI rejects new, larger or obsolete exceptions. When a component shrinks, lower its cap or remove it if at the threshold. Include test evidence and a reason for any proposed increase. The route maintainer reviews feature code. Involve the UI maintainer for shared components, the API resource maintainer for wire or cache changes and a bilingual reviewer for new text.
+
+### Worked change — reject invalid opening cash
+
+1. Follow the opening float from `cash-shifts/shift-forms.tsx` into MoneyField and the native input. Preserve its label, Enter behavior and focus. Use invalidMoney in both locales.
+2. In `cash-shifts/use-shift-actions.ts`, validate again before calling openCashShift in `lib/api/finance.ts`. Send the selected branch ID and a nonnegative number with at most two decimals. This matches `nestbackend/src/cash-shifts/dto/cash-shift.dto.ts`. Keep the DTO authoritative. A contract change also needs service tests and the OpenAPI check.
+3. After POST /cash-shifts/open succeeds, the API client calls notifyResourceMutation. The cash-shifts group drops shift, statistics, finance and activity reads. The action reloads mounted results. Invalid submissions must send nothing.
+4. Exercise boundary cases in frontend-workflows.test.mjs, dependencies in frontend-utilities.test.mjs and focus or store switching in storepilot.browser.test.mjs. Use an isolated seeded browser database. Run frontend tests, the size gate, boundaries, verify and browser tests sequentially. Review both CI jobs for the pushed commit.
+
+### Verification record
+
+Local size policy fixtures and inventory passed. Sequential verification on the isolated fixture passed 475 backend tests, 49 frontend tests, lint with the existing backend warning, both production builds and Compose validation. The first attempt stopped during lint on sustained high host CPU. The retry used one logical CPU, sampling once per second for 274 samples, mean 23.8%, peak 78.4%, minimum available RAM 21.77 GiB. Subsecond suites finished between samples.
+
+The local browser run passed seven journeys before the memory guard stopped it at 7.50 GiB available. The isolated database was shut down. Use the [branch workflow history](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) for complete browser, CPD, boundary and recovery results. Acceptance requires both jobs green on the actual push, including the product draft and bilingual validation journeys.

@@ -1122,5 +1122,5 @@ Consolidate repeated form fields and validation for money, dates and quantities.
 ### [x] FEQ-09 — Localization and naming (P1)
 Partition translations by domain while preserving t(), TranslationKey and language parity. Check missing and duplicate keys, CSV labels, fallback behavior and naming examples.
 
-### [ ] FEQ-10 — CI and developer onboarding (P1)
+### [x] FEQ-10 — CI and developer onboarding (P1)
 Compare against FEQ-01 and document justified exceptions for files over 500 lines, components over 200 and hooks over 150. Add reviewed regression checks, ownership guidance and a worked change spanning UI, API, tests and cache. Require green CI and browser journeys.

@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { reviewSizes, checkExceptions } from './frontend-size-policy.mjs';
 
 const root = fileURLToPath(new URL('../nextjsfrontend/', import.meta.url));
 const files = ['app', 'components', 'lib'].flatMap(dir =>
@@ -45,7 +46,14 @@ const reviewTargets = functions.filter(({ path, name }) =>
 );
 const sum = key => modules.reduce((total, item) => total + item[key], 0);
 const largest = (items, key) => [...items].sort((a,b) => b[key] - a[key]).slice(0, 10);
-console.log(JSON.stringify({
+const outliers = reviewSizes(modules, functions);
+if (process.argv.includes('--check')) {
+  const exceptions = JSON.parse(readFileSync(new URL('./frontend-exceptions.json', import.meta.url), 'utf8'));
+  const failures = checkExceptions(outliers, exceptions);
+  if (failures.length) throw Error(failures.join('\n'));
+  console.log('Reviewed ' + modules.length + ' files and ' + outliers.length + ' exceptions.');
+} else console.log(JSON.stringify({
+  outliers,
   files: modules.length, lines: sum('lines'), over500: modules.filter(m => m.lines > 500).length,
   clears: sum('clears'), fullClears: sum('fullClears'), largestFiles: largest(modules, 'lines'),
   longestFunctions: largest(functions, 'lines'), mostBranches: largest(functions, 'branches'),

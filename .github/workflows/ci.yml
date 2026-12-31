@@ -60,6 +60,9 @@ jobs:
       - name: Install workspace dependencies
         run: npm ci --include=dev
 
+      - name: Check frontend maintenance exceptions
+        run: npm run quality:frontend
+
       - name: Check imports, critical-path coverage, mutations and production dependencies
         run: npm run quality:check
 

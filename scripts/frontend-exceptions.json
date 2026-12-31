@@ -1,0 +1,74 @@
+{
+  "app/dashboard/crm/page.tsx": {
+    "max": 563,
+    "reason": "Profile, cohort drilldown and saved audience share a query revision. Extract the cohort view before adding another report."
+  },
+  "app/dashboard/settings/page.tsx": {
+    "max": 513,
+    "reason": "Role-gated panels are composed here. Move session controls out before adding settings."
+  },
+  "app/dashboard/branch-performance/page.tsx#Report": {
+    "max": 242,
+    "reason": "Table and export use one filtered comparison. Extract the table before adding columns."
+  },
+  "app/dashboard/customers/customer-purchase-panel.tsx#CustomerPurchasePanel": {
+    "max": 244,
+    "reason": "Order details and paging track the selected customer. Extract the order list with selection tests."
+  },
+  "app/dashboard/customers/customer-segments.tsx#CustomerSegments": {
+    "max": 272,
+    "reason": "Segment editor and preview share rules. Separate preview when adding another filter."
+  },
+  "app/dashboard/customers/use-customers-model.ts#useCustomersModel": {
+    "max": 171,
+    "reason": "Directory pagination and selection reset together. Isolate draft state on the next editor change."
+  },
+  "app/dashboard/expenses/page.tsx#ExpensesPage": {
+    "max": 317,
+    "reason": "Expense form and receipt list share refresh and filters. Split the form before adding fields."
+  },
+  "app/dashboard/gift-cards/page.tsx#GiftCardsPage": {
+    "max": 207,
+    "reason": "Issue and balance views share a card selection. Extract issuance before another operation."
+  },
+  "app/dashboard/products/use-products-model.ts#useProductsModel": {
+    "max": 364,
+    "reason": "Creation, image retry and editing share the product draft. Extract image state with retry tests before extending."
+  },
+  "app/dashboard/purchases/purchase-order-panel.tsx#DeliveryForm": {
+    "max": 219,
+    "reason": "Received lines and remaining quantities require one validation pass. Extract row controls first."
+  },
+  "app/dashboard/purchases/supplier-manager.tsx#SupplierManager": {
+    "max": 247,
+    "reason": "Supplier edits and archive confirmation share selection. Move confirmation into a separate panel first."
+  },
+  "app/dashboard/sales-orders/use-new-order-model.ts#useNewOrderModel": {
+    "max": 361,
+    "reason": "Cart, scan and retry state reset together. Extract scan coordination with held-cart tests before extending."
+  },
+  "app/dashboard/settings/use-settings-model.ts#useSettingsModel": {
+    "max": 258,
+    "reason": "Account and store updates share session refresh. Separate user mutations before adding roles."
+  },
+  "app/dashboard/supply/page.tsx#Quote": {
+    "max": 228,
+    "reason": "Quote scenarios share one calculation result. Split the comparison table when the next metric lands."
+  },
+  "components/api-keys-panel.tsx#ApiKeysPanel": {
+    "max": 220,
+    "reason": "Key creation and one-time reveal have a shared lifetime. Extract the key list first."
+  },
+  "components/avatar-crop-modal.tsx#AvatarCropModal": {
+    "max": 277,
+    "reason": "Pointer and keyboard controls share crop geometry. Extract pure geometry with boundary tests first."
+  },
+  "components/dashboard-shell.tsx#DashboardShell": {
+    "max": 283,
+    "reason": "Mobile and desktop navigation share focus and role filtering. Split navigation with keyboard coverage."
+  },
+  "components/webhooks-settings-panel.tsx#WebhooksSettingsPanel": {
+    "max": 330,
+    "reason": "Delivery history and retry state depend on selected endpoint. Extract history before adding delivery actions."
+  }
+}
