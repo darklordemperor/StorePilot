@@ -259,3 +259,53 @@ Previously an unused Prisma-only filter and the global API filter had separate m
 | Unexpected | INTERNAL_SERVER_ERROR (500) | Report the error reference |
 
 Never include driver text, SQL or metadata in application HTTP exceptions. The response retains statusCode, code, message, path and timestamp. nextjsfrontend/lib/api-error.ts joins validation arrays and keeps status, code, route and reference. 17 filter tests passed, including exact body checks for six failure paths and private-data exclusion from stored entries. Mean CPU 51.3%, peak 66.3%, minimum free RAM 24.35 GiB. See the HTTP checks below for negative checkout, receipt and authorization paths.
+
+### BEQ-13 Transaction boundaries and side effects
+
+Before, tenant resolution, scope locking, reading and writing the retry receipt and pruning shared one callback. requestedStore now isolates the fallback scope. lockReceipt waits on the transaction advisory lock and then performs a separate Read Committed lookup. saveReceipt persists the encrypted response for 24 hours and prunes at most 32 expired entries with SKIP LOCKED. Keep those statements on the supplied transaction. Never move the initial lookup ahead of the lock.
+
+```mermaid
+sequenceDiagram
+  participant C as Controller
+  participant M as mutation
+  participant P as PostgreSQL
+  participant E as EventsService
+  C->>M: Checkout with actor, store and key
+  M->>P: Begin, validate scope, lock key and read receipt
+  alt Same key and digest
+    P-->>M: Saved result
+    M-->>C: Restore result and suppress live sale notification
+  else Different digest
+    M-->>C: Roll back and return conflict
+  else New mutation
+    M->>P: Lock business rows and persist order, ledger and job
+    P->>P: Trigger writes DomainEvent
+    M->>P: Save receipt and commit
+    M-->>C: Return committed sale
+    C->>E: Service emits only for a new completed sale
+    E->>E: Invalidate stats and publish live update
+  end
+```
+
+The controller path above includes SalesOrdersService.create. Without a shared key, mutation delegates directly to the transaction. Legacy checkout keys still use findSubmittedSale. PrismaService retries interactive transactions only for recognized serialization or deadlock rollbacks, at most four attempts. Never retry business rejection as a transient failure. Draft transitions lock the sale before inventory changes. InventoryDomainService locks aggregated products in stable order. LowStockService.check enqueues in the transaction. Its job handler contacts webhooks and dashboards later.
+
+```mermaid
+sequenceDiagram
+  participant P as PostgreSQL
+  participant O as OutboxService
+  participant J as Job worker
+  participant W as External webhook
+  O->>P: Poll dispatch_domain_events after commit
+  P->>P: Order by aggregate, deduplicate in EventInbox and update EventTotal
+  alt Unsupported event version
+    P->>P: Retry then park head and block later events
+  else Replayed event
+    P->>P: Skip previously counted effect
+  end
+  J->>P: Claim committed job
+  J->>W: Deliver outside business transaction
+```
+
+The event projection and job queue are separate. Neither live Redis delivery nor external HTTP is guaranteed exactly once. ReadCacheInterceptor invalidates the shared cache on successful authenticated writes when enabled. The durable trigger and job inserts roll back with their parent write.
+
+ARCH-03/04/07 regression checks passed. 21 focused unit tests and 58 PostgreSQL tests across five suites exercised transactions, receipt races, workers, payment, stock and sale lifecycle. scripts/arch-events.mjs confirmed rollback, a child exit of 73 immediately after commit, blocked successors, replay and unchanged totals. The drill ended before a full sampling interval. E2E used 69 samples, mean CPU 36%, peak 99.1%, minimum free RAM 19.39 GiB.

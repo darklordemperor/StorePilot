@@ -18,6 +18,16 @@ import { mutations, type MutationContext } from './mutation-context';
 import { assertBranchAccess, resolveTenantStoreId } from './tenant-scope';
 
 type Tx = Prisma.TransactionClient;
+function requestedStore(
+  body: MutationContext['body'],
+  actor: MutationContext['actor'],
+) {
+  const storeId =
+    typeof body.storeId === 'string' ? body.storeId : actor.storeId;
+  if (!storeId) throw new BadRequestException('Select a store');
+  return storeId;
+}
+
 async function tenant(tx: Tx, { actor, id, body, operation }: MutationContext) {
   const where = { id };
   const select = { storeId: true };
@@ -65,11 +75,7 @@ async function tenant(tx: Tx, { actor, id, body, operation }: MutationContext) {
       )?.sourceBranch.storeId;
       break;
     default:
-      storeId =
-        typeof body.storeId === 'string'
-          ? body.storeId
-          : (actor.storeId ?? undefined);
-      if (!storeId) throw new BadRequestException('Select a store');
+      storeId = requestedStore(body, actor);
   }
   if (!storeId) throw new NotFoundException('Mutation target not found');
   resolveTenantStoreId(actor, storeId);
@@ -172,6 +178,32 @@ export function receiptScope(storeId: string, ctx: MutationContext) {
     .digest('hex');
 }
 
+// Lock and lookup must be separate statements so a waiting reader sees the winner.
+async function lockReceipt(tx: Tx, scope: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope}, 0))`;
+  const [prior] = await tx.$queryRaw<
+    { digest: string; response: string }[]
+  >`SELECT digest,response FROM "MutationReceipt" WHERE scope=${scope} AND "expiresAt">clock_timestamp()`;
+  return prior;
+}
+
+async function saveReceipt(
+  tx: Tx,
+  scope: string,
+  digest: string,
+  response: string,
+) {
+  await tx.$executeRaw`INSERT INTO "MutationReceipt" (scope,digest,response,"expiresAt")
+ VALUES (${scope},${digest},${response},clock_timestamp()+interval '24 hours')
+ ON CONFLICT (scope) DO UPDATE SET digest=excluded.digest,response=excluded.response,"expiresAt"=excluded."expiresAt"`;
+  await tx.$executeRaw`DELETE FROM "MutationReceipt" WHERE scope IN (
+ SELECT scope FROM "MutationReceipt" WHERE "expiresAt"<=statement_timestamp()
+ ORDER BY "expiresAt" LIMIT 32 FOR UPDATE SKIP LOCKED)`;
+}
+
+/** write can run again after a database rollback. Use tx for all writes,
+ * including queued jobs. Publish live notifications only after resolution.
+ */
 // Use Read Committed so the statement following the lock sees the winner's commit.
 export function mutation<T>(
   db: PrismaService,
@@ -186,10 +218,7 @@ export function mutation<T>(
       ctx.replay = false;
       const storeId = await tenant(tx, ctx);
       const scope = receiptScope(storeId, ctx);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope}, 0))`;
-      const [prior] = await tx.$queryRaw<
-        { digest: string; response: string }[]
-      >`SELECT digest,response FROM "MutationReceipt" WHERE scope=${scope} AND "expiresAt">clock_timestamp()`;
+      const prior = await lockReceipt(tx, scope);
       const ring = resolveJwtKeyring(
         process.env.JWT_KEYS,
         process.env.JWT_SECRET,
@@ -217,12 +246,7 @@ export function mutation<T>(
       }
       const result = await write(tx);
       const response = JSON.stringify([kid, seal(result, ctx, secret, aad)]);
-      await tx.$executeRaw`INSERT INTO "MutationReceipt" (scope,digest,response,"expiresAt")
- VALUES (${scope},${digest},${response},clock_timestamp()+interval '24 hours')
- ON CONFLICT (scope) DO UPDATE SET digest=excluded.digest,response=excluded.response,"expiresAt"=excluded."expiresAt"`;
-      await tx.$executeRaw`DELETE FROM "MutationReceipt" WHERE scope IN (
- SELECT scope FROM "MutationReceipt" WHERE "expiresAt"<=statement_timestamp()
- ORDER BY "expiresAt" LIMIT 32 FOR UPDATE SKIP LOCKED)`;
+      await saveReceipt(tx, scope, digest, response);
       return result;
     },
     { ...options, isolationLevel: 'ReadCommitted' },

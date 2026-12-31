@@ -1183,7 +1183,7 @@ Share equivalent decimal rounding, tax, discount, percentage, quantity and busin
 Distinguish DTO validation, business rules, persistence errors and public exceptions.
 - Acceptance requires a code catalog, unchanged error envelope and frontend compatibility, no database internals in responses and negative cases for critical endpoints.
 
-### [ ] BEQ-13 — Transaction, event and side-effect readability (P0, Very high)
+### [x] BEQ-13 — Transaction, event and side-effect readability (P0, Very high)
 Trace locking, retry receipts, durable events, cache, jobs and external calls through ARCH-03, ARCH-04 and ARCH-07.
 - Acceptance requires sequence diagrams, clear transaction boundaries, no unnecessary external calls inside transactions, rollback and retry safety and passing ARCH regressions.
 
