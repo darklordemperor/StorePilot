@@ -229,39 +229,45 @@ describe('ApiExceptionFilter', () => {
     }
   });
 
-  it('maps Prisma P2002, P2025, generic Prisma errors, and unexpected non-HTTP errors', async () => {
-    const log = { write: jest.fn().mockResolvedValue(undefined) };
-    const filter = new ApiExceptionFilter(log as never);
-    const makeHost = () => {
-      const json = jest.fn();
-      const status = jest.fn().mockReturnValue({ json });
-      const setHeader = jest.fn();
-      return {
-        status,
-        json,
-        host: {
-          switchToHttp: () => ({
-            getResponse: () => ({ status, setHeader }),
-            getRequest: () => ({ method: 'POST', url: '/api/test' }),
-          }),
-        } as never,
-      };
-    };
-
-    const h1 = makeHost();
-    await filter.catch({ code: 'P2002', clientVersion: '7.7.0' }, h1.host);
-    expect(h1.status).toHaveBeenCalledWith(409);
-
-    const h2 = makeHost();
-    await filter.catch({ code: 'P2025', clientVersion: '7.7.0' }, h2.host);
-    expect(h2.status).toHaveBeenCalledWith(404);
-
-    const h3 = makeHost();
-    await filter.catch({ code: 'P2003', clientVersion: '7.7.0' }, h3.host);
-    expect(h3.status).toHaveBeenCalledWith(409);
-
-    const h4 = makeHost();
-    await filter.catch(new Error('boom'), h4.host);
-    expect(h4.status).toHaveBeenCalledWith(500);
-  });
+  it.each([
+    ['P2002', 409, 'CONFLICT', 'A record with these details already exists'],
+    ['P2025', 404, 'NOT_FOUND', 'Requested record was not found'],
+    ['P2003', 409, 'DATABASE_REQUEST_FAILED', 'Database request failed'],
+    [
+      'P2034',
+      409,
+      'TRANSACTION_CONFLICT',
+      'Transaction conflicted with another update',
+    ],
+    ['P2024', 503, 'SERVICE_UNAVAILABLE', 'Database unavailable'],
+    ['unknown', 500, 'INTERNAL_SERVER_ERROR', 'Internal server error'],
+  ])(
+    'maps %s without exposing database details',
+    async (driverCode, statusCode, code, message) => {
+      const { host, response } = createHost({
+        method: 'POST',
+        route: '/api/sales-orders/:id',
+        path: '/api/sales-orders/private-id',
+      });
+      const internal = new Error('private database detail');
+      const error =
+        driverCode === 'unknown'
+          ? internal
+          : Object.assign(internal, {
+              code: driverCode,
+              clientVersion: '7.7.0',
+              meta: { target: 'private_column' },
+            });
+      await filter.catch(error, host as never);
+      expect(response.status).toHaveBeenCalledWith(statusCode);
+      expect(response.json).toHaveBeenCalledWith({
+        statusCode,
+        code,
+        message,
+        path: '/api/sales-orders/:id',
+        timestamp: expect.any(String) as string,
+      });
+      expect(JSON.stringify(await readEntries())).not.toContain('private');
+    },
+  );
 });

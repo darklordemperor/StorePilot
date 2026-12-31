@@ -1179,7 +1179,7 @@ Split executive, alert, inventory valuation, staff, branch and finance reports i
 Share equivalent decimal rounding, tax, discount, percentage, quantity and business-date rules. Keep distinct business policies separate.
 - Acceptance requires Decimal-safe computation and tests for rounding boundaries, zeroes, leap days and time zone boundaries.
 
-### [ ] BEQ-12 — Error handling and domain validation (P1, Medium)
+### [x] BEQ-12 — Error handling and domain validation (P1, Medium)
 Distinguish DTO validation, business rules, persistence errors and public exceptions.
 - Acceptance requires a code catalog, unchanged error envelope and frontend compatibility, no database internals in responses and negative cases for critical endpoints.
 

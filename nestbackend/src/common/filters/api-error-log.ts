@@ -89,15 +89,7 @@ export class ApiErrorLog {
         if (!line) continue;
         try {
           const parsed = JSON.parse(line) as ApiErrorLogEntry;
-          if (query.storeId && parsed.storeId !== query.storeId) continue;
-          if (errorId && !parsed.id.toLowerCase().includes(errorId)) continue;
-          if (
-            query.statusCode !== undefined &&
-            parsed.statusCode !== query.statusCode
-          ) {
-            continue;
-          }
-          entries.push(parsed);
+          if (matchesEntry(parsed, query, errorId)) entries.push(parsed);
         } catch {
           // Ignore malformed log lines
         }
@@ -133,4 +125,16 @@ export class ApiErrorLog {
       // Ignore if file disappeared concurrently
     }
   }
+}
+
+function matchesEntry(
+  entry: ApiErrorLogEntry,
+  query: ApiErrorLogQuery,
+  errorId?: string,
+) {
+  if (query.storeId && entry.storeId !== query.storeId) return false;
+  if (errorId && !entry.id.toLowerCase().includes(errorId)) return false;
+  return (
+    query.statusCode === undefined || entry.statusCode === query.statusCode
+  );
 }

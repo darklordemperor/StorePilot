@@ -243,3 +243,19 @@ Before, staff commission converted to binary floating point before rounding. A f
 common/amounts shares explicit half-up rounding, percentage multiplication, capped discounts and inclusive versus exclusive sales tax. Purchase weighted cost retains its own precision. Movements and aggregation share a positive quantity check while adjustment to zero remains valid. Order and branch reports use businessRange for ordered local dates with an exclusive next midnight. The staff UTC filter remains separate.
 
 146 focused tests passed across 21 suites. Cases include signed half cents, zero, a capped discount, both tax modes, leap and non-leap February, Bangkok midnight and a 23-hour New York day. Host mean CPU 19%, peak 31.3%, minimum free RAM 25.20 GiB.
+
+### BEQ-12 Public error catalog
+
+Previously an unused Prisma-only filter and the global API filter had separate mappings. The only registered filter remains ApiExceptionFilter in main.ts. publicException converts internal failures to allowlisted Nest exceptions. The filter owns the response and X-Error-Id. The API error log applies tenant, status and reference filters separately from file rotation. The retired filter's tests now exercise the actual public path.
+
+| Layer | Codes and policy | Caller action |
+| --- | --- | --- |
+| DTO | BAD_REQUEST (400), message may be a list | Correct fields before submitting |
+| Identity | UNAUTHORIZED, FORBIDDEN, STORE_ASSIGNMENT_REQUIRED, SIGN_IN_LOCKED, EMAIL_NOT_CONFIRMED | Reauthenticate, check access or follow the indicated recovery flow |
+| Domain | DRAFT_ORDER_CHANGED, STALE_STOCK_COUNT, POINTS_EXCEED_ORDER, GIFT_CARD_REQUIRED, REFUND_QUANTITY_UNAVAILABLE | Reload the affected resource and check inputs |
+| Replay | IDEMPOTENCY_CONFLICT, REFUND_REFERENCE_REUSED, SALE_REFERENCE_REUSED | Compare the original payload before issuing another request |
+| Persistence | P2002 → CONFLICT (409), P2025 → NOT_FOUND (404), remaining known requests → DATABASE_REQUEST_FAILED (409) | Resolve the conflict or refresh |
+| Transient | Transaction conflict → TRANSACTION_CONFLICT (409), pool timeout or unavailable database → SERVICE_UNAVAILABLE (503) | Respect retry limits and preserve the original idempotency key |
+| Unexpected | INTERNAL_SERVER_ERROR (500) | Report the error reference |
+
+Never include driver text, SQL or metadata in application HTTP exceptions. The response retains statusCode, code, message, path and timestamp. nextjsfrontend/lib/api-error.ts joins validation arrays and keeps status, code, route and reference. 17 filter tests passed, including exact body checks for six failure paths and private-data exclusion from stored entries. Mean CPU 51.3%, peak 66.3%, minimum free RAM 24.35 GiB. See the HTTP checks below for negative checkout, receipt and authorization paths.
