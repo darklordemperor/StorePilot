@@ -1,3 +1,4 @@
+import { moneyValue } from "@/lib/field-values";
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { usePreferences } from "@/components/app-preferences-provider";
@@ -6,6 +7,12 @@ import { api, ApiError } from "@/lib/api";
 import type { Branch, CashShiftZReport } from "@/lib/api";
 import { selectedShiftBranch } from "./shift-branch";
 import { clearResourceCache } from "@/lib/use-api-resource";
+
+function shiftAmount(raw: string, minimum = 0) {
+  const amount = moneyValue(raw, minimum);
+  if (amount === null || /[.][0-9]{3,}/.test(raw)) throw new RangeError("invalidMoney");
+  return amount;
+}
 
 function useSubmission(reload: () => void) {
   const { auth } = useAuth();
@@ -25,7 +32,7 @@ function useSubmission(reload: () => void) {
       await save(auth.accessToken);
       reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err : t("requestFailed"));
+      setActionError(err instanceof ApiError ? err : t(err instanceof RangeError ? "invalidMoney" : "requestFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -53,7 +60,7 @@ function useOpenShift(
     return submit(async (token) => {
       await api.openCashShift(token, {
         branchId: selectedBranchId,
-        openingFloat: Math.max(0, Number(openingFloat) || 0),
+        openingFloat: shiftAmount(openingFloat),
         note: openNote.trim() || undefined,
       });
       setOpenNote("");
@@ -86,7 +93,7 @@ function useCloseShift({ submit, isSubmitting, setSuccessKey }: Submission) {
     if (!closingShiftId) return;
     return submit(async (token) => {
       await api.closeCashShift(token, closingShiftId, {
-        countedCash: Math.max(0, Number(countedCash) || 0),
+        countedCash: shiftAmount(countedCash),
         note: closeNote.trim() || undefined,
       });
       setClosingShiftId(null);
@@ -120,7 +127,7 @@ function useDrawerMovement({ submit, isSubmitting }: Submission) {
     return submit(async (token) => {
       await api.addCashShiftMovement(token, movementShiftId, {
         type: movementType,
-        amount: Math.max(0.01, Number(movementAmount) || 0),
+        amount: shiftAmount(movementAmount, 0.01),
         reason: movementReason.trim() || undefined,
       });
       setMovementShiftId(null);

@@ -5,6 +5,8 @@ export type Language = "th" | "en";
 
 export const translations = {
   th: {
+    invalidMoney: "กรอกจำนวนเงินที่ถูกต้อง ทศนิยมไม่เกิน 2 ตำแหน่ง",
+    invalidQuantity: "กรอกจำนวนเต็มตามช่วงที่กำหนด",
     appTagline: "คอนโซลจัดการร้าน",
     operationsConsole: "คอนโซลปฏิบัติการ",
     dashboard: "แดชบอร์ด",
@@ -1214,6 +1216,8 @@ export const translations = {
     heldCartTaken: "ตะกร้านี้ถูกเรียกคืนหรือลบจากเครื่องอื่นแล้ว",
   },
   en: {
+    invalidMoney: "Enter a valid amount with up to two decimal places",
+    invalidQuantity: "Enter a whole number within range",
     appTagline: "Store operations console",
     operationsConsole: "Operations console",
     dashboard: "Dashboard",

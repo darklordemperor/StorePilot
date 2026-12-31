@@ -56,3 +56,9 @@ Frontend tests 42 → 44 passing, including cancellation and gate retry. TypeScr
 Before, successful writes only evicted local sales trends centrally and flushed every peer tab. Fourteen page-level full clears covered products, shifts, stock movements, branches and settings. After, the HTTP client maps successful writes to an allowlisted resource group and the same dependency table as live events. Only that static group crosses tabs. The two remaining explicit full clears belong to auth-provider session transitions. Legacy tabs sending the literal invalidate still trigger a defensive peer reset. Session lists bypass the cache.
 
 Targeted page refreshes remain where mounted views must reread immediately. Tests cover stale pending completion, changed lists and finance totals, unaffected users, session isolation, exact group matching and SSE parity. Frontend 44 → 46 passing, TypeScript passed. Explicit .ts imports let Node run these contracts directly.
+
+## FEQ-08 — Validate cash, quantities and report dates
+
+Before, invalid drawer amounts could be clamped to 0 or 0.01, stock quantities used Number alone and the report compared strings. Three cash fields now share MoneyField. Stock and date inputs use the same native constraints and localized validation mechanism. Shift submission rejects excess precision rather than silently changing cash. Decimal normalization uses digits for half-up rounding. Movement adjustments allow zero, regular movements require positive integer quantities, and date ranges require real calendar dates in order.
+
+Frontend tests 46 → 48 passing with leap day, reversed range, precision, minimum and overflow cases. TypeScript passed. The new browser journey exercises Enter, invalid focus and correction in Thai on mobile and English on desktop.

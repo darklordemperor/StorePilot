@@ -1,5 +1,7 @@
 "use client";
 
+import { ValidatedInput } from "@/components/validated-fields";
+import { validReportDates } from "@/lib/field-values";
 import { Download } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -29,7 +31,7 @@ export function SalesReportExport({ filters, pendingSearch }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | string>("");
   const [result, setResult] = useState<"salesReportDownloaded" | "noSalesReportRows" | null>(null);
-  const invalidRange = dates.startDate > dates.endDate;
+  const invalidRange = !validReportDates(dates.startDate, dates.endDate);
 
   async function exportReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,11 +100,11 @@ export function SalesReportExport({ filters, pendingSearch }: {
         <fieldset disabled={busy} className="my-3 grid min-w-0 gap-3 sm:grid-cols-2">
           <label className="block min-w-0 font-semibold text-foreground-secondary">
             {t("reportStartDate")}
-            <input type="date" required value={dates.startDate} onChange={(event) => { setDates({ ...dates, startDate: event.target.value }); setResult(null); }} className={orderFieldClass} />
+            <ValidatedInput kind="date" value={dates.startDate} onChange={(event) => { setDates({ ...dates, startDate: event.target.value }); setResult(null); }} className={orderFieldClass} />
           </label>
           <label className="block min-w-0 font-semibold text-foreground-secondary">
             {t("reportEndDate")}
-            <input type="date" required value={dates.endDate} onChange={(event) => { setDates({ ...dates, endDate: event.target.value }); setResult(null); }} className={orderFieldClass} />
+            <ValidatedInput kind="date" value={dates.endDate} onChange={(event) => { setDates({ ...dates, endDate: event.target.value }); setResult(null); }} className={orderFieldClass} />
           </label>
         </fieldset>
         {invalidRange ? <p role="alert" className="mb-3 text-danger">{t("reportInvalidDates")}</p> : null}

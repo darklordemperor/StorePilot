@@ -2500,3 +2500,21 @@ test('product draft is isolated by active store', async () => {
     assert.equal(await name.inputValue(), '');
   });
 });
+
+test('invalid cash input retains keyboard focus with localized feedback', async () => {
+  for (const [viewport, language, label, message] of [
+    [mobile, 'th', 'เงินทอนตั้งต้น', 'กรอกจำนวนเงินที่ถูกต้อง'],
+    [desktop, 'en', 'Opening float', 'Enter a valid amount'],
+  ]) {
+    await withPage(viewport, async page => {
+      await signIn(page, 'owner', language);
+      await page.goto(site + '/dashboard/cash-shifts');
+      const field = page.getByLabel(label, { exact: true });
+      await field.fill('-1');
+      await field.press('Enter');
+      await page.waitForFunction(message => document.activeElement?.validationMessage?.includes(message), message);
+      await field.fill('1.20');
+      assert.equal(await field.evaluate(input => input.checkValidity()), true);
+    });
+  }
+});

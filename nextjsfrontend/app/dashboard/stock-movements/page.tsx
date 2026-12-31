@@ -1,5 +1,7 @@
 "use client";
 
+import { ValidatedInput } from "@/components/validated-fields";
+import { quantityValue } from "@/lib/field-values";
 import { Plus, Shuffle } from "lucide-react";
 import { FormEvent, useCallback, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -68,12 +70,14 @@ export default function StockMovementsPage() {
   async function createMovement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!auth?.accessToken || !selectedProduct || !selectedBranch || isSaving) return;
+    const quantity = quantityValue(form.quantity, form.type === "ADJUSTMENT" ? 0 : 1);
+    if (quantity === null) return setActionError(t("invalidQuantity"));
     setActionError("");
     setIsSaving(true);
     try {
       await api.createStockMovement(auth.accessToken, {
         type: form.type,
-        quantity: Number(form.quantity),
+        quantity,
         productId: selectedProduct.id,
         branchId: selectedBranch.id,
         note: form.note || undefined,
@@ -190,7 +194,7 @@ export default function StockMovementsPage() {
               ) : null}
               <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("quantity")}
-                <input required type="number" min={form.type === "ADJUSTMENT" ? 0 : 1} value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} placeholder="10" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
+                <ValidatedInput kind="quantity" min={form.type === "ADJUSTMENT" ? 0 : 1} value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} placeholder="10" className="mt-2 h-10 w-full rounded-md border border-control-border bg-surface shadow-ui-field placeholder:text-foreground-muted px-3 text-sm text-foreground" />
               </label>
               <label className="block text-sm font-semibold text-foreground-secondary">
                 {t("note")}

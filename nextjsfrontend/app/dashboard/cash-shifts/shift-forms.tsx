@@ -1,3 +1,4 @@
+import { MoneyField } from "@/components/validated-fields";
 import { Printer } from "lucide-react";
 import { Field, Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
@@ -37,12 +38,9 @@ export function OpenShiftForm({
             ))}
           </select>
         </label>
-        <Field
+        <MoneyField
           label={t("openingFloat")}
-          type="number"
-          step="0.01"
           min="0"
-          required
           value={openingFloat}
           onChange={(event) => setOpeningFloat(event.target.value)}
         />
@@ -135,12 +133,9 @@ export function MovementShiftForm({
             <option value="CASH_OUT">{t("cashOut")}</option>
           </select>
         </label>
-        <Field
+        <MoneyField
           label={t("value")}
-          type="number"
-          step="0.01"
           min="0.01"
-          required
           value={movementAmount}
           onChange={(event) => setMovementAmount(event.target.value)}
         />
@@ -249,12 +244,9 @@ export function CloseShiftForm({
   return (
     <Section title={t("closeShift")}>
       <form onSubmit={handleCloseShift} className="space-y-4">
-        <Field
+        <MoneyField
           label={t("countedCash")}
-          type="number"
-          step="0.01"
           min="0"
-          required
           value={countedCash}
           onChange={(event) => setCountedCash(event.target.value)}
         />

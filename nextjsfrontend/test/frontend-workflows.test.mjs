@@ -74,3 +74,20 @@ test('duplicate submits are blocked synchronously and failure allows retry', () 
   gate.release();
   assert.equal(gate.enter(), true);
 });
+
+import { moneyValue, quantityValue, validReportDates } from '../lib/field-values.ts';
+
+test('money rounds decimal halves accurately and rejects missing or out of range amounts', () => {
+  assert.equal(moneyValue('1.005'), 1.01);
+  assert.equal(moneyValue('9.999'), 10);
+  assert.equal(moneyValue('0', 0.01), null);
+  for (const raw of ['', '-1', '.', '1e9', '0xff', 'Infinity', '1000000000000']) assert.equal(moneyValue(raw), null);
+});
+
+test('quantities respect adjustment zero and dates use real calendar days', () => {
+  assert.equal(quantityValue('0', 0), 0);
+  for (const raw of ['', '-1', '0', '1.5', '2147483648']) assert.equal(quantityValue(raw), null);
+  assert.ok(validReportDates('2024-02-29', '2024-02-29'));
+  assert.ok(!validReportDates('2025-02-29', '2025-03-01'));
+  assert.ok(!validReportDates('2025-01-02', '2025-01-01'));
+});

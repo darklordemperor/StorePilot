@@ -1116,7 +1116,7 @@ Review product, CRM and sale forms for stale drafts, racing requests and repeate
 ### [x] FEQ-07 — Cache invalidation and mutations (P1)
 Unify mutation and live-event invalidation paths. Audit full clears and document necessary exceptions. Test affected lists and aggregates, unaffected entries, late responses and logout isolation.
 
-### [ ] FEQ-08 — Shared UI and validation (P1)
+### [x] FEQ-08 — Shared UI and validation (P1)
 Consolidate repeated form fields and validation for money, dates and quantities. Preserve keyboard access and focus. Test invalid input, rounding and bilingual errors on mobile and desktop.
 
 ### [ ] FEQ-09 — Localization and naming (P1)
