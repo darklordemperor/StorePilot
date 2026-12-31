@@ -1135,7 +1135,7 @@ Track work against [the backend maintenance guide](docs/backend-maintainability.
 Inventory production TypeScript by module, file, class, function and constructor. Measure length, complexity, nesting, dependency count, duplication, type safety and baseline coverage.
 - Acceptance requires a repeatable command, JSON and Markdown, the top 20 ranked hotspots, exclusions, metric definitions and a pinned baseline for BEQ-15.
 
-### [ ] BEQ-02 — Module boundaries and dependency direction (P0, High)
+### [x] BEQ-02 — Module boundaries and dependency direction (P0, High)
 Map feature dependencies and public entry points. Review cross-module imports, cycles and Prisma access in controllers.
 - Acceptance requires a dependency diagram, documented exceptions, no unmanaged cycles and positive and negative fixtures enforced by the existing boundary check.
 

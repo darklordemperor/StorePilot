@@ -50,3 +50,32 @@ Baseline tests passed 475/475 across 103 suites and both new metric fixtures pas
 | common/filters/api-exception.filter.ts:31 | catch | 14 | 1 | 50 |
 | sales-orders/edit-sale-draft.ts:15 | editSaleDraft | 13 | 2 | 120 |
 | purchasing/purchase-orders.service.ts:180 | (callback) | 13 | 2 | 103 |
+
+## BEQ-02 — Feature boundaries
+
+Before, the import checker covered UI/backend separation and a few controller restrictions. It did not identify file cycles or deep imports between features. After, `npm.cmd run quality:boundaries` runs 14 fixtures and checked 464 files with zero violations. The scan found 141 directed feature pairs. Inspect the complete list with `node scripts/check-boundaries.mjs --diagram`. This view shows the main business dependencies.
+
+```mermaid
+flowchart LR
+  sales-orders --> inventory
+  sales-orders --> statistics
+  sales-orders --> cash-shifts
+  sales-orders --> customers
+  sales-orders --> gift-cards
+  sales-orders --> promo-codes
+  sales-orders --> webhooks
+  purchasing --> inventory
+  stock-counts --> inventory
+  stock-transfers --> inventory
+  products --> inventory
+  inventory --> events
+  inventory --> webhooks
+  statistics --> inventory
+  statistics --> cash-shifts
+  customers --> statistics
+  notifications --> statistics
+```
+
+The [public path list](../scripts/backend-boundaries.mjs) is feature-owned. Import the exposed service or domain helper, keep new internals private and export providers through Nest modules when injecting them. The composition root wires features and generated Prisma types are shared. Health probes and SSE session revalidation retain the only controller PrismaService exceptions. The common strict validation pipe needs concrete write DTOs. Guards and key scopes link auth and api-keys in both directions at folder level, but the guard depends on a service and decorators, not the controller importing it. No runtime file cycles were found. Extract a leaf contract before introducing a reverse runtime dependency.
+
+The graph resolves literal relative imports, index files, re-exports, require and dynamic imports. Explicit type edges still obey visibility but are excluded from cycle detection. Computed paths, nonrelative aliases and arbitrary Nest injection tokens require review. The HTTP suite boots the composed app.
