@@ -1,3 +1,4 @@
+import { percentageOf, roundMoney } from '../common/amounts';
 import { Decimal } from '@prisma/client/runtime/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SalesOrderStatus } from '../generated/prisma/enums';
@@ -91,17 +92,22 @@ function mapStaffPerformance({
     grouped.set(order.userId, entry);
   }
 
-  const round2 = (n: number) => Math.round(n * 100) / 100;
   const leaderboard = Array.from(grouped.values())
     .map((row) => {
-      const grossSales = row.grossSales.toDecimalPlaces(2).toNumber();
-      const refunds = row.refunds.toDecimalPlaces(2).toNumber();
-      const netSales = round2(Math.max(0, grossSales - refunds));
+      const gross = roundMoney(row.grossSales);
+      const returned = roundMoney(row.refunds);
+      const net = Decimal.max(0, gross.minus(returned));
+      const grossSales = gross.toNumber();
+      const refunds = returned.toNumber();
+      const netSales = net.toNumber();
       const averageBasket =
-        row.orderCount > 0 ? round2(netSales / row.orderCount) : 0;
-      const refundRatePct =
-        grossSales > 0 ? round2((refunds / grossSales) * 100) : 0;
-      const estimatedCommission = round2(netSales * (commissionRate / 100));
+        row.orderCount > 0 ? roundMoney(net.div(row.orderCount)).toNumber() : 0;
+      const refundRatePct = gross.gt(0)
+        ? roundMoney(returned.times(100).div(gross)).toNumber()
+        : 0;
+      const estimatedCommission = roundMoney(
+        percentageOf(net, commissionRate),
+      ).toNumber();
       return {
         ...row,
         grossSales,

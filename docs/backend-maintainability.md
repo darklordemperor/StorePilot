@@ -233,3 +233,13 @@ Local commands ran serially at below-normal priority. The watchdog waited for te
 | quality:backend | 176 | 41.8% | 93.4% | 20.78 |
 
 The seeded benchmark database was dropped and the isolated PostgreSQL cluster was confirmed shut down. See the [branch workflow](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) for security regression, full PostgreSQL, browser and recovery checks on the pushed revision.
+
+## BEQ-11 through BEQ-15
+
+### BEQ-11 Money, quantity and calendar boundaries
+
+Before, staff commission converted to binary floating point before rounding. A failing test reproduced 0.03 on 0.35 at 10%. After, gross sales and refunds retain the existing cent boundary. Net sales, basket average, refund percentage and commission stay in Decimal until the output mapping. The same case now returns 0.04.
+
+common/amounts shares explicit half-up rounding, percentage multiplication, capped discounts and inclusive versus exclusive sales tax. Purchase weighted cost retains its own precision. Movements and aggregation share a positive quantity check while adjustment to zero remains valid. Order and branch reports use businessRange for ordered local dates with an exclusive next midnight. The staff UTC filter remains separate.
+
+146 focused tests passed across 21 suites. Cases include signed half cents, zero, a capped discount, both tax modes, leap and non-leap February, Bangkok midnight and a 23-hour New York day. Host mean CPU 19%, peak 31.3%, minimum free RAM 25.20 GiB.

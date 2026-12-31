@@ -13,16 +13,20 @@ export function requireNonNegativeQuantity(quantity: number) {
   }
 }
 
+function requirePositiveQuantity(quantity: number) {
+  if (quantity <= 0)
+    throw new BadRequestException(
+      'Movement quantity must be greater than zero',
+    );
+}
+
 export function requireMovementQuantity(
   type: StockMovementType,
   quantity: number,
 ) {
-  if (quantity <= 0 && type !== StockMovementType.ADJUSTMENT) {
-    throw new BadRequestException(
-      'Movement quantity must be greater than zero',
-    );
-  }
-  requireNonNegativeQuantity(quantity);
+  if (type === StockMovementType.ADJUSTMENT)
+    requireNonNegativeQuantity(quantity);
+  else requirePositiveQuantity(quantity);
 }
 
 export function aggregateStockItems(
@@ -30,11 +34,7 @@ export function aggregateStockItems(
 ) {
   const quantities = new Map<string, number>();
   for (const { productId, quantity } of items) {
-    if (quantity <= 0) {
-      throw new BadRequestException(
-        'Movement quantity must be greater than zero',
-      );
-    }
+    requirePositiveQuantity(quantity);
     quantities.set(productId, (quantities.get(productId) ?? 0) + quantity);
   }
 

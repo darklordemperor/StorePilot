@@ -1,3 +1,4 @@
+import { cappedDiscount, percentageOf } from '../common/amounts';
 import {
   BadRequestException,
   Injectable,
@@ -66,9 +67,9 @@ export function promoDiscountFor(
   const value = new Decimal(promo.value);
   const discount =
     promo.type === PromoDiscountType.PERCENTAGE
-      ? subtotal.mul(value).div(100)
+      ? percentageOf(subtotal, value)
       : value;
-  return Decimal.min(discount, subtotal).toDecimalPlaces(2);
+  return cappedDiscount(subtotal, discount);
 }
 
 @Injectable()

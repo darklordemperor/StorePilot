@@ -1175,7 +1175,7 @@ Split executive, alert, inventory valuation, staff, branch and finance reports i
 
 ### Phase 3 — Shared logic
 
-### [ ] BEQ-11 — Money, date and quantity rules (P0, Medium)
+### [x] BEQ-11 — Money, date and quantity rules (P0, Medium)
 Share equivalent decimal rounding, tax, discount, percentage, quantity and business-date rules. Keep distinct business policies separate.
 - Acceptance requires Decimal-safe computation and tests for rounding boundaries, zeroes, leap days and time zone boundaries.
 

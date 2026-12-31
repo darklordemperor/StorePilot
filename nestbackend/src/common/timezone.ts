@@ -120,3 +120,11 @@ export async function resolveStoreTimezone(
     ? (store?.timezone as string)
     : DEFAULT_TIMEZONE;
 }
+
+/** Local inclusive calendar dates mapped to a half-open UTC interval. */
+export function businessRange(first: string, last: string, zone: string) {
+  const start = zonedDayStart(first, zone);
+  const finalDay = zonedDayStart(last, zone);
+  if (!(start <= finalDay)) return null;
+  return { start, end: zonedNextDayStart(last, zone) };
+}

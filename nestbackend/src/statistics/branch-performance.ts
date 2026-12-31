@@ -2,8 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   DEFAULT_TIMEZONE,
   resolveStoreTimezone,
-  zonedDayStart,
-  zonedNextDayStart,
+  businessRange,
 } from '../common/timezone';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { BranchPerformanceQueryDto } from './dto/branch-performance-query.dto';
@@ -14,18 +13,13 @@ export function branchPerformanceRange(
   endDate: string,
   timeZone = DEFAULT_TIMEZONE,
 ) {
-  const start = zonedDayStart(startDate, timeZone);
-  const last = zonedDayStart(endDate, timeZone);
-  if (
-    !Number.isFinite(start.getTime()) ||
-    !Number.isFinite(last.getTime()) ||
-    last < start
-  ) {
+  const range = businessRange(startDate, endDate, timeZone);
+  if (!range) {
     throw new BadRequestException(
       'Choose a valid branch performance date range',
     );
   }
-  return { start, end: zonedNextDayStart(endDate, timeZone) };
+  return range;
 }
 
 export async function getBranchPerformance(

@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import {
   resolveStoreTimezone,
+  businessRange,
   zonedDayStart,
   zonedNextDayStart,
 } from '../common/timezone';
@@ -69,16 +70,11 @@ export class SaleQueries {
 
   async report(query: SalesOrderReportQueryDto) {
     const timeZone = await resolveStoreTimezone(this.prisma, query.storeId);
-    const start = zonedDayStart(query.startDate, timeZone);
-    const end = zonedDayStart(query.endDate, timeZone);
-    if (
-      !Number.isFinite(start.getTime()) ||
-      !Number.isFinite(end.getTime()) ||
-      end < start
-    ) {
+    const range = businessRange(query.startDate, query.endDate, timeZone);
+    if (!range) {
       throw new BadRequestException('Choose a valid order date range');
     }
-    const endExclusive = zonedNextDayStart(query.endDate, timeZone);
+    const { start, end: endExclusive } = range;
     const orders = await this.prisma.salesOrder.findMany({
       where: {
         ...this.orderFilters(query),

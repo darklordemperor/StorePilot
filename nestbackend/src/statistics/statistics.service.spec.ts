@@ -527,6 +527,20 @@ describe('StatisticsService', () => {
       expect(val.deadStockCostValue).toBe(30);
     });
 
+    it('rounds a half-cent commission up', async () => {
+      prisma.salesOrder.findMany.mockResolvedValueOnce([
+        {
+          userId: 'u',
+          totalAmount: '0.35',
+          refundedAmount: '0',
+          taxAmount: '0',
+          user: { id: 'u', name: 'Alice', email: 'a@local', role: 'STAFF' },
+        },
+      ]);
+      const { leaderboard } = await service.staffPerformance('s', 10);
+      expect(leaderboard[0].estimatedCommission).toBe(0.04);
+    });
+
     it('aggregates staff sales leaderboard and estimated commissions', async () => {
       prisma.salesOrder.findMany.mockResolvedValue([
         {

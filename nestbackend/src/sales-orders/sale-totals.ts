@@ -4,8 +4,11 @@ import { type PaymentMethod, PointEntryType } from '../generated/prisma/enums';
 import { promoDiscountFor } from '../promo-codes/promo-codes.service';
 import { rebalanceDraftPayments } from './draft-payments';
 
-const round = (value: Decimal) =>
-  value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+import {
+  roundMoney as round,
+  cappedDiscount,
+  saleTax,
+} from '../common/amounts';
 
 /** Using more points than this would lose the rest of their value. */
 export function maxPointsFor(
@@ -37,15 +40,12 @@ export function calculateSaleTotals(sale: {
     .times(sale.pointsRedeemed)
     .plus(sale.manualDiscount)
     .plus(sale.promoDiscount);
-  const applied = Decimal.min(sale.subtotal, round(discount));
+  const applied = cappedDiscount(new Decimal(sale.subtotal), discount);
   const taxable = Decimal.max(
     0,
     round(new Decimal(sale.subtotal).minus(applied)),
   );
-  const denominator = new Decimal(100).plus(
-    sale.taxInclusive ? sale.taxRate : 0,
-  );
-  const tax = round(taxable.times(sale.taxRate).div(denominator));
+  const tax = saleTax(taxable, sale.taxRate, sale.taxInclusive);
   return {
     subtotal: sale.subtotal,
     discountAmount: applied.toNumber(),
