@@ -24,7 +24,7 @@ import { SalesOrderQueryDto } from './dto/sales-order-query.dto';
 import { SalesOrderReportQueryDto } from './dto/sales-order-report-query.dto';
 import { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { UpdateSalesOrderDto } from './dto/update-sales-order.dto';
-import { rebalanceDraftPayments } from './draft-payments';
+import { saleAction, applySaleAction } from './sale-transition';
 import { lockSalesOrder } from './lock-sales-order';
 import { reverseSalePoints } from './sale-points';
 import { planSalesRefund } from './sales-refund-plan';
@@ -323,93 +323,41 @@ export class SalesOrdersService {
           include: saleInclude,
         });
 
-        let completedAt: Date | undefined;
-        let cancelledAt: Date | undefined;
-
         const giftCardId = await resolveOrderGiftCard(
           tx,
           existing,
           giftCardCode,
         );
-        const statusChanged = !!dto.status && dto.status !== existing.status;
-        if (statusChanged) {
-          // Enforce valid state transitions
-          if (
-            existing.status === SalesOrderStatus.DRAFT &&
-            dto.status === SalesOrderStatus.COMPLETED
-          ) {
-            if (!existing.items.length) {
-              throw new BadRequestException(
-                'Sales order requires at least one item',
-              );
-            }
-            completedAt = await joinCashShift(tx, existing.branchId);
-            await this.fulfillment.completeSale(
-              tx,
-              {
-                ...existing,
-                customerId: dto.customerId ?? existing.customerId,
-                giftCardId,
-                completedAt,
-                // Drafts edited by older versions may have payments that no
-                // longer add up to the total.
-                payments: await rebalanceDraftPayments(
-                  tx,
-                  existing,
-                  existing.totalAmount,
-                ),
-              },
-              actorId,
-              `Approved sales order ${existing.orderNumber}`,
-            );
-          } else if (
-            existing.status === SalesOrderStatus.COMPLETED &&
-            dto.status === SalesOrderStatus.REFUNDED
-          ) {
-            return {
-              updated: await this.recordRefund(
-                tx,
-                existing,
-                actorId,
-                randomUUID(),
-                undefined,
-                dto.customerId,
-              ),
-              completed: false,
-            };
-          } else if (
-            existing.status === SalesOrderStatus.COMPLETED &&
-            dto.status === SalesOrderStatus.CANCELLED
-          ) {
-            cancelledAt = await joinCashShift(tx, existing.branchId);
-            await this.fulfillment.reverseRemainingSale(
+        const action = saleAction(existing.status, dto.status);
+        if (action === 'refund') {
+          return {
+            updated: await this.recordRefund(
               tx,
               existing,
               actorId,
-              `CANCELLED sales order ${existing.orderNumber}`,
-              cancelledAt,
-            );
-          } else if (
-            existing.status === SalesOrderStatus.DRAFT &&
-            dto.status === SalesOrderStatus.CANCELLED
-          ) {
-            // No stock moved yet, but the draft may hold a promo use and points.
-            cancelledAt = new Date();
-            await releasePromoCode(tx, existing.promoCodeId);
-            await reverseSalePoints(tx, existing);
-          } else {
-            throw new BadRequestException(
-              `Invalid status transition from ${existing.status} to ${dto.status}`,
-            );
-          }
+              randomUUID(),
+              undefined,
+              dto.customerId,
+            ),
+            completed: false,
+          };
         }
+        const { completedAt, cancelledAt } = await applySaleAction(
+          action,
+          tx,
+          this.fulfillment,
+          existing,
+          actorId,
+          dto.customerId,
+          giftCardId,
+        );
 
         const updated = await tx.salesOrder.update({
           where: { id },
           data: { ...dto, giftCardId, completedAt, cancelledAt },
           include: saleInclude,
         });
-        if (statusChanged) {
+        if (action !== 'edit') {
           await recordSaleActivity(
             tx,
             dto.status === SalesOrderStatus.COMPLETED
@@ -428,12 +376,7 @@ export class SalesOrdersService {
             updated.updatedAt,
           );
         }
-        return {
-          updated,
-          completed:
-            existing.status === SalesOrderStatus.DRAFT &&
-            dto.status === SalesOrderStatus.COMPLETED,
-        };
+        return { updated, completed: action === 'complete' };
       },
     );
     if (completed) {

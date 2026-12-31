@@ -1149,7 +1149,7 @@ Capture sales, inventory, purchase receiving, payment/refund, authentication/ses
 
 ### Phase 2 — Business workflows
 
-### [ ] BEQ-05 — Sales order lifecycle and state transitions (P0, Very high)
+### [x] BEQ-05 — Sales order lifecycle and state transitions (P0, Very high)
 Separate draft edits, completion, cancellation and refunds from orchestration. Preserve retry keys, payment, stock and loyalty effects.
 - Acceptance requires a tested transition matrix, unchanged data on invalid transitions, no duplicate deductions or refunds, green concurrency tests and a target of 80 lines for update with reviewed exceptions.
 

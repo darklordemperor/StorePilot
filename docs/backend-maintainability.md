@@ -137,3 +137,20 @@ Local suites ran sequentially with one-second host sampling, waiting for ten qui
 | Final quality:backend | 131 | 29.7% | 73.0% | 26.93 GiB |
 
 Verify passed backend and frontend tests (479 and 49), production builds and Compose validation. Existing warnings include request-logger.middleware.ts:55 and a pg concurrent query deprecation in E2E. Sonar CLI reported zero secret findings. Vortex was unavailable on the connected account, so the CLI exited 1 with all 14 code files skipped. No Sonar quality-gate pass is claimed. See [branch CI](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) for the pushed revision.
+
+## BEQ-05 to BEQ-10 change log (2027-01-01)
+
+Baseline for the following measurements is 5fb4ad2. Line counts include imports and comments. See the end of this section for cross-module checks.
+
+### BEQ-05 Sales lifecycle
+
+SalesOrdersService fell from 486 to 429 lines. Its update method fell from 131 to 74 against the 80-line target. Previously the method combined state decisions with payment repair, stock, customer points and promotion changes. Now saleAction selects a path before side effects. applySaleAction uses the caller's locked transaction. Refunds keep the existing refund ledger and retry key. Events remain outside the transaction.
+
+| From / to | DRAFT | COMPLETED | CANCELLED | REFUNDED |
+| --- | --- | --- | --- | --- |
+| DRAFT | edit | complete | discard | reject |
+| COMPLETED | reject | edit | cancel | refund |
+| CANCELLED | reject | reject | edit | reject |
+| REFUNDED | reject | reject | reject | edit |
+
+Edit means no lifecycle transition. Existing field and draft-only restrictions still apply. The new matrix exercises all 16 pairs and checks enum coverage. The sales-orders unit run passed 64 tests.
