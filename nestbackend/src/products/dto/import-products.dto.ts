@@ -26,6 +26,12 @@ export class ImportProductRowDto {
   @MaxLength(80)
   sku: string;
 
+  @ApiPropertyOptional({ example: '0012345', maxLength: 100 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  barcode?: string;
+
   @ApiProperty({ example: 'Espresso Shot' })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

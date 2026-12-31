@@ -2781,6 +2781,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
 
     // 2. CSV bulk product import (dry-run + transactional import with opening stock)
     const sku = `IMP-${randomUUID().slice(0, 8)}`;
+    const barcode = '00' + randomUUID();
     const dryRun = await http
       .post('/api/products/import')
       .auth(token, { type: 'bearer' })
@@ -2807,6 +2808,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       errorCount: 1,
       createdCount: 0,
     });
+    expect(await prisma.product.count({ where: { storeId, sku } })).toBe(0);
 
     const committed = await http
       .post('/api/products/import')
@@ -2818,6 +2820,7 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
         rows: [
           {
             sku,
+            barcode,
             name: 'Imported Espresso',
             price: 100,
             cost: 40,
@@ -2836,6 +2839,31 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
     const importedProduct = await prisma.product.findFirstOrThrow({
       where: { storeId, sku },
     });
+    expect(importedProduct.barcode).toBe(barcode);
+    const collision = await http
+      .post('/api/products/import')
+      .auth(token, { type: 'bearer' })
+      .send({
+        storeId,
+        rows: [
+          { sku: sku + '-unique', name: 'Valid', price: 1 },
+          { sku: sku + '-collision', barcode, name: 'Taken', price: 1 },
+          { sku: sku.toLowerCase(), barcode, name: 'Duplicate', price: 1 },
+        ],
+      })
+      .expect(201);
+    expect(collision.body).toMatchObject({
+      validCount: 1,
+      errorCount: 2,
+      createdCount: 0,
+      errors: [
+        { row: 2, message: 'Barcode already exists in this store' },
+        { row: 3 },
+      ],
+    });
+    expect(
+      await prisma.product.count({ where: { storeId, sku: sku + '-unique' } }),
+    ).toBe(0);
 
     // 3. Weighted Average Cost (WAC) on Purchase Order receipt
     // Existing: 10 units @ 40.00 -> Receive: 10 units @ 60.00 -> New WAC = 50.00

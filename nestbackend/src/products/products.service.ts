@@ -2,17 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { recordCatalogArchiveActivity } from '../activity/record-activity';
 import type { CurrentUser } from '../auth/current-user.decorator';
-import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
-import {
-  deleteReplacedImage,
-  saveImageReference,
-} from '../common/image-upload.util';
-import { assertStoreAccess } from '../common/tenant-scope';
+import { uploadImage } from './product-image';
+import { priceHistory } from './price-history';
 import type { Prisma } from '../generated/prisma/client';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { InventoryDomainService } from '../inventory/inventory-domain.service';
@@ -23,6 +18,7 @@ import { ImportProductsDto } from './dto/import-products.dto';
 import type { ProductsQueryDto } from './dto/products-query.dto';
 import { SellableProductsQueryDto } from './dto/sellable-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { catalogErrors, insertCatalog, normalizeRows } from './catalog-import';
 import { productListQuery } from './product-queries';
 
 @Injectable()
@@ -157,59 +153,12 @@ export class ProductsService {
     });
   }
 
-  async uploadImage(id: string, dataUrl: string, user?: CurrentUser) {
-    const existing = await this.prisma.product.findUnique({
-      where: { id },
-      select: { storeId: true, imageUrl: true },
-    });
-    if (!existing) {
-      throw new NotFoundException('Product not found');
-    }
-    if (user) assertStoreAccess(user, existing.storeId);
-    const updated = await saveImageReference(
-      {
-        id,
-        dataUrl,
-        subdir: 'products',
-        publicPrefix: '/api/products/images',
-        label: 'Product image',
-      },
-      (storedUrl) =>
-        this.prisma.product.update({
-          where: { id, archivedAt: null },
-          data: { imageUrl: storedUrl },
-        }),
-      (imageUrl) => this.prisma.product.count({ where: { imageUrl } }),
-    );
-    await deleteReplacedImage({
-      id,
-      previousUrl: existing.imageUrl,
-      currentUrl: updated.imageUrl,
-      subdir: 'products',
-      publicPrefix: '/api/products/images',
-      countUses: (imageUrl) =>
-        this.prisma.product.count({ where: { imageUrl } }),
-    });
-    return updated;
+  uploadImage(id: string, dataUrl: string, user?: CurrentUser) {
+    return uploadImage(this.prisma, id, dataUrl, user);
   }
 
-  async priceHistory(id: string, user?: CurrentUser) {
-    if (user && 'findUnique' in this.prisma.product) {
-      const product = await this.prisma.product.findUnique({
-        where: { id },
-        select: { storeId: true },
-      });
-      if (!product) {
-        throw new NotFoundException('Product not found');
-      }
-      assertStoreAccess(user, product.storeId);
-    }
-    return this.prisma.productPriceHistory.findMany({
-      where: { productId: id },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
-      include: { actor: { select: PUBLIC_USER_SELECT } },
-    });
+  priceHistory(id: string, user?: CurrentUser) {
+    return priceHistory(this.prisma, id, user);
   }
 
   async update(id: string, dto: UpdateProductDto, actorId?: string) {
@@ -379,62 +328,10 @@ export class ProductsService {
     });
   }
 
-  async importCatalog(dto: ImportProductsDto, actorId: string) {
-    const errors: Array<{ row: number; sku: string; message: string }> = [];
-    const seenSkus = new Set<string>();
-    const normalizedSkus: string[] = [];
-    const needsOpeningStock = dto.rows.some((r) => (r.openingStock ?? 0) > 0);
-
-    if (needsOpeningStock && !dto.branchId) {
-      throw new BadRequestException(
-        'Choose a branch when importing opening stock quantities',
-      );
-    }
-
-    if (dto.branchId) {
-      const branch = await this.prisma.branch.findFirst({
-        where: { id: dto.branchId, storeId: dto.storeId, archivedAt: null },
-        select: { id: true },
-      });
-      if (!branch) {
-        throw new BadRequestException(
-          'Choose an active branch from the selected store',
-        );
-      }
-    }
-
-    dto.rows.forEach((row, index) => {
-      const skuKey = row.sku.toLowerCase();
-      if (seenSkus.has(skuKey)) {
-        errors.push({
-          row: index + 1,
-          sku: row.sku,
-          message: 'Duplicate SKU inside import file',
-        });
-      } else {
-        seenSkus.add(skuKey);
-        normalizedSkus.push(row.sku);
-      }
-    });
-
-    const existing = normalizedSkus.length
-      ? await this.prisma.product.findMany({
-          where: { storeId: dto.storeId, sku: { in: normalizedSkus } },
-          select: { sku: true },
-        })
-      : [];
-    const existingSet = new Set(existing.map((p) => p.sku.toLowerCase()));
-    dto.rows.forEach((row, index) => {
-      if (existingSet.has(row.sku.toLowerCase())) {
-        errors.push({
-          row: index + 1,
-          sku: row.sku,
-          message: 'SKU already exists in this store',
-        });
-      }
-    });
-
-    const validCount = Math.max(0, dto.rows.length - errors.length);
+  async importCatalog(input: ImportProductsDto, actorId: string) {
+    const dto = { ...input, rows: normalizeRows(input.rows) };
+    const errors = await catalogErrors(this.prisma, dto);
+    const validCount = dto.rows.length - errors.length;
     if (dto.dryRun || errors.length > 0) {
       return {
         dryRun: Boolean(dto.dryRun),
@@ -444,67 +341,9 @@ export class ProductsService {
         errors,
       };
     }
-
-    const createdCount = await this.prisma.$transaction(async (tx) => {
-      const categoryNames = [
-        ...new Set(
-          dto.rows
-            .map((r) => r.categoryName?.trim())
-            .filter((name): name is string => Boolean(name)),
-        ),
-      ];
-      const existingCats = categoryNames.length
-        ? await tx.category.findMany({
-            where: { storeId: dto.storeId, name: { in: categoryNames } },
-            select: { id: true, name: true },
-          })
-        : [];
-      const catByName = new Map(existingCats.map((c) => [c.name, c.id]));
-      for (const name of categoryNames) {
-        if (!catByName.has(name)) {
-          const created = await tx.category.create({
-            data: { storeId: dto.storeId, name },
-            select: { id: true, name: true },
-          });
-          catByName.set(created.name, created.id);
-        }
-      }
-
-      let count = 0;
-      for (const row of dto.rows) {
-        const product = await tx.product.create({
-          data: {
-            storeId: dto.storeId,
-            sku: row.sku,
-            name: row.name,
-            price: row.price,
-            cost: row.cost ?? 0,
-            description: row.description,
-            categoryId: row.categoryName?.trim()
-              ? catByName.get(row.categoryName.trim())
-              : undefined,
-          },
-          select: { id: true },
-        });
-        if (
-          dto.branchId &&
-          (row.openingStock ?? 0) > 0 &&
-          this.inventoryDomain
-        ) {
-          await this.inventoryDomain.createBalance(
-            tx,
-            {
-              branchId: dto.branchId,
-              productId: product.id,
-              quantity: row.openingStock!,
-            },
-            actorId,
-          );
-        }
-        count++;
-      }
-      return count;
-    });
+    const createdCount = await this.prisma.$transaction((tx) =>
+      insertCatalog(tx, dto, actorId, this.inventoryDomain),
+    );
 
     return {
       dryRun: false,

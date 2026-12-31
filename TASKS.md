@@ -1161,7 +1161,7 @@ Extract availability, movement validation, batch aggregation, transfer, reconcil
 Separate creating, receiving, cancelling, weighted costs, reorder generation and supplier scoring.
 - Acceptance requires partial/full delivery, over-receipt rejection and retry tests, exact decimal cost expectations, and equivalent supplier scores independent of receiving.
 
-### [ ] BEQ-08 — Product catalog and bulk import (P1, High)
+### [x] BEQ-08 — Product catalog and bulk import (P1, High)
 Separate CSV parsing, normalization, duplicate checks, persistence, images and price history.
 - Acceptance requires row-level errors, duplicate SKU/barcode cases, a write-free dry run, unchanged transaction behavior and benchmarks at 1,000 and 10,000 rows where supported. Document enforced limits.
 

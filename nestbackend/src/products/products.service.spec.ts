@@ -89,6 +89,26 @@ describe('ProductsService', () => {
     await expect(service.update('p-1', { price: 6 })).resolves.toBe(product);
   });
 
+  it('counts one invalid row once even if its SKU conflicts twice', async () => {
+    const prisma = {
+      product: { findMany: jest.fn().mockResolvedValue([{ sku: 'OLD' }]) },
+      $transaction: jest.fn(),
+    };
+    const service = new ProductsService(prisma as unknown as PrismaService);
+    const row = { sku: 'OLD', name: 'Tea', price: 1 };
+    const preview = await service.importCatalog(
+      {
+        storeId: 'store',
+        dryRun: true,
+        rows: [row, row, { ...row, sku: 'NEW' }],
+      },
+      'owner',
+    );
+    expect(preview.validCount).toBe(1);
+    expect(preview.errorCount).toBe(2);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('validates dry-run CSV import duplicates and imports valid rows transactionally', async () => {
     const tx = {
       branch: { findFirst: jest.fn().mockResolvedValue({ id: 'b-1' }) },

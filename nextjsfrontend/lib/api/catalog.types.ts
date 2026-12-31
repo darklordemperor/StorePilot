@@ -61,6 +61,7 @@ export type Product = {
 };
 
 export type ImportProductRowInput = {
+  barcode?: string;
   sku: string;
   name: string;
   price: number;
@@ -78,11 +79,10 @@ export type ImportProductsInput = {
 
 export type ImportProductsResult = {
   dryRun: boolean;
-  totalRows: number;
   validCount: number;
   errorCount: number;
   createdCount: number;
-  errors: Array<{ row: number; sku: string; reason: string }>;
+  errors: Array<{ row: number; sku: string; message: string }>;
 };
 
 export type CreateProductInput = {

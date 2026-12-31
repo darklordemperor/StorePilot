@@ -6,7 +6,8 @@ import { Section } from "@/components/dashboard-ui";
 import { RequestErrorNotice } from "@/components/request-error-notice";
 import { usePreferences } from "@/components/app-preferences-provider";
 import { api, ApiError } from "@/lib/api";
-import type { Branch, ImportProductRowInput, ImportProductsResult } from "@/lib/api";
+import type { Branch, ImportProductsResult } from "@/lib/api";
+import { parseProductCsv } from "@/lib/product-csv";
 import { downloadCsv } from "@/lib/csv";
 
 type ProductCsvImportProps = {
@@ -16,29 +17,6 @@ type ProductCsvImportProps = {
   defaultBranchId?: string;
   onImported: () => void;
 };
-
-function parseCsvRows(raw: string): ImportProductRowInput[] {
-  const lines = raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (!lines.length) return [];
-
-  const firstLower = lines[0].toLowerCase();
-  const dataLines = firstLower.startsWith("sku,") ? lines.slice(1) : lines;
-
-  return dataLines
-    .map((line) => line.split(",").map((cell) => cell.trim()))
-    .filter((cols) => cols.length >= 3 && cols[0] && cols[1])
-    .map((cols) => ({
-      sku: cols[0],
-      name: cols[1],
-      price: Number(cols[2]) || 0,
-      cost: cols[3] ? Number(cols[3]) || 0 : undefined,
-      categoryName: cols[4] || undefined,
-      openingStock: cols[5] ? Math.max(0, Math.floor(Number(cols[5]) || 0)) : undefined,
-    }));
-}
 
 export function ProductCsvImport({
   accessToken,
@@ -55,10 +33,25 @@ export function ProductCsvImport({
   const [successCount, setSuccessCount] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);
 
+  function describeIssue(message: string) {
+    switch (message) {
+      case "Duplicate SKU inside import file": return t("importDuplicateSku");
+      case "SKU already exists in this store": return t("importExistingSku");
+      case "Duplicate barcode inside import file": return t("importDuplicateBarcode");
+      case "Barcode already exists in this store": return t("importExistingBarcode");
+      default: return message;
+    }
+  }
+
   async function runImport(dryRun: boolean) {
     setError("");
     setSuccessCount(null);
-    const rows = parseCsvRows(csvText);
+    setPreview(null);
+    const { rows, invalidRow } = parseProductCsv(csvText);
+    if (invalidRow) {
+      setError(t("importInvalidRow").replace("{row}", String(invalidRow)));
+      return;
+    }
     if (!rows.length) {
       setError(t("importNoRows"));
       return;
@@ -72,7 +65,7 @@ export function ProductCsvImport({
         dryRun,
         rows,
       });
-      setPreview(result);
+      setPreview(dryRun || result.errorCount ? result : null);
       if (!dryRun && result.createdCount > 0) {
         setSuccessCount(result.createdCount);
         setCsvText("");
@@ -93,9 +86,9 @@ export function ProductCsvImport({
           type="button"
           onClick={() =>
             downloadCsv("storepilot-products-template.csv", [
-              ["sku", "name", "price", "cost", "category", "openingStock"],
-              ["COF-SAMPLE-1", "Sample Cold Brew", 4.5, 1.8, "Beverages", 20],
-              ["BAK-SAMPLE-2", "Sample Butter Croissant", 3.75, 1.4, "Bakery", 15],
+              ["sku", "name", "price", "cost", "category", "openingStock", "barcode"],
+              ["COF-SAMPLE-1", "Sample Cold Brew", 4.5, 1.8, "Beverages", 20, "000101"],
+              ["BAK-SAMPLE-2", "Sample Butter Croissant", 3.75, 1.4, "Bakery", 15, "000102"],
             ])
           }
           className="inline-flex h-9 items-center gap-1.5 rounded-md border border-ui-border bg-surface px-3 text-xs font-semibold text-primary hover:bg-surface-muted"
@@ -109,6 +102,7 @@ export function ProductCsvImport({
         <div className="grid gap-3 md:grid-cols-[1fr_240px]">
           <textarea
             rows={4}
+            disabled={isRunning}
             value={csvText}
             onChange={(event) => {
               setCsvText(event.target.value);
@@ -122,8 +116,9 @@ export function ProductCsvImport({
             <label className="block text-xs font-semibold text-foreground-secondary">
               {t("openingStockBranch")}
               <select
+                disabled={isRunning}
                 value={branchId}
-                onChange={(event) => setBranchId(event.target.value)}
+                onChange={(event) => { setBranchId(event.target.value); setPreview(null); }}
                 className="mt-1.5 h-10 w-full rounded-md border border-control-border bg-surface px-3 text-sm text-foreground shadow-ui-field"
               >
                 <option value="">-</option>
@@ -147,7 +142,7 @@ export function ProductCsvImport({
               </button>
               <button
                 type="button"
-                disabled={isRunning || !preview || preview.validCount === 0}
+                disabled={isRunning || !preview || preview.errorCount > 0 || preview.validCount === 0}
                 onClick={() => runImport(false)}
                 className="ui-primary-depth inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-bold text-primary-foreground enabled:hover:bg-primary-hover disabled:opacity-50"
               >
@@ -179,7 +174,7 @@ export function ProductCsvImport({
               <ul className="mt-2 list-disc space-y-1 pl-4 text-danger">
                 {preview.errors.slice(0, 10).map((item) => (
                   <li key={`${item.row}-${item.sku}`}>
-                    Row {item.row} ({item.sku || "-"}): {item.reason}
+                    {t("importRow")} {item.row} ({item.sku || "-"}): {item.message.split(", ").map(describeIssue).join(", ")}
                   </li>
                 ))}
               </ul>

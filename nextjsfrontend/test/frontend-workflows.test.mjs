@@ -91,3 +91,15 @@ test('quantities respect adjustment zero and dates use real calendar days', () =
   assert.ok(!validReportDates('2025-02-29', '2025-03-01'));
   assert.ok(!validReportDates('2025-01-02', '2025-01-01'));
 });
+
+import { parseProductCsv } from '../lib/product-csv.ts';
+
+test('product import accepts old rows and quoted spreadsheet exports without coercing errors to zero', () => {
+  const result = parseProductCsv('"sku","name","price","cost","category","openingStock","barcode"\nA,"Tea, cold",2.30,,Tea,0,0012\nB,Coffee,4');
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.rows[0].barcode, '0012');
+  assert.equal(result.rows[0].name, 'Tea, cold');
+  for (const bad of ['A,B,xx', 'A,B,3.456', 'A,B,1,,,1.5', 'A,B,1,,,-1', ',B,1']) {
+    assert.equal(parseProductCsv('OK,Tea,1\n' + bad).invalidRow, 2);
+  }
+});

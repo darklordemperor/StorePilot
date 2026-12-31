@@ -9788,6 +9788,11 @@
             "type": "string",
             "example": "ESP-001"
           },
+          "barcode": {
+            "type": "string",
+            "example": "0012345",
+            "maxLength": 100
+          },
           "name": {
             "type": "string",
             "example": "Espresso Shot"
