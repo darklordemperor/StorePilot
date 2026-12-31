@@ -154,3 +154,9 @@ SalesOrdersService fell from 486 to 429 lines. Its update method fell from 131 t
 | REFUNDED | reject | reject | reject | edit |
 
 Edit means no lifecycle transition. Existing field and draft-only restrictions still apply. The new matrix exercises all 16 pairs and checks enum coverage. The sales-orders unit run passed 64 tests.
+
+### BEQ-06 Inventory
+
+InventoryDomainService fell from 588 to 438 lines. Previously stock reads, grouping and stale snapshot checks were interleaved with writes. stock-reads now owns transactional lookups and row locking. stock-rules validates movement quantities, groups multiple order lines by product in stable lock order and compares both quantity and movement count. Returning a balance to its original value cannot bypass reconciliation checks.
+
+Transfers, adjustments, receipts, sales and returns still mutate stock only through InventoryDomainService with the supplied transaction. No new ledger update or delete path was introduced. The inventory unit run passed 46 tests including the extracted rules.

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import type { Prisma } from '../generated/prisma/client';
 import {
@@ -12,6 +7,19 @@ import {
 } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { LowStockService } from './low-stock.service';
+import {
+  aggregateStockItems,
+  requireCurrentSnapshot,
+  requireMovementQuantity,
+  requireNonNegativeQuantity,
+  type StockCountSnapshot,
+} from './stock-rules';
+import {
+  describeLoss,
+  requireAdjustableBalance,
+  requireAvailableTargets,
+  readStockSnapshot,
+} from './stock-reads';
 
 export type TransactionClient = Parameters<
   Parameters<PrismaService['$transaction']>[0]
@@ -29,12 +37,6 @@ export type RecordMovementInput = {
   supplierId?: string;
 };
 
-type StockCountSnapshot = {
-  productId: string;
-  expected: number;
-  movementCount: number;
-};
-
 @Injectable()
 export class InventoryDomainService {
   constructor(@Optional() private readonly lowStock?: LowStockService) {}
@@ -44,8 +46,8 @@ export class InventoryDomainService {
     input: Pick<RecordMovementInput, 'productId' | 'branchId' | 'quantity'>,
     userId: string,
   ) {
-    this.requireNonNegativeQuantity(input.quantity);
-    await this.requireAvailableTargets(tx, input.branchId, [input.productId]);
+    requireNonNegativeQuantity(input.quantity);
+    await requireAvailableTargets(tx, input.branchId, [input.productId]);
     const balance = await tx.inventoryStock.create({ data: input });
     await this.recordAdjustment(
       tx,
@@ -63,8 +65,8 @@ export class InventoryDomainService {
     quantity: number,
     userId: string,
   ) {
-    this.requireNonNegativeQuantity(quantity);
-    const target = await this.requireAdjustableBalance(tx, id);
+    requireNonNegativeQuantity(quantity);
+    const target = await requireAdjustableBalance(tx, id);
     const before = await this.lockQuantity(tx, target);
     const balance = await tx.inventoryStock.update({
       where: { id },
@@ -84,7 +86,7 @@ export class InventoryDomainService {
   }
 
   async removeBalance(tx: TransactionClient, id: string, userId: string) {
-    await this.requireAdjustableBalance(tx, id);
+    await requireAdjustableBalance(tx, id);
     const balance = await tx.inventoryStock.delete({ where: { id } });
     await this.recordAdjustment(tx, balance, 0, userId, 'Balance removed');
     return balance;
@@ -92,14 +94,9 @@ export class InventoryDomainService {
 
   async recordMovement(tx: TransactionClient, input: RecordMovementInput) {
     const { productId, branchId, type, quantity } = input;
-    if (quantity <= 0 && type !== StockMovementType.ADJUSTMENT) {
-      throw new BadRequestException(
-        'Movement quantity must be greater than zero',
-      );
-    }
-    this.requireNonNegativeQuantity(quantity);
-    await this.requireAvailableTargets(tx, branchId, [productId]);
-    const loss = await this.describeLoss(tx, input);
+    requireMovementQuantity(type, quantity);
+    await requireAvailableTargets(tx, branchId, [productId]);
+    const loss = await describeLoss(tx, input);
     const before =
       type === StockMovementType.ADJUSTMENT
         ? await this.lockQuantity(tx, { productId, branchId })
@@ -144,40 +141,6 @@ export class InventoryDomainService {
     });
   }
 
-  /** Checks why stock leaves without a sale, and keeps what it cost. */
-  private async describeLoss(
-    tx: TransactionClient,
-    { type, reason, productId, supplierId }: RecordMovementInput,
-  ) {
-    if (reason && type !== StockMovementType.OUT) {
-      throw new BadRequestException(
-        'A reason can only be given for stock that goes out',
-      );
-    }
-    if ((reason === StockMovementReason.SUPPLIER_RETURN) !== !!supplierId) {
-      throw new BadRequestException(
-        'Choose a supplier for goods that go back to one, and only for those',
-      );
-    }
-    if (!reason) return {};
-    const { cost, storeId } = await tx.product.findUniqueOrThrow({
-      where: { id: productId },
-      select: { cost: true, storeId: true },
-    });
-    if (supplierId) {
-      const supplier = await tx.supplier.findFirst({
-        where: { id: supplierId, storeId, archivedAt: null },
-        select: { id: true },
-      });
-      if (!supplier) {
-        throw new BadRequestException(
-          'Choose an active supplier of the product’s store',
-        );
-      }
-    }
-    return { reason, unitCost: cost, supplierId };
-  }
-
   async deductStockBatch(
     tx: TransactionClient,
     items: Array<{ productId: string; quantity: number }>,
@@ -188,8 +151,8 @@ export class InventoryDomainService {
   ) {
     if (!items.length) return;
 
-    const stockItems = this.aggregateStockItems(items);
-    await this.requireAvailableTargets(
+    const stockItems = aggregateStockItems(items);
+    await requireAvailableTargets(
       tx,
       branchId,
       stockItems.map(([productId]) => productId),
@@ -230,9 +193,9 @@ export class InventoryDomainService {
     const branchIds = [sourceBranchId, destinationBranchId].sort((a, b) =>
       a.localeCompare(b),
     );
-    const stockItems = this.aggregateStockItems(items);
+    const stockItems = aggregateStockItems(items);
     for (const branchId of branchIds) {
-      await this.requireAvailableTargets(
+      await requireAvailableTargets(
         tx,
         branchId,
         stockItems.map(([productId]) => productId),
@@ -287,15 +250,6 @@ export class InventoryDomainService {
     });
   }
 
-  private async requireAdjustableBalance(tx: TransactionClient, id: string) {
-    const { branchId, productId } = await tx.inventoryStock.findUniqueOrThrow({
-      where: { id },
-      select: { branchId: true, productId: true },
-    });
-    await this.requireAvailableTargets(tx, branchId, [productId]);
-    return { branchId, productId };
-  }
-
   /** What was in stock before it is set, while no one else can change it. */
   private async lockQuantity(
     tx: TransactionClient,
@@ -307,40 +261,6 @@ export class InventoryDomainService {
       WHERE "productId" = ${productId} AND "branchId" = ${branchId} FOR UPDATE
     `;
     return balance?.quantity ?? 0;
-  }
-
-  private requireNonNegativeQuantity(quantity: number) {
-    if (quantity < 0) {
-      throw new BadRequestException('Movement quantity cannot be negative');
-    }
-  }
-
-  private async requireAvailableTargets(
-    tx: TransactionClient,
-    branchId: string,
-    productIds: string[],
-  ) {
-    // Shared row locks prevent archival from interleaving with an active stock write.
-    const branches = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "Branch"
-      WHERE "id" = ${branchId} AND "archivedAt" IS NULL FOR SHARE
-    `;
-    if (branches.length === 0) {
-      throw new BadRequestException(
-        'Stock requires an existing, non-archived branch',
-      );
-    }
-
-    const products = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "Product"
-      WHERE "id" = ANY(${productIds}::text[]) AND "archivedAt" IS NULL
-      ORDER BY "id" FOR SHARE
-    `;
-    if (products.length !== productIds.length) {
-      throw new BadRequestException(
-        'Stock requires existing, non-archived products',
-      );
-    }
   }
 
   private recordAdjustment(
@@ -375,7 +295,7 @@ export class InventoryDomainService {
     salesRefundId?: string,
   ) {
     if (!items.length) return;
-    const stockItems = this.aggregateStockItems(items);
+    const stockItems = aggregateStockItems(items);
 
     // Returns remain possible for archived branches, but must serialize with counts.
     await tx.$queryRaw`SELECT "id" FROM "Branch" WHERE "id" = ${branchId} FOR SHARE`;
@@ -403,44 +323,7 @@ export class InventoryDomainService {
     branchId: string,
     productIds: string[],
   ): Promise<StockCountSnapshot[]> {
-    // A brief branch lock waits for pending stock writes and prevents new writes until the snapshot commits.
-    const [branch] = await tx.$queryRaw<Array<{ storeId: string }>>`
-      SELECT "storeId" FROM "Branch" WHERE "id" = ${branchId} AND "archivedAt" IS NULL FOR NO KEY UPDATE
-    `;
-    if (!branch) throw new BadRequestException('Choose an active branch');
-
-    const products = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "Product"
-      WHERE "id" = ANY(${productIds}::text[]) AND "storeId" = ${branch.storeId} AND "archivedAt" IS NULL
-      ORDER BY "id" FOR SHARE
-    `;
-    if (products.length !== productIds.length) {
-      throw new BadRequestException(
-        'Choose non-archived products from the branch store',
-      );
-    }
-
-    const where = { branchId, productId: { in: productIds } };
-    const balances = await tx.inventoryStock.findMany({
-      where,
-      select: { productId: true, quantity: true },
-    });
-    const movements = await tx.stockMovement.groupBy({
-      by: ['productId'],
-      where,
-      _count: { _all: true },
-    });
-    const balanceByProduct = new Map(
-      balances.map(({ productId, quantity }) => [productId, quantity]),
-    );
-    const movementsByProduct = new Map(
-      movements.map(({ productId, _count }) => [productId, _count._all]),
-    );
-    return products.map(({ id }) => ({
-      productId: id,
-      expected: balanceByProduct.get(id) ?? 0,
-      movementCount: movementsByProduct.get(id) ?? 0,
-    }));
+    return readStockSnapshot(tx, branchId, productIds);
   }
 
   async reconcileStockCount(
@@ -459,25 +342,11 @@ export class InventoryDomainService {
       branchId,
       items.map(({ productId }) => productId),
     );
-    const current = new Map(snapshot.map((line) => [line.productId, line]));
-    if (
-      items.some(({ productId, expected, movementCount }) => {
-        const now = current.get(productId);
-        return (
-          now?.expected !== expected || now.movementCount !== movementCount
-        );
-      })
-    ) {
-      throw new ConflictException({
-        code: 'STALE_STOCK_COUNT',
-        message:
-          'Stock changed after this count started. Request a recount before adjusting stock.',
-      });
-    }
+    requireCurrentSnapshot(items, snapshot);
 
     for (const { productId, expected, counted } of items) {
       if (expected === counted) continue;
-      this.requireNonNegativeQuantity(counted);
+      requireNonNegativeQuantity(counted);
       await tx.inventoryStock.upsert({
         where: { productId_branchId: { productId, branchId } },
         update: { quantity: counted },
@@ -515,8 +384,8 @@ export class InventoryDomainService {
     userId: string,
   ) {
     const { receiptId, branchId, items } = input;
-    const stockItems = this.aggregateStockItems(items);
-    await this.requireAvailableTargets(
+    const stockItems = aggregateStockItems(items);
+    await requireAvailableTargets(
       tx,
       branchId,
       stockItems.map(([productId]) => productId),
@@ -565,24 +434,5 @@ export class InventoryDomainService {
         'Insufficient stock to complete operation. Stock may have been modified concurrently.',
       );
     }
-  }
-
-  private aggregateStockItems(
-    items: Array<{ productId: string; quantity: number }>,
-  ) {
-    const quantities = new Map<string, number>();
-    for (const { productId, quantity } of items) {
-      if (quantity <= 0) {
-        throw new BadRequestException(
-          'Movement quantity must be greater than zero',
-        );
-      }
-      quantities.set(productId, (quantities.get(productId) ?? 0) + quantity);
-    }
-
-    // Take stock row locks in the same order for overlapping multi-product sales.
-    return [...quantities].sort(([first], [second]) =>
-      first.localeCompare(second),
-    );
   }
 }

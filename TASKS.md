@@ -1153,7 +1153,7 @@ Capture sales, inventory, purchase receiving, payment/refund, authentication/ses
 Separate draft edits, completion, cancellation and refunds from orchestration. Preserve retry keys, payment, stock and loyalty effects.
 - Acceptance requires a tested transition matrix, unchanged data on invalid transitions, no duplicate deductions or refunds, green concurrency tests and a target of 80 lines for update with reviewed exceptions.
 
-### [ ] BEQ-06 — Inventory domain service decomposition (P0, Very high)
+### [x] BEQ-06 — Inventory domain service decomposition (P0, Very high)
 Extract availability, movement validation, batch aggregation, transfer, reconciliation and receiving rules behind InventoryDomainService.
 - Acceptance requires all mutations through the existing transactional entry point, nonnegative stock, append-only movements, rollback and concurrent sale/transfer/adjustment tests, plus pure rule tests.
 
