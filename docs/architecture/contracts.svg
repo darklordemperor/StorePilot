@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-05 · How a schema change reaches the UI</title>
+<desc id="desc">The Nest build feeds the OpenAPI export and TypeScript generator. CI checks freshness, compatibility and a PostgreSQL-backed consumer journey.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">How a schema change reaches the UI</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–05</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">The declarations disappear at build time. Only explicit decoders check the values a browser actually receives.</text>
+<text x="38" y="148" fill="#2354a4" font-size="16" font-weight="700" text-anchor="start">AUTHOR    /    Build Nest, then run npm run openapi:export</text>
+<rect x="38" y="167" width="312" height="153" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="180" width="5" height="127" rx="2" fill="#2354a4" stroke="none"/>
+<text x="58" y="196" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">01   /   SOURCE</text>
+<text x="58" y="229" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Nest build</text>
+<text x="58" y="260" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Compile controllers, DTOs</text>
+<text x="58" y="284" fill="#456077" font-size="17" font-weight="400" text-anchor="start">and return types.</text>
+<path d="M351 243h50" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="404" y="167" width="312" height="153" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="405" y="180" width="5" height="127" rx="2" fill="#2354a4" stroke="none"/>
+<text x="424" y="196" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">02   /   SNAPSHOT</text>
+<text x="424" y="229" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">openapi.json</text>
+<text x="424" y="260" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Export paths, schemas,</text>
+<text x="424" y="284" fill="#456077" font-size="17" font-weight="400" text-anchor="start">media and errors.</text>
+<path d="M717 243h50" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="770" y="167" width="312" height="153" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="771" y="180" width="5" height="127" rx="2" fill="#2354a4" stroke="none"/>
+<text x="790" y="196" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">03   /   DECLARATIONS</text>
+<text x="790" y="229" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">storepilot.d.ts</text>
+<text x="790" y="260" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Generate types for paths,</text>
+<text x="790" y="284" fill="#456077" font-size="17" font-weight="400" text-anchor="start">operations and DTOs.</text>
+<text x="38" y="372" fill="#006e64" font-size="16" font-weight="700" text-anchor="start">REVIEW    /    npm run api:ci runs the checks in sequence</text>
+<rect x="38" y="391" width="312" height="153" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="404" width="5" height="127" rx="2" fill="#006e64" stroke="none"/>
+<text x="58" y="420" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">01   /   FRESHNESS</text>
+<text x="58" y="453" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">openapi:check</text>
+<text x="58" y="484" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Compare Swagger, files</text>
+<text x="58" y="508" fill="#456077" font-size="17" font-weight="400" text-anchor="start">and reviewed exceptions.</text>
+<path d="M351 467h50" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="404" y="391" width="312" height="153" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="405" y="404" width="5" height="127" rx="2" fill="#006e64" stroke="none"/>
+<text x="424" y="420" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">02   /   COMPATIBILITY</text>
+<text x="424" y="453" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">api:compare</text>
+<text x="424" y="484" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Compare inputs and outputs</text>
+<text x="424" y="508" fill="#456077" font-size="17" font-weight="400" text-anchor="start">with the Git base.</text>
+<path d="M717 467h50" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="770" y="391" width="312" height="153" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="771" y="404" width="5" height="127" rx="2" fill="#006e64" stroke="none"/>
+<text x="790" y="420" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">03   /   CONSUMERS</text>
+<text x="790" y="453" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">PostgreSQL tests</text>
+<text x="790" y="484" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Replay seven responses.</text>
+<text x="790" y="508" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Reject a changed ID type.</text>
+</g>
+</svg>

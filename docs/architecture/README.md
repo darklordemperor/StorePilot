@@ -59,3 +59,20 @@ erDiagram
   Branch ||--o{ StockMovement : records
   Product ||--o{ StockMovement : affects
 ```
+
+## DOC-05 · API contract flow
+
+[![Nest metadata becomes an OpenAPI snapshot and generated TypeScript declarations. CI verifies freshness, compatibility and consumers.](contracts.svg)](contracts.svg)
+
+From the repository root, use the [clean checkout guide](../api-onboarding.md) to configure a disposable database and the base revision. After a DTO or controller change, run these commands in order.
+
+```powershell
+npm.cmd --workspace nestbackend run build
+npm.cmd run openapi:export
+npm.cmd run openapi:check
+npm.cmd run api:ci
+```
+
+Review [openapi.json](../../nestbackend/openapi.json) and [storepilot.d.ts](../../nextjsfrontend/contracts/storepilot.d.ts) together. The [typed client](../../nextjsfrontend/lib/api/contract-client.ts) binds the method, route, parameters, body and JSON result. The declarations vanish at runtime. [Runtime checks](../../nextjsfrontend/lib/api/validate-response.ts) cover selected critical payloads.
+
+A fresh export can still break an older consumer. The [compatibility check](../../scripts/api-compat.mjs) compares against the Git base. The [consumer test](../../scripts/api-consumer.mjs) separately checks actual captured category responses and a deliberately incompatible ID. See [reviewed exceptions](../api-exceptions.json) before migrating a legacy call.

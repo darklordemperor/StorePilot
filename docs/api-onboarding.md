@@ -1,5 +1,7 @@
 # StorePilot API contracts
 
+[How contracts reach the UI](architecture/contracts.svg) · [Trace a category request](architecture/category-request.svg) · [Architecture guide](architecture/README.md)
+
 ## From a clean checkout
 
 Use Git with full history, Node 22 (current patch), npm, Docker Compose and a disposable PostgreSQL 16 database. Run from the monorepo root in PowerShell. Keep Prisma at 7.7.0. Supply STOREPILOT_TEST_DATABASE_URL through your local environment, using a dedicated database whose name ends in _test. Tests and seeding write data. Never point them at a development or shared store.
