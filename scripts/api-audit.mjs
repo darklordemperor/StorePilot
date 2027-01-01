@@ -8,4 +8,9 @@ report.counts.manualRequestTypes=files.reduce((n,p)=>n+(readFileSync('nextjsfron
 mkdirSync('output/api',{recursive:true});
 writeFileSync('output/api/inventory.json',JSON.stringify(report,null,2)+'\n');
 console.log(report.counts,report.excluded);
-console.log('Body mismatches',report.rows.filter(r=>r.body!==r.dto).map(r=>r.id));
+for(const row of report.rows) {
+  if(!row.error || (!row.media.length && !row.statuses.includes('204') &&
+     !['StockMovementsController_update','StockMovementsController_remove'].includes(row.id))) {
+    throw Error('Incomplete response contract '+row.id);
+  }
+}

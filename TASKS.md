@@ -1203,7 +1203,7 @@ Compare BEQ-01 metrics and enforce complexity, dependency and size budgets with 
 Compare Nest routes with the exported spec, count operations, request bodies, responses, parameters and frontend hand-written calls. Record deliberate exclusions.
 - Acceptance requires a reproducible baseline, per-operation gaps, unique operation IDs, resolvable local refs and failing fixtures for malformed contracts.
 
-### [ ] API-02 — DTO and response schema coverage (P0)
+### [x] API-02 — DTO and response schema coverage (P0)
 Audit body DTOs, parameter names, success status and media types. Derive wire shapes from controller returns, with explicit exceptions for streams and non-JSON responses.
 - Acceptance requires all public operations accounted for, response schemas or documented empty responses, a list of unresolved types, and matching served and exported Swagger.
 

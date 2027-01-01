@@ -10,7 +10,7 @@ import {
   ExpressAdapter,
   type NestExpressApplication,
 } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { setupSwagger } from './common/swagger';
 import { apiValidation } from './common/api-validation';
 import {
   json,
@@ -94,15 +94,7 @@ async function bootstrap() {
       process.env.NODE_ENV !== 'production');
 
   if (swaggerEnabled) {
-    const swaggerConfig = new DocumentBuilder()
-      .setTitle('StorePilot API')
-      .setDescription('StorePilot backend API documentation')
-      .setVersion('0.1.0')
-      .addBearerAuth()
-      .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'api-key')
-      .build();
-    const document = SwaggerModule.createDocument(app, swaggerConfig);
-    SwaggerModule.setup('api/docs', app, document);
+    setupSwagger(app);
   }
 
   await app.listen(process.env.PORT ?? 3001);

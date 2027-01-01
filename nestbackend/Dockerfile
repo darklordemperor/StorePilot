@@ -18,6 +18,7 @@ ENV NODE_ENV=production
 RUN mkdir -p /app/logs /app/uploads && chown node:node /app /app/logs /app/uploads
 USER node
 COPY --chown=node:node package*.json ./
+COPY --chown=node:node openapi.json ./
 RUN npm ci --omit=dev --no-audit && npm cache clean --force
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/prisma ./prisma

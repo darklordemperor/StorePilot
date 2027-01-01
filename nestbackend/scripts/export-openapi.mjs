@@ -1,3 +1,4 @@
+import { addResponses } from './response-schemas.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -28,6 +29,7 @@ async function main() {
 
   const app = moduleRef.createNestApplication({ logger: false });
   app.setGlobalPrefix('api');
+  if (checkOnly) require('../dist/src/common/swagger.js').setupSwagger(app);
   await app.init();
 
   const config = new DocumentBuilder()
@@ -41,10 +43,19 @@ async function main() {
     )
     .build();
   const document = SwaggerModule.createDocument(app, config);
+  addResponses(document, join(__dirname, '..'));
   const serialized = `${JSON.stringify(document, null, 2)}\n`;
   const target = join(__dirname, '..', 'openapi.json');
 
-  await app.close();
+  try {
+    if (checkOnly) {
+      await require('supertest')(app.getHttpServer())
+        .get('/api/docs-json')
+        .expect(200, JSON.parse(serialized));
+    }
+  } finally {
+    await app.close();
+  }
 
   if (checkOnly) {
     const existing = readFileSync(target, 'utf8');

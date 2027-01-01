@@ -61,7 +61,15 @@ export function inventory(doc, routes) {
     const success = Object.entries(op.responses).filter(([code])=>/^2/.test(code));
     const media = success.flatMap(([,response]) => Object.entries(response.content ?? {})
       .filter(([,entry])=>entry.schema).map(([type])=>type));
-    return {id,method,path,parameters:params.length,dto,body:route.body,media,
+    const unresolved=[];
+    function visit(node,field) {
+      if(!node || typeof node!=='object') return;
+      if(node['x-unresolved']) unresolved.push({field,type:node['x-unresolved']});
+      for(const [key,value] of Object.entries(node)) visit(value,field+'.'+key);
+    }
+    visit(op.responses,id);
+    if(route.body!==dto) throw Error('Body DTO mismatch '+id);
+    return {id,method,path,unresolved,parameters:params.length,dto,body:route.body,media,
       statuses:success.map(([code])=>code),error:!!op.responses.default};
   });
   const excluded = [...routes].filter(([,r])=>r.excluded).map(([id])=>id).sort();
@@ -70,6 +78,7 @@ export function inventory(doc, routes) {
   const counts = {paths:Object.keys(doc.paths).length,operations:rows.length,schemas:Object.keys(doc.components.schemas).length,
     bodies:rows.filter(r=>r.body).length,documentedBodies:rows.filter(r=>r.dto).length,
     parameters:rows.reduce((n,r)=>n+r.parameters,0),responses:rows.filter(r=>r.media.length).length,
+    unresolved:rows.reduce((n,r)=>n+r.unresolved.length,0),
     errorContracts:rows.filter(r=>r.error).length};
   return {counts,excluded,rows};
 }
