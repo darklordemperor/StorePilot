@@ -22,3 +22,18 @@ The Next.js server delivers the UI. The browser sends requests to the configured
 The [client](../../nextjsfrontend/lib/api/client.ts) shares eligible authenticated GETs by token and path. The [resource cache](../../nextjsfrontend/lib/resource-cache.ts) coalesces pending loads, retains category results for five minutes and evicts rejected loads. A signal or `cacheRead: false` bypasses sharing.
 
 **If a saved category is missing**, check the POST result first. Then check [mutation dependencies](../../nextjsfrontend/lib/live-events.ts) and the [catalog editor](../../nextjsfrontend/app/dashboard/products/product-catalog.tsx). The editor clears the category entry and reloads the lookups. A stale dropdown alone is not a reason to repeat the POST.
+
+## DOC-03 · Backend architecture
+
+[![Sale creation proceeds from scope checks to a transaction, optional fulfillment, activity logging and a post-commit event.](sale-transaction.svg)](sale-transaction.svg)
+
+The [controller](../../nestbackend/src/sales-orders/sales-orders.controller.ts) checks store and branch access. The [service](../../nestbackend/src/sales-orders/sales-orders.service.ts) rejects an empty cart or nonpositive quantity. Inside the mutation, [sale creation](../../nestbackend/src/sales-orders/create-sale.ts) checks a supplied idempotency key against the actor and request before inserting a new order.
+
+| Case | Observable result |
+| --- | --- |
+| New draft | The order and items persist. Stock is unchanged. |
+| New completed sale | [Fulfillment](../../nestbackend/src/sales-orders/sale-fulfillment.ts) calls [InventoryDomainService](../../nestbackend/src/inventory/inventory-domain.service.ts) inside the transaction. Balance changes, SALE movements and activity commit together. |
+| Insufficient stock | The transaction rolls back. No partial deduction should remain. |
+| Matching retry | The original sale is returned. Fulfillment and the completion event do not repeat. Reusing a key for a different request can raise a conflict. |
+
+The completion event follows commit for a new, completed order outside replay. For an event delivery problem, verify the durable order first, then follow [event delivery](../concepts/events.md).
