@@ -10,7 +10,7 @@ const url = new URL(connectionString);
 assert(connectionString===process.env.DATABASE_URL && url.hostname==='127.0.0.1' &&
   url.pathname==='/pilot_cpr_test' && !url.search,'Use only the local pilot_cpr_test database');
 const mode=process.argv[2]||'baseline';
-assert(['baseline'].includes(mode));
+assert(['baseline','profile'].includes(mode));
 Object.assign(process.env,{ JWT_SECRET:randomUUID(), REDIS_URL:'', THROTTLE_DISABLED:'true',
   OBS_BUSINESS_ENABLED:'false', JOB_PROCESSING_ENABLED:'false', OUTBOX_ENABLED:'true', DB_POOL_MAX:'8' });
 const {Client}=load('pg');
@@ -31,6 +31,7 @@ function stats(values){
 // Instrument the isolated process at the driver boundary, without retaining SQL or parameters.
 let current;
 const active=new WeakMap();
+const finishProfile=mode==='profile'?require('./cpr-profile.cjs')(load,()=>current):undefined;
 const query=Client.prototype.query;
 Client.prototype.query=function(...args){
   const row=current;
@@ -43,6 +44,12 @@ Client.prototype.query=function(...args){
   if(tx)tx.count++;
   if(/^UPDATE "?(public"\.)?"?InventoryStock"?|^WITH .*UPDATE "InventoryStock"/is.test(text)) {assert(tx);tx.updates++;}
   const result=query.apply(this,args);
+  if(finishProfile && /^INSERT INTO "(?:public"\.")?SalesOrder(?:Item|Payment)?"/i.test(text)){
+    return result.then(value=>{
+      row.phases.orderInsertSql=(row.phases.orderInsertSql??0)+now()-start;
+      return value;
+    });
+  }
   if(/^COMMIT/i.test(text)) {
     assert(result?.then,'Expected promise-based commit');
     active.delete(this);
@@ -82,6 +89,7 @@ async function sample({checkout,ids},size){
     assert.equal(sale.items.length,size);
     assert.equal(Number(sale.totalAmount),size*5);
     assert(row.tx>0 && row.tx<=row.http && row.sql>0);
+    finishProfile?.(row);
     if(i>=0)rows.push(row);
   }
   const summarize=field=>stats(rows.map(r=>r[field]));
@@ -135,7 +143,8 @@ async function main(){
     const movements=await db.stockMovement.groupBy({by:['productId'],where:{branchId,type:'SALE'},_sum:{quantity:true},_count:true});
     assert.equal(movements.reduce((n,r)=>n+r._count,0),lines);
     for(const [id,units] of expected)assert.equal(movements.find(m=>m.productId===id)?._sum.quantity??0,units);
-    const report={mode,results,reconciled:{orders:orders.size,lines,balances:balances.length}};
+    const topFive=finishProfile?Object.entries(results.at(-1).phases).sort((a,b)=>b[1].mean-a[1].mean).slice(0,5):undefined;
+    const report={mode,topFive,results,reconciled:{orders:orders.size,lines,balances:balances.length}};
     mkdirSync('output/cpr',{recursive:true});
     writeFileSync('output/cpr/'+mode+'.json',JSON.stringify(report,null,2)+'\n');
     console.log(JSON.stringify(report));

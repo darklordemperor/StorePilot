@@ -1273,7 +1273,7 @@ Use an isolated disposable PostgreSQL database. Run one test group at a time wit
 Exercise authenticated HTTP checkout with controlled single and multi-line baskets. Include the HTTP round trip through commit and record the test revision, fixture and methodology.
 - Acceptance requires P50/P95/P99, statements per checkout, CPU and RAM, with a reproducible run and reconciliation.
 
-### [ ] CPR-02 — Transaction profiling (P0)
+### [x] CPR-02 — Transaction profiling (P0)
 Separate price calculation, payment processing, inventory changes and activity logging. Measure persistence and transaction duration independently of response transport.
 - Acceptance requires timings for each phase and a ranked top five backed by samples, with overlapping timings identified.
 
