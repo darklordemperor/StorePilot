@@ -134,3 +134,21 @@ The [order service](../../nestbackend/src/sales-orders/sales-orders.service.ts) 
 [![Full refund confirmation displays the order, remaining refund amount and stock effect](screenshots/manager-refund-dialog.png)](screenshots/manager-refund-dialog.png)
 
 This separate test order shows the full-refund confirmation before submission. Compare it with a selected-line refund on mobile.
+
+## DOC-09 · Infrastructure and CI
+
+[![GitHub Actions runs security, verification, API and browser tests before building images, rehearsing recovery and checking monitoring](ci-recovery.svg)](ci-recovery.svg)
+
+[Compose](../../docker-compose.yml) defines the runtime. [GitHub Actions](../../.github/workflows/ci.yml) exercises an isolated copy. A green recovery drill proves that the runner exercised the procedure with its own data. It does not verify the most recent production backup.
+
+| Boundary | Configuration | First check |
+| --- | --- | --- |
+| Browser and API | Next.js, Nest and the optional proxy profile | Confirm the configured API origin, then check [NGINX routes](../../nginx/storepilot.conf). |
+| Storage and cache | PostgreSQL and Redis | Check container health before checking application retries. |
+| Background work | The scale profile supplies PgBouncer and a worker. | Check the actual database URL and JOB_PROCESSING_ENABLED on each process. Enabling a profile alone does not reroute connections. |
+| Recovery | [Backup script](../../scripts/backup.sh) and the backup container | Verify the encrypted database and image archives together. Run drills only against an isolated target. |
+| Telemetry | The logging profile supplies the monitoring services. | Check targets, ingestion and dashboard time range separately. |
+
+For an API failure, inspect the first failing step and the [contract gate](../api-onboarding.md). For a browser failure, inspect the Playwright artifact. If an upstream job fails, downstream jobs can be skipped. A skipped recovery drill gives no recovery evidence.
+
+**Evidence:** [Run 46](https://github.com/darklordemperor/StorePilot/actions/runs/53124265952) is the source of the gallery. Its application and browser suite are the baseline for this guide.

@@ -1258,5 +1258,6 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 
 - [x] DOC-07 [Authentication and RBAC](docs/architecture/auth-access.svg) — trace browser credentials, session verification, role and scope decisions.
 - [x] DOC-08 [Sales and refunds](docs/architecture/refund-states.svg) — reconcile draft, completion, cancellation and partial or final returns with stock.
+- [x] DOC-09 [Infrastructure and CI](docs/architecture/ci-recovery.svg) — separate runtime profiles, security checks, verification and the recovery drill.
 
 [English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)
