@@ -1239,7 +1239,7 @@ Validate critical payloads at the network boundary, beginning with identity, che
 Compare the proposed spec with the base revision and classify removals, stricter input and changed response types.
 - Acceptance requires blocking incompatible fixtures, allowing additive fixtures and documenting migration and review rules.
 
-### [ ] API-11 — Consumer contract tests (P1)
+### [x] API-11 — Consumer contract tests (P1)
 Exercise frontend consumers against captured sanitized API responses from an isolated database. Expand typed callers beyond the first journeys.
 - Acceptance requires representative read, write, empty, failure and permission cases, plus a failing drift fixture.
 

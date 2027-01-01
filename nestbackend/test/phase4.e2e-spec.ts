@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
@@ -126,6 +128,7 @@ describeWithDatabase('Phase 4 & 5 operations (e2e)', () => {
       });
       await prisma.inventoryStock.deleteMany({ where: { branchId } });
       await prisma.product.deleteMany({ where: { storeId } });
+      await prisma.category.deleteMany({ where: { storeId } });
       await prisma.refreshToken.deleteMany({ where: { userId } });
       await prisma.user.deleteMany({ where: { id: userId } });
       await prisma.branch.deleteMany({ where: { id: branchId } });
@@ -135,6 +138,83 @@ describeWithDatabase('Phase 4 & 5 operations (e2e)', () => {
       await app.close();
     }
   });
+
+  it('replays isolated category HTTP contracts in the frontend adapter', async () => {
+    const path = '/api/categories';
+    const auth = 'Bearer ' + ownerToken;
+    const other = randomUUID();
+    const input = { name: 'Tea', storeId };
+    const empty = await http.get(path).set('Authorization', auth).expect(200);
+    const created = await http
+      .post(path)
+      .set('Authorization', auth)
+      .send(input)
+      .expect(201);
+    const id = (created.body as { id: string }).id;
+    const list = await http.get(path).set('Authorization', auth).expect(200);
+    const invalid = await http
+      .post(path)
+      .set('Authorization', auth)
+      .send({ storeId: 'bad', name: 'Tea' })
+      .expect(400);
+    const denied = await http
+      .post(path)
+      .set('Authorization', auth)
+      .send({ ...input, storeId: other })
+      .expect(403);
+    const edited = await http
+      .patch(path + '/' + id)
+      .set('Authorization', auth)
+      .send({ name: 'Coffee' })
+      .expect(200);
+    const removed = await http
+      .delete(path + '/' + id)
+      .set('Authorization', auth)
+      .expect(200);
+
+    // Explicitly project only the synthetic fields consumed by this journey.
+    const responses = [
+      empty,
+      created,
+      list,
+      invalid,
+      denied,
+      edited,
+      removed,
+    ].map((res) => ({
+      status: res.status,
+      body: res.body as unknown,
+      reference: res.get('X-Error-Id'),
+    }));
+    const capture = JSON.stringify({ storeId, other, responses }, [
+      'storeId',
+      'other',
+      'responses',
+      'status',
+      'body',
+      'reference',
+      'id',
+      'name',
+      'description',
+      'createdAt',
+      'updatedAt',
+      'statusCode',
+      'code',
+      'message',
+      'path',
+      'timestamp',
+    ]);
+    expect(capture).not.toContain(ownerToken);
+    const result = execFileSync(
+      process.execPath,
+      [
+        '--experimental-strip-types',
+        resolve(__dirname, '../../scripts/api-consumer.mjs'),
+      ],
+      { input: capture, encoding: 'utf8', timeout: 10000 },
+    );
+    expect(result.trim()).toBe('7 responses verified, drift rejected');
+  }, 20000);
 
   it('tracks operating expenses and surfaces Net Profit in branch performance & executive summary', async () => {
     const today = new Intl.DateTimeFormat('en-CA', {

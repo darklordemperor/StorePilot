@@ -4,7 +4,6 @@ import type { ProductQuery } from "./queries.types";
 import type {
   Store,
   Branch,
-  Category,
   Product,
   ImportProductsInput,
   CreateProductInput,
@@ -19,24 +18,16 @@ export const catalogApi = {
     return contractRequest("/products", "get", { accessToken, query, signal });
   },
   categories(accessToken: string) {
-    return request<Category[]>("/categories", { accessToken });
+    return contractRequest("/categories", "get", { accessToken });
   },
   createCategory(accessToken: string, input: { name: string; description?: string; storeId: string }) {
-    return request<Category>("/categories", {
-      method: "POST",
-      accessToken,
-      body: JSON.stringify(input),
-    });
+    return contractRequest("/categories", "post", { accessToken, body: input });
   },
   updateCategory(accessToken: string, id: string, input: { name: string }) {
-    return request<Category>(`/categories/${id}`, {
-      method: "PATCH",
-      accessToken,
-      body: JSON.stringify(input),
-    });
+    return contractRequest("/categories/{id}", "patch", { accessToken, path: { id }, body: input });
   },
   deleteCategory(accessToken: string, id: string) {
-    return request<Category>(`/categories/${id}`, { method: "DELETE", accessToken });
+    return contractRequest("/categories/{id}", "delete", { accessToken, path: { id } });
   },
   importProducts(accessToken: string, input: ImportProductsInput) {
     return contractRequest("/products/import", "post", { accessToken, body: input });
