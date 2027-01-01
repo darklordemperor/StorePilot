@@ -57,7 +57,11 @@ export function OrderActionDialog({ confirmation: { order, action }, onConfirm, 
       <p id={descriptionId} className="text-sm leading-6 text-foreground-secondary">
         {t(refund ? "confirmRefundDescription" : order.status === "COMPLETED" ? "confirmDeleteCompleted" : "confirmDeleteDescription")}
       </p>
-      <RequestErrorNotice error={error} className="mt-3 text-sm text-danger" />
+      <RequestErrorNotice
+        error={error}
+        message={refund && error instanceof ApiError && error.status === 503 ? t("refundUnavailable") : undefined}
+        className="mt-3 text-sm text-danger"
+      />
       <div className="mt-5 flex flex-wrap justify-end gap-2" aria-busy={saving}>
         <button ref={cancelButton} type="button" aria-disabled={saving} onClick={() => { if (!saving) dialog.current?.close(); }} className={`${orderSecondaryButton} aria-disabled:opacity-50`}>
           {t("cancel")}

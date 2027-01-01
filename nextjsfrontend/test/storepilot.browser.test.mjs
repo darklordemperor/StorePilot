@@ -163,7 +163,7 @@ test('staff creates a multi-item draft, manager edits and approves it, and refun
     await page.route(endpoint, async (route) => {
       if (route.request().method() !== 'PATCH' || ++attempts > 1) return route.continue();
       await held;
-      await route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': site }, json: { message: 'Refund temporarily unavailable' } });
+      await route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': site }, json: { message: 'private upstream diagnostic' } });
     });
     await refundTrigger.click();
     await refundDialog.getByRole('button', { name: 'Record refund' }).click();
@@ -173,6 +173,7 @@ test('staff creates a multi-item draft, manager edits and approves it, and refun
     await refundDialog.waitFor();
     resumeRequest();
     await refundDialog.getByText('Refund temporarily unavailable', { exact: true }).waitFor();
+    assert.equal(await refundDialog.getByText('private upstream diagnostic').count(), 0);
     assert.equal(attempts, 1);
     const refunded = writeResponse(page, `/sales-orders/${draft.id}`, 'PATCH');
     await refundDialog.getByRole('button', { name: 'Retry' }).click();
