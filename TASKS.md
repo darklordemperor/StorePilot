@@ -1257,5 +1257,6 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-06 [Request lifecycle](docs/architecture/category-request.svg) — follow a category save through successful and denied paths.
 
 - [x] DOC-07 [Authentication and RBAC](docs/architecture/auth-access.svg) — trace browser credentials, session verification, role and scope decisions.
+- [x] DOC-08 [Sales and refunds](docs/architecture/refund-states.svg) — reconcile draft, completion, cancellation and partial or final returns with stock.
 
 [English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)

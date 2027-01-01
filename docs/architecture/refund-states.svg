@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-08 · How a sale changes stock</title>
+<desc id="desc">A draft can be discarded or completed. Completing deducts stock. Partial refunds keep an order completed until the last return. Cancelling restores only outstanding units.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">How a sale changes stock</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–08</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">Example for one ordinary product. Quantity changes and movement records are written in the same transaction.</text>
+<text x="38" y="143" fill="#456077" font-size="17" font-weight="600" text-anchor="start">EXAMPLE    /    Opening balance 8 units  •  Order quantity 3  •  No other movements</text>
+<rect x="38" y="171" width="312" height="141" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="184" width="5" height="115" rx="2" fill="#2354a4" stroke="none"/>
+<text x="58" y="200" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">DRAFT    /    8 ON HAND</text>
+<text x="58" y="233" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Cart saved</text>
+<text x="58" y="264" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Quantity 3, no deduction.</text>
+<text x="58" y="288" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Items can still be edited.</text>
+<rect x="404" y="171" width="312" height="141" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="405" y="184" width="5" height="115" rx="2" fill="#006e64" stroke="none"/>
+<text x="424" y="200" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">COMPLETED    /    5 ON HAND</text>
+<text x="424" y="233" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Sell three units</text>
+<text x="424" y="264" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Write SALE movements.</text>
+<text x="424" y="288" fill="#456077" font-size="17" font-weight="400" text-anchor="start">3 units remain refundable.</text>
+<rect x="770" y="171" width="312" height="141" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="771" y="184" width="5" height="115" rx="2" fill="#006e64" stroke="none"/>
+<text x="790" y="200" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">COMPLETED    /    6 ON HAND</text>
+<text x="790" y="233" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Return one unit</text>
+<text x="790" y="264" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Write a RETURN movement.</text>
+<text x="790" y="288" fill="#456077" font-size="17" font-weight="400" text-anchor="start">2 units remain refundable.</text>
+<path d="M351 241H401" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M717 241H767" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M194 313v81" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="38" y="398" width="312" height="144" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="411" width="5" height="118" rx="2" fill="#a14421" stroke="none"/>
+<text x="58" y="427" fill="#a14421" font-size="14" font-weight="700" text-anchor="start">CANCELLED    /    8 ON HAND</text>
+<text x="58" y="460" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Discard draft</text>
+<text x="58" y="491" fill="#456077" font-size="17" font-weight="400" text-anchor="start">No units were deducted.</text>
+<text x="58" y="515" fill="#456077" font-size="17" font-weight="400" text-anchor="start">No return movement.</text>
+<path d="M560 313v81" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="404" y="398" width="312" height="144" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="405" y="411" width="5" height="118" rx="2" fill="#a14421" stroke="none"/>
+<text x="424" y="427" fill="#a14421" font-size="14" font-weight="700" text-anchor="start">CANCELLED    /    8 ON HAND</text>
+<text x="424" y="460" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Cancel sale</text>
+<text x="424" y="491" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Restore outstanding units.</text>
+<text x="424" y="515" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Keep the movement history.</text>
+<path d="M926 313v81" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="770" y="398" width="312" height="144" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="771" y="411" width="5" height="118" rx="2" fill="#006e64" stroke="none"/>
+<text x="790" y="427" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">REFUNDED    /    8 ON HAND</text>
+<text x="790" y="460" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Return remaining two</text>
+<text x="790" y="491" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Close the fully refunded sale.</text>
+<text x="790" y="515" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Keep both return records.</text>
+</g>
+</svg>

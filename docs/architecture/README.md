@@ -113,3 +113,24 @@ The [frontend decoder](../../nextjsfrontend/lib/api-error.ts) handles string and
 | Delete an order, subject to business rules | No | No | Yes |
 
 This matrix covers the [sales controller](../../nestbackend/src/sales-orders/sales-orders.controller.ts) for interactive users. For **401**, check the session and [refresh rotation](../../nestbackend/src/auth/auth-sessions.ts). For **403**, inspect role and scope. Never copy tokens into a ticket. See the sign-in and recovery screenshots.
+
+## DOC-08 · Sales, inventory and refunds
+
+[![A three-unit order moves stock from eight to five, a partial refund restores one and a final refund restores the remaining two](refund-states.svg)](refund-states.svg)
+
+Read each downward arrow as an alternative outcome. A discarded draft has no stock to return. A cancelled completed order restores only outstanding quantities. The [transition rules](../../nestbackend/src/sales-orders/sale-transition.ts) reject unsupported status changes.
+
+| Example action | Sold | Returned so far | Still refundable | Stock |
+| --- | ---: | ---: | ---: | ---: |
+| Save draft | 0 | 0 | 0 | 8 |
+| Complete | 3 | 0 | 3 | 5 |
+| Return one | 3 | 1 | 2 | 6 |
+| Return the last two | 3 | 3 | 0 | 8 |
+
+The [order service](../../nestbackend/src/sales-orders/sales-orders.service.ts) records refund lines, restores stock through [InventoryDomainService](../../nestbackend/src/inventory/inventory-domain.service.ts) and closes the order when the refund covers the remaining items. A partially refunded order stays COMPLETED. Check individual line quantities before trusting the status badge.
+
+**A customer reports a duplicate refund.** Match the sale and refund IDs to the branch and product. Compare sold and refunded quantities, then reconcile RETURN movements with the balance. Preserve the original movements. The selected-line route accepts an idempotency key. Reuse it only for the same submission.
+
+[![Full refund confirmation displays the order, remaining refund amount and stock effect](screenshots/manager-refund-dialog.png)](screenshots/manager-refund-dialog.png)
+
+This separate test order shows the full-refund confirmation before submission. Compare it with a selected-line refund on mobile.
