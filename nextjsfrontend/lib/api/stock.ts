@@ -1,4 +1,5 @@
-import { request, toQueryString } from "./client";
+import { request, toQueryString } from "./client.ts";
+import { validateInventory, validateLevels } from "./validate-response.ts";
 import type { PaginationQuery, StockLevelQuery, StockCountQuery } from "./queries.types";
 import type {
   InventoryStock,
@@ -18,13 +19,13 @@ import type {
 
 export const stockApi = {
   inventory(accessToken: string, query?: PaginationQuery) {
-    return request<InventoryStock[]>(`/inventory-stock${toQueryString(query)}`, { accessToken });
+    return request<InventoryStock[]>(`/inventory-stock${toQueryString(query)}`, { accessToken, validate: validateInventory });
   },
   /** One page, or every row without a limit. */
   stockLevels(accessToken: string, query?: StockLevelQuery) {
     return request<{ items: StockLevel[]; hasMore: boolean }>(
       `/inventory-stock/levels${toQueryString(query)}`,
-      { accessToken },
+      { accessToken, validate: validateLevels },
     );
   },
   stockSummary(accessToken: string, query?: { storeId?: string }) {

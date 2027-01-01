@@ -1231,7 +1231,7 @@ Map the error catalog to operations and typed UI handling. Retain the existing e
 Review allowed sort fields, cursor stability, offsets, omitted filters and URL encoding across lists.
 - Acceptance requires matching query and response types and no gaps or duplicates across page boundaries in a fixed dataset.
 
-### [ ] API-09 — Runtime response validation (P1)
+### [x] API-09 — Runtime response validation (P1)
 Validate critical payloads at the network boundary, beginning with identity, checkout and inventory. Measure cost before widening scope.
 - Acceptance requires malformed fixtures rejected before caching, sanitized diagnostics and a measured latency and bundle comparison.
 

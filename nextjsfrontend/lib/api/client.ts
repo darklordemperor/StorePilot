@@ -15,6 +15,7 @@ export function resolveProductImageUrl(imageUrl?: string | null): string | null 
 }
 
 type ApiOptions = RequestInit & {
+  validate?: (value: unknown) => void;
   accessToken?: string;
   cacheRead?: boolean;
 };
@@ -55,9 +56,13 @@ export function toQueryString(query?: AnyQuery): string {
 
 export function request<T>(
   path: string,
-  { accessToken, cacheRead = true, ...options }: ApiOptions = {},
+  { accessToken, cacheRead = true, validate, ...options }: ApiOptions = {},
 ): Promise<T> {
-  const load = () => fetchResource<T>(path, options, accessToken);
+  const load = async () => {
+    const payload = await fetchResource<T>(path, options, accessToken);
+    validate?.(payload);
+    return payload;
+  };
   return accessToken && cacheRead && !options.signal && (!options.method || options.method === "GET")
     ? readResource(accessToken, path, load)
     : load();

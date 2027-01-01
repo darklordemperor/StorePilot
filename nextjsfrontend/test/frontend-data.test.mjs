@@ -381,3 +381,33 @@ test("generated list adapters send only selected filters and retain zero offset"
   assert.ok(urls[1].endsWith("/products?search=A%2BB+%26+C&view=current"));
   clearResourceCache();
 });
+
+test("invalid identity, checkout and stock never leak data or poison the read cache", async (t) => {
+  const { authApi } = await import("../lib/api/auth.ts");
+  const { stockApi } = await import("../lib/api/stock.ts");
+  const { salesApi } = await import("../lib/api/sales.ts");
+  const { validateLevels, validateCheckout } = await import("../lib/api/validate-response.ts");
+  const createdAt = "2024-02-29T00:00:00.000Z";
+  const row = { id: "i", updatedAt: createdAt, productId: "p", branchId: "b", quantity: 0,
+    product: { id: "p" }, branch: { id: "b" } };
+  const sale = { id: "s", orderNumber: "1", storeId: "store", branchId: "b", createdAt,
+    customerId: null, userId: null, status: "COMPLETED", totalAmount: "1.25", refundedAmount: "0",
+    items: [{ id: "i", productId: "p", quantity: 1, refundedQuantity: 0, unitPrice: "1.25", lineTotal: "1.25" }] };
+  const responses = [{ id: "private" }, { ...sale, totalAmount: "private" },
+    [{ ...row, quantity: -1, id: "private" }], [row], { items: [{}], hasMore: false }, { items: [], hasMore: false }];
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => Response.json(responses[calls++]));
+  const safe = (error) => error instanceof TypeError && !error.message.includes("private");
+  await assert.rejects(authApi.me("check"), safe);
+  await assert.rejects(salesApi.createSalesOrder("check", {}), safe);
+  await assert.rejects(stockApi.inventory("check"), safe);
+  assert.deepEqual(await stockApi.inventory("check"), [row]);
+  assert.deepEqual(await stockApi.inventory("check"), [row]);
+  await assert.rejects(stockApi.stockLevels("check"), safe);
+  assert.deepEqual(await stockApi.stockLevels("check"), { items: [], hasMore: false });
+  assert.equal(calls, 6);
+  validateCheckout(sale);
+  assert.throws(() => validateCheckout({ ...sale, items: [null] }), safe);
+  assert.throws(() => validateLevels({ items: [], hasMore: 1 }), safe);
+  clearResourceCache();
+});

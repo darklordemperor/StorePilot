@@ -1,3 +1,4 @@
+import { validateCheckout } from "./validate-response.ts";
 import { contractRequest } from "./contract-client.ts";
 import { ensureSuccess } from "../api-error.ts";
 import { API_URL, request, toQueryString } from "./client.ts";
@@ -57,6 +58,7 @@ export const salesApi = {
   },
   createSalesOrder(accessToken: string, input: CreateSalesOrderInput) {
     return request<SalesOrder>("/sales-orders", {
+      validate: validateCheckout,
       method: "POST",
       accessToken,
       body: JSON.stringify(input),
@@ -64,6 +66,7 @@ export const salesApi = {
   },
   updateSalesOrder(accessToken: string, id: string, input: Partial<SalesOrder> & { giftCardCode?: string }) {
     return request<SalesOrder>(`/sales-orders/${id}`, {
+      validate: validateCheckout,
       method: "PATCH",
       accessToken,
       body: JSON.stringify(input),
