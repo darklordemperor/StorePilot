@@ -1,3 +1,4 @@
+import { transactionMock } from '../../test/unit-fixtures';
 import { BadRequestException } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/client';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
@@ -12,96 +13,94 @@ jest.mock('../prisma/prisma.service', () => ({
 }));
 
 describe('SalesOrdersService', () => {
-  const tx = {
-    $queryRaw: jest.fn(),
-    $executeRaw: jest.fn(),
-    activityEvent: { create: jest.fn() },
-    salesOrderPayment: { findMany: jest.fn().mockResolvedValue([]) },
-    giftCard: {
-      create: jest.fn(),
-      findUnique: jest.fn(),
-      update: jest.fn(),
-    },
-    salesRefund: { findUnique: jest.fn(), createMany: jest.fn() },
-    salesRefundLine: { createMany: jest.fn() },
-    giftCardTransaction: {
-      create: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
-    customerPointEntry: {
-      create: jest.fn(),
-      createMany: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
-    },
-    branch: {
-      findUnique: jest.fn(),
-    },
-    customer: {
-      findUnique: jest.fn(),
-    },
-    product: {
-      findMany: jest.fn(),
-    },
-    store: {
-      findUniqueOrThrow: jest.fn(),
-    },
-    inventoryStock: {
-      findMany: jest.fn(),
-    },
-    salesOrder: {
-      create: jest.fn(),
-      findUniqueOrThrow: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-    },
-  };
+  function completedOrders() {
+    return [
+      {
+        status: SalesOrderStatus.COMPLETED,
+        _count: { _all: 2 },
+        _sum: {
+          totalAmount: new Decimal('41.50'),
+          refundedAmount: new Decimal('5.00'),
+        },
+      },
+    ];
+  }
 
-  type MockPrismaService = {
-    $transaction: jest.Mock;
-    salesOrder: {
-      findMany: jest.Mock;
-      findUnique: jest.Mock;
-      findUniqueOrThrow: jest.Mock;
-      groupBy: jest.Mock;
+  function arrange() {
+    const tx = {
+      $queryRaw: jest.fn(),
+      $executeRaw: jest.fn(),
+      activityEvent: { create: jest.fn() },
+      salesOrderPayment: { findMany: jest.fn().mockResolvedValue([]) },
+      giftCard: {
+        create: jest.fn(),
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      salesRefund: { findUnique: jest.fn(), createMany: jest.fn() },
+      salesRefundLine: { createMany: jest.fn() },
+      giftCardTransaction: {
+        create: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      customerPointEntry: {
+        create: jest.fn(),
+        createMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      branch: {
+        findUnique: jest.fn(),
+      },
+      customer: {
+        findUnique: jest.fn(),
+      },
+      product: {
+        findMany: jest.fn(),
+      },
+      store: {
+        findUniqueOrThrow: jest.fn(),
+      },
+      inventoryStock: {
+        findMany: jest.fn(),
+      },
+      salesOrder: {
+        create: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
     };
-  };
 
-  const prisma: MockPrismaService = {
-    $transaction: jest.fn((callback: (transaction: typeof tx) => unknown) =>
-      callback(tx),
-    ),
-    salesOrder: {
-      findMany: jest.fn(),
-      findUnique: jest.fn(),
-      findUniqueOrThrow: jest.fn(),
-      groupBy: jest.fn(),
-    },
-  };
+    type MockPrismaService = {
+      $transaction: jest.Mock;
+      salesOrder: {
+        findMany: jest.Mock;
+        findUnique: jest.Mock;
+        findUniqueOrThrow: jest.Mock;
+        groupBy: jest.Mock;
+      };
+    };
 
-  type MockInventoryDomainService = {
-    recordMovement: jest.Mock;
-    deductStockBatch: jest.Mock;
-    restoreStockBatch: jest.Mock;
-  };
+    const prisma: MockPrismaService = {
+      $transaction: transactionMock(tx),
+      salesOrder: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
+        groupBy: jest.fn(),
+      },
+    };
 
-  type MockStatisticsService = {
-    syncMetrics: jest.Mock;
-  };
+    const inventoryDomainService = {
+      recordMovement: jest.fn(),
+      deductStockBatch: jest.fn(),
+      restoreStockBatch: jest.fn(),
+    };
 
-  const inventoryDomainService: MockInventoryDomainService = {
-    recordMovement: jest.fn(),
-    deductStockBatch: jest.fn(),
-    restoreStockBatch: jest.fn(),
-  };
+    const statisticsService = {
+      syncMetrics: jest.fn(),
+    };
 
-  const statisticsService: MockStatisticsService = {
-    syncMetrics: jest.fn(),
-  };
-
-  let service: SalesOrdersService;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
     tx.giftCardTransaction.findMany.mockResolvedValue([]);
     tx.store.findUniqueOrThrow.mockResolvedValue({
       taxRate: new Decimal(0),
@@ -112,25 +111,54 @@ describe('SalesOrdersService', () => {
     tx.customerPointEntry.findMany.mockResolvedValue([]);
     inventoryDomainService.deductStockBatch.mockResolvedValue(undefined);
     inventoryDomainService.restoreStockBatch.mockResolvedValue(undefined);
-    service = new SalesOrdersService(
+    const service = new SalesOrdersService(
       prisma as unknown as PrismaService,
       inventoryDomainService as unknown as InventoryDomainService,
       statisticsService as unknown as StatisticsService,
     );
-  });
 
-  const validBranch = {
-    id: 'branch-1',
-    storeId: 'store-1',
-    name: 'Main Branch',
-  };
-  const validProduct = {
-    id: 'prod-1',
-    storeId: 'store-1',
-    name: 'Coffee Beans',
-    price: 15.5,
-    isActive: true,
-  };
+    const validBranch = {
+      id: 'branch-1',
+      storeId: 'store-1',
+      name: 'Main Branch',
+    };
+    const validProduct = {
+      id: 'prod-1',
+      storeId: 'store-1',
+      name: 'Coffee Beans',
+      price: 15.5,
+      isActive: true,
+    };
+
+    return {
+      tx,
+      prisma,
+      inventoryDomainService,
+      statisticsService,
+      validBranch,
+      validProduct,
+      service,
+    };
+  }
+  type Fixture = ReturnType<typeof arrange>;
+  let tx: Fixture['tx'];
+  let prisma: Fixture['prisma'];
+  let inventoryDomainService: Fixture['inventoryDomainService'];
+  let statisticsService: Fixture['statisticsService'];
+  let validBranch: Fixture['validBranch'];
+  let validProduct: Fixture['validProduct'];
+  let service: Fixture['service'];
+  beforeEach(() => {
+    ({
+      tx,
+      prisma,
+      inventoryDomainService,
+      statisticsService,
+      validBranch,
+      validProduct,
+      service,
+    } = arrange());
+  });
 
   it('includes the store name and sales ledger for a receipt without exposing private user fields', async () => {
     const order = { id: 'so-1', store: { name: 'Nimble Retail' } };
@@ -596,16 +624,7 @@ describe('SalesOrdersService', () => {
   });
 
   it('summarizes completed sales and keeps empty draft counts at zero', async () => {
-    prisma.salesOrder.groupBy.mockResolvedValue([
-      {
-        status: SalesOrderStatus.COMPLETED,
-        _count: { _all: 2 },
-        _sum: {
-          totalAmount: new Decimal('41.50'),
-          refundedAmount: new Decimal('5.00'),
-        },
-      },
-    ]);
+    prisma.salesOrder.groupBy.mockResolvedValueOnce(completedOrders());
 
     await expect(service.summarize()).resolves.toEqual({
       completedTotal: '36.5',
@@ -662,6 +681,7 @@ describe('SalesOrdersService', () => {
   });
 
   it('lists orders with filters, summarizes totals, and finds a single order', async () => {
+    prisma.salesOrder.groupBy.mockResolvedValueOnce(completedOrders());
     const order = { id: 'o-1', orderNumber: 'SO-1', totalAmount: '50.00' };
     prisma.salesOrder.findMany.mockResolvedValueOnce([order]);
     prisma.salesOrder.findUniqueOrThrow.mockResolvedValueOnce(order);

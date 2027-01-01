@@ -1187,7 +1187,7 @@ Distinguish DTO validation, business rules, persistence errors and public except
 Trace locking, retry receipts, durable events, cache, jobs and external calls through ARCH-03, ARCH-04 and ARCH-07.
 - Acceptance requires sequence diagrams, clear transaction boundaries, no unnecessary external calls inside transactions, rollback and retry safety and passing ARCH regressions.
 
-### [ ] BEQ-14 — Test quality and reusable fixtures (P1, Medium)
+### [x] BEQ-14 — Test quality and reusable fixtures (P1, Medium)
 Improve data builders, Prisma mocks, authentication fixtures, setup and arrange/act/assert naming.
 - Acceptance requires isolated, independently runnable suites, less repeated setup, no shared mutable state, maintained coverage, green mutation checks and three successive critical runs.
 

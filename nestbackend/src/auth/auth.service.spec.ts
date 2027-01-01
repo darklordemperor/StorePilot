@@ -1,3 +1,4 @@
+import { staffFixture } from '../../test/unit-fixtures';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,79 +16,64 @@ jest.mock('../prisma/prisma.service', () => ({
 }));
 
 describe('AuthService', () => {
-  type MockPrisma = {
-    user: {
-      findUnique: jest.Mock;
-      create: jest.Mock;
-      findUniqueOrThrow: jest.Mock;
-      update: jest.Mock;
-      count: jest.Mock;
+  function arrange() {
+    type MockPrisma = {
+      user: {
+        findUnique: jest.Mock;
+        create: jest.Mock;
+        findUniqueOrThrow: jest.Mock;
+        update: jest.Mock;
+        count: jest.Mock;
+      };
+      passwordResetToken: { deleteMany: jest.Mock };
+      signInAttempt: { deleteMany: jest.Mock };
+      $queryRaw: jest.Mock;
+      $transaction: jest.Mock;
+      $executeRaw: jest.Mock;
+      refreshToken: {
+        create: jest.Mock;
+        findFirst: jest.Mock;
+        findMany: jest.Mock;
+        update: jest.Mock;
+        updateMany: jest.Mock;
+      };
     };
-    passwordResetToken: { deleteMany: jest.Mock };
-    signInAttempt: { deleteMany: jest.Mock };
-    $queryRaw: jest.Mock;
-    $transaction: jest.Mock;
-    $executeRaw: jest.Mock;
-    refreshToken: {
-      create: jest.Mock;
-      findFirst: jest.Mock;
-      findMany: jest.Mock;
-      update: jest.Mock;
-      updateMany: jest.Mock;
+
+    type MockJwtService = {
+      signAsync: jest.Mock;
     };
-  };
 
-  type MockJwtService = {
-    signAsync: jest.Mock;
-  };
+    const user = staffFixture();
 
-  const user = {
-    id: 'user-1',
-    email: 'staff@storepilot.local',
-    passwordHash:
-      '$2a$12$Kw5V5q4k7tBvF4f1s6EzWeR2zRgrKcRGkN9AvZxse6V.CTaV87T7S',
-    name: 'Store Staff',
-    role: Role.STAFF,
-    isBanned: false,
-    storeId: null,
-    branchId: null,
-    createdAt: new Date('2026-06-06T00:00:00.000Z'),
-    updatedAt: new Date('2026-06-06T00:00:00.000Z'),
-  };
+    const prisma: MockPrisma = {
+      user: {
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
+        update: jest.fn(),
+        count: jest.fn(),
+      },
+      passwordResetToken: { deleteMany: jest.fn() },
+      signInAttempt: { deleteMany: jest.fn() },
+      $queryRaw: jest.fn(),
+      $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
+      $executeRaw: jest.fn(),
+      refreshToken: {
+        create: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn(),
+        update: jest.fn(),
+        updateMany: jest.fn(),
+      },
+    };
 
-  const prisma: MockPrisma = {
-    user: {
-      findUnique: jest.fn(),
-      create: jest.fn(),
-      findUniqueOrThrow: jest.fn(),
-      update: jest.fn(),
-      count: jest.fn(),
-    },
-    passwordResetToken: { deleteMany: jest.fn() },
-    signInAttempt: { deleteMany: jest.fn() },
-    $queryRaw: jest.fn(),
-    $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
-    $executeRaw: jest.fn(),
-    refreshToken: {
-      create: jest.fn(),
-      findFirst: jest.fn(),
-      findMany: jest.fn(),
-      update: jest.fn(),
-      updateMany: jest.fn(),
-    },
-  };
+    const jwtService: MockJwtService = {
+      signAsync: jest.fn(),
+    };
 
-  const jwtService: MockJwtService = {
-    signAsync: jest.fn(),
-  };
+    const emailConfirmation = { isRequired: jest.fn(), request: jest.fn() };
 
-  const emailConfirmation = { isRequired: jest.fn(), request: jest.fn() };
-
-  let service: AuthService;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    service = new AuthService(
+    const service = new AuthService(
       prisma as unknown as PrismaService,
       jwtService as unknown as JwtService,
       emailConfirmation as unknown as EmailConfirmationService,
@@ -98,6 +84,15 @@ describe('AuthService', () => {
     ]);
     jwtService.signAsync.mockResolvedValue('access-token');
     prisma.refreshToken.create.mockResolvedValue({ id: 'refresh-token-row' });
+
+    return { prisma, user, service };
+  }
+  type Fixture = ReturnType<typeof arrange>;
+  let prisma: Fixture['prisma'];
+  let user: Fixture['user'];
+  let service: Fixture['service'];
+  beforeEach(() => {
+    ({ prisma, user, service } = arrange());
   });
 
   it('registers a user and always assigns STAFF role with public auth data', async () => {

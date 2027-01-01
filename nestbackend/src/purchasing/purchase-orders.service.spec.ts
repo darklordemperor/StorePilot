@@ -1,3 +1,4 @@
+import { transactionMock } from '../../test/unit-fixtures';
 import {
   BadRequestException,
   ConflictException,
@@ -14,38 +15,45 @@ jest.mock('../prisma/prisma.service', () => ({
 }));
 
 describe('PurchaseOrdersService', () => {
-  const tx = {
-    $queryRaw: jest.fn(),
-    supplier: { findFirst: jest.fn() },
-    purchaseOrder: {
-      create: jest.fn(),
-      findUniqueOrThrow: jest.fn(),
-      update: jest.fn(),
-      findMany: jest.fn(),
-    },
-    purchaseReceipt: {
-      findUnique: jest.fn(),
-      createMany: jest.fn(),
-    },
-    purchaseReceiptLine: { createMany: jest.fn() },
-    activityEvent: { create: jest.fn() },
-  };
-  const prisma = {
-    ...tx,
-    $transaction: (op: (client: typeof tx) => unknown) => op(tx),
-  };
-  const inventory = {
-    receivePurchaseStock: jest.fn(),
-  };
+  function arrange() {
+    const tx = {
+      $queryRaw: jest.fn(),
+      supplier: { findFirst: jest.fn() },
+      purchaseOrder: {
+        create: jest.fn(),
+        findUniqueOrThrow: jest.fn(),
+        update: jest.fn(),
+        findMany: jest.fn(),
+      },
+      purchaseReceipt: {
+        findUnique: jest.fn(),
+        createMany: jest.fn(),
+      },
+      purchaseReceiptLine: { createMany: jest.fn() },
+      activityEvent: { create: jest.fn() },
+    };
+    const prisma = {
+      ...tx,
+      $transaction: transactionMock(tx),
+    };
+    const inventory = {
+      receivePurchaseStock: jest.fn(),
+    };
 
-  let service: PurchaseOrdersService;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    service = new PurchaseOrdersService(
+    const service = new PurchaseOrdersService(
       prisma as unknown as PrismaService,
       inventory as unknown as InventoryDomainService,
     );
+
+    return { tx, prisma, inventory, service };
+  }
+  type Fixture = ReturnType<typeof arrange>;
+  let tx: Fixture['tx'];
+  let prisma: Fixture['prisma'];
+  let inventory: Fixture['inventory'];
+  let service: Fixture['service'];
+  beforeEach(() => {
+    ({ tx, prisma, inventory, service } = arrange());
   });
 
   it('rejects creating a purchase order when supplier is archived or missing', async () => {

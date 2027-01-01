@@ -42,7 +42,7 @@
     "quality:backend": "npm run quality:backend:cpd && npm --workspace nestbackend run test:cov -- --runInBand --coverageReporters=text-summary --coverageReporters=json-summary && node scripts/backend-readability.mjs",
     "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs scripts/backend-readability.test.mjs && node scripts/check-boundaries.mjs",
     "quality:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-lines=90 --test-coverage-functions=90 --test-coverage-branches=90 --test-coverage-exclude=\"**/*.test.mjs\" --test --test-concurrency=1 nextjsfrontend/test/quality.test.mjs",
-    "quality:mutations": "node scripts/quality-mutations.mjs",
+    "quality:mutations": "node scripts/quality-mutations.mjs && node scripts/backend-mutations.mjs",
     "quality:check": "npm run quality:boundaries && npm run quality:coverage && npm run quality:mutations && npm audit --omit=dev --audit-level=high && npm --prefix nestbackend audit --workspaces=false --omit=dev --audit-level=high"
   },
   "devDependencies": {

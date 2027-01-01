@@ -309,3 +309,18 @@ sequenceDiagram
 The event projection and job queue are separate. Neither live Redis delivery nor external HTTP is guaranteed exactly once. ReadCacheInterceptor invalidates the shared cache on successful authenticated writes when enabled. The durable trigger and job inserts roll back with their parent write.
 
 ARCH-03/04/07 regression checks passed. 21 focused unit tests and 58 PostgreSQL tests across five suites exercised transactions, receipt races, workers, payment, stock and sale lifecycle. scripts/arch-events.mjs confirmed rollback, a child exit of 73 immediately after commit, blocked successors, replay and unchanged totals. The drill ended before a full sampling interval. E2E used 69 samples, mean CPU 36%, peak 99.1%, minimum free RAM 19.39 GiB.
+
+### BEQ-14 Independent fixtures and regression strength
+
+Before, clearAllMocks reset call counts but retained implementations and queued return values on suite-wide objects. With a new arrangement per case, the sales suite exposed a hidden dependency. The summary test read groupBy data left by another test and failed with an undefined result (25/26 passed). Both cases now explicitly request a fresh completedOrders result with mockResolvedValueOnce. Authentication creates fresh user dates, database doubles, token and confirmation collaborators. Sales and purchase mocks share transactionMock from test/unit-fixtures.ts. It supplies a callback client only. Use PostgreSQL to test rollback and locking.
+
+Running the files individually passed auth 17/17, sales 26/26 and purchase orders 9/9. Six critical suites covering these flows, inventory domain, amounts and transaction retry then passed 80/80 three times in succession with Jest randomization seeds 11, 12 and 13. All runs used --runInBand. Repeat with the critical test step in the CI workflow.
+
+quality:mutations now runs the original ten client mutations and three backend mutations sequentially. The backend runner copies the actual tests and sources to an isolated temporary directory, verifies the unmodified baseline, then changes half-up rounding to round down, minimum to maximum and the percentage divisor from 100 to 10. Each mutation must fail its expected assertion. All 13 were detected. The temporary copies are removed on exit. The first lint run found two unused fixture bindings. Only the service, user and Prisma double are now returned by the auth arrangement.
+
+| Local step | Samples | Mean CPU | Peak CPU | Minimum free GiB |
+| --- | ---: | ---: | ---: | ---: |
+| Auth alone | 5 | 53.4% | 67.1% | 14.81 |
+| Sales then purchasing | 8 | 44.6% | 73.2% | 13.68 |
+| Mutations | 26 | 48.5% | 76.1% | 12.92 |
+| Three critical runs | 33 | 51.5% | 93.0% | 15.97 |
