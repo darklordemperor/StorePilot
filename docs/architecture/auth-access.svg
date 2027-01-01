@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-07 · Who can issue a refund?</title>
+<desc id="desc">The browser sends an access token. Nest checks the current user, active session, role and store. Invalid sessions return 401. Staff and out-of-scope requests receive 403.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">Who can issue a refund?</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–07</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">The browser can hide a button. Nest decides whether the authenticated user may operate on this order.</text>
+<rect x="38" y="160" width="312" height="141" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="173" width="5" height="115" rx="2" fill="#2354a4" stroke="none"/>
+<text x="58" y="189" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">01   /   BROWSER</text>
+<text x="58" y="222" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Send credentials</text>
+<text x="58" y="253" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Login establishes a session.</text>
+<text x="58" y="277" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Send a bearer access token.</text>
+<rect x="404" y="160" width="312" height="141" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="405" y="173" width="5" height="115" rx="2" fill="#2354a4" stroke="none"/>
+<text x="424" y="189" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">02   /   AUTHENTICATION</text>
+<text x="424" y="222" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Check the session</text>
+<text x="424" y="253" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Verify the JWT, account and</text>
+<text x="424" y="277" fill="#456077" font-size="17" font-weight="400" text-anchor="start">active refresh-token family.</text>
+<rect x="770" y="160" width="312" height="141" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="771" y="173" width="5" height="115" rx="2" fill="#006e64" stroke="none"/>
+<text x="790" y="189" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">03   /   AUTHORIZATION</text>
+<text x="790" y="222" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Check access</text>
+<text x="790" y="253" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Require OWNER or MANAGER</text>
+<text x="790" y="277" fill="#456077" font-size="17" font-weight="400" text-anchor="start">and verify the order scope.</text>
+<path d="M351 230H401" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M717 230H767" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<text x="38" y="139" fill="#132e47" font-size="17" font-weight="700" text-anchor="start">POST /api/sales-orders/{id}/refunds</text>
+<path d="M193 302V374" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M559 302V374" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M925 302V374" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="38" y="377" width="312" height="161" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="390" width="5" height="135" rx="2" fill="#2354a4" stroke="none"/>
+<text x="58" y="406" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">COOKIE PATH    /    /api/auth</text>
+<text x="58" y="439" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Refresh session</text>
+<text x="58" y="470" fill="#456077" font-size="17" font-weight="400" text-anchor="start">HttpOnly cookie, SameSite=Lax.</text>
+<text x="58" y="494" fill="#456077" font-size="17" font-weight="400" text-anchor="start">The browser sends it with</text>
+<text x="58" y="518" fill="#456077" font-size="17" font-weight="400" text-anchor="start">credentialed auth requests.</text>
+<rect x="404" y="377" width="312" height="161" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="405" y="390" width="5" height="135" rx="2" fill="#a14421" stroke="none"/>
+<text x="424" y="406" fill="#a14421" font-size="14" font-weight="700" text-anchor="start">401    /    SESSION REJECTED</text>
+<text x="424" y="439" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Recover identity</text>
+<text x="424" y="470" fill="#456077" font-size="17" font-weight="400" text-anchor="start">A failed resource read can</text>
+<text x="424" y="494" fill="#456077" font-size="17" font-weight="400" text-anchor="start">try refresh once. Sign in again</text>
+<text x="424" y="518" fill="#456077" font-size="17" font-weight="400" text-anchor="start">if the session has ended.</text>
+<rect x="770" y="377" width="312" height="161" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="771" y="390" width="5" height="135" rx="2" fill="#a14421" stroke="none"/>
+<text x="790" y="406" fill="#a14421" font-size="14" font-weight="700" text-anchor="start">403    /    ACCESS DENIED</text>
+<text x="790" y="439" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Check permissions</text>
+<text x="790" y="470" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Verify the assigned role and</text>
+<text x="790" y="494" fill="#456077" font-size="17" font-weight="400" text-anchor="start">store. Refresh alone does not</text>
+<text x="790" y="518" fill="#456077" font-size="17" font-weight="400" text-anchor="start">grant a missing permission.</text>
+<text x="38" y="565" fill="#006e64" font-size="17" font-weight="700" text-anchor="start">Allowed requests continue to refund validation. Only a successful transaction changes balances.</text>
+</g>
+</svg>

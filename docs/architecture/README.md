@@ -94,3 +94,22 @@ Follow one save from [the editor](../../nextjsfrontend/app/dashboard/products/pr
 | Unexpected failure | The [exception filter](../../nestbackend/src/common/filters/api-exception.filter.ts) returns a public error envelope and a separate X-Error-Id header. | Give support the reference. Confirm the write outcome before retrying. |
 
 The [frontend decoder](../../nextjsfrontend/lib/api-error.ts) handles string and array messages. [RequestErrorNotice](../../nextjsfrontend/components/request-error-notice.tsx) shows localized guidance and the reference when available. The [PostgreSQL test](../../nestbackend/test/phase4.e2e-spec.ts) exercises the empty list, create, populated list, invalid input, cross-store denial, update and delete.
+
+## DOC-07 · Authentication and permissions
+
+[![How an authenticated refund request passes through session, role and scope checks](auth-access.svg)](auth-access.svg)
+
+**Can a signed-in cashier issue a refund?** A STAFF account can create a draft in its assigned scope. The refund route requires MANAGER or OWNER. Changing the visible controls cannot change that decision.
+
+1. The [auth controller](../../nestbackend/src/auth/auth.controller.ts) sets the seven-day `storepilot_rt` cookie with HttpOnly, SameSite=Lax and path `/api/auth`. For requests with an Origin header, it omits the refresh token from the JSON response.
+2. The [client](../../nextjsfrontend/lib/api/client.ts) sends a bearer access token for protected calls. The [JWT strategy](../../nestbackend/src/auth/jwt.strategy.ts) loads the current account, assignment and active session count. A banned or missing user or ended session fails authentication.
+3. The [role guard](../../nestbackend/src/auth/roles.guard.ts) and [tenant checks](../../nestbackend/src/common/tenant-scope.ts) constrain operations. A store-bound owner remains scoped. Recheck assignment before changing a role.
+
+| Operation | STAFF | MANAGER | OWNER |
+| --- | --- | --- | --- |
+| Create a sale in scope | Yes | Yes | Yes |
+| Update draft items or complete a sale | No | Yes | Yes |
+| Record a line refund | No | Yes | Yes |
+| Delete an order, subject to business rules | No | No | Yes |
+
+This matrix covers the [sales controller](../../nestbackend/src/sales-orders/sales-orders.controller.ts) for interactive users. For **401**, check the session and [refresh rotation](../../nestbackend/src/auth/auth-sessions.ts). For **403**, inspect role and scope. Never copy tokens into a ticket. See the sign-in and recovery screenshots.

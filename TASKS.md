@@ -1256,4 +1256,6 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-05 [API contract flow](docs/architecture/contracts.svg) — connect the export and generated types to compatibility checks and consumer tests.
 - [x] DOC-06 [Request lifecycle](docs/architecture/category-request.svg) — follow a category save through successful and denied paths.
 
+- [x] DOC-07 [Authentication and RBAC](docs/architecture/auth-access.svg) — trace browser credentials, session verification, role and scope decisions.
+
 [English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)
