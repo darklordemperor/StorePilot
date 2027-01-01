@@ -165,6 +165,7 @@ describe('InventoryDomainService', () => {
 
   describe('deductStockBatch', () => {
     const tx = {
+      $executeRaw: jest.fn(),
       $queryRaw: lockTargets,
       inventoryStock: {
         updateMany: jest.fn(),
@@ -179,8 +180,7 @@ describe('InventoryDomainService', () => {
     });
 
     it('deducts stock atomically and creates stock movement audit records in batch', async () => {
-      tx.inventoryStock.updateMany.mockResolvedValue({ count: 1 });
-      tx.stockMovement.createMany.mockResolvedValue({ count: 2 });
+      tx.$executeRaw.mockResolvedValue(2);
 
       await service.deductStockBatch(
         tx as unknown as TransactionClient,
@@ -195,27 +195,14 @@ describe('InventoryDomainService', () => {
         'Order deduction',
       );
 
-      // prod-1 aggregated to 5, prod-2 is 1
-      expect(tx.inventoryStock.updateMany).toHaveBeenCalledWith({
-        where: {
-          productId: 'prod-1',
-          branchId: 'branch-1',
-          quantity: { gte: 5 },
-        },
-        data: {
-          quantity: { decrement: 5 },
-        },
-      });
-      expect(tx.inventoryStock.updateMany).toHaveBeenCalledWith({
-        where: {
-          productId: 'prod-2',
-          branchId: 'branch-1',
-          quantity: { gte: 1 },
-        },
-        data: {
-          quantity: { decrement: 1 },
-        },
-      });
+      expect(tx.inventoryStock.updateMany).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(tx.$executeRaw.mock.calls[0].slice(1)).toEqual([
+        ['prod-1', 'prod-2'],
+        [5, 1],
+        'branch-1',
+        2,
+      ]);
       expect(tx.stockMovement.createMany).toHaveBeenCalledWith({
         data: [
           {
@@ -247,6 +234,22 @@ describe('InventoryDomainService', () => {
           },
         ],
       });
+    });
+
+    it('rejects a short batch before recording movements', async () => {
+      tx.$executeRaw.mockResolvedValue(0);
+      await expect(
+        service.deductStockBatch(
+          tx as unknown as TransactionClient,
+          [
+            { productId: 'prod-2', quantity: 1 },
+            { productId: 'prod-1', quantity: 2 },
+          ],
+          'branch-1',
+          'so-1',
+        ),
+      ).rejects.toThrow('Insufficient stock');
+      expect(tx.stockMovement.createMany).not.toHaveBeenCalled();
     });
 
     it('throws BadRequestException if atomic update matches 0 records (insufficient stock / race condition)', async () => {

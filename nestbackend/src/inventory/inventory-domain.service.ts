@@ -157,9 +157,7 @@ export class InventoryDomainService {
       branchId,
       stockItems.map(([productId]) => productId),
     );
-    for (const [productId, quantity] of stockItems) {
-      await this.deductStock(tx, productId, branchId, quantity);
-    }
+    await this.deductBalances(tx, branchId, stockItems);
     await this.lowStock?.check(tx, branchId, stockItems);
 
     await tx.stockMovement.createMany({
@@ -418,6 +416,40 @@ export class InventoryDomainService {
     });
   }
 
+  private async deductBalances(
+    tx: TransactionClient,
+    branchId: string,
+    stockItems: [string, number][],
+  ) {
+    if (stockItems.length === 1) {
+      const [[productId, quantity]] = stockItems;
+      return this.deductStock(tx, productId, branchId, quantity);
+    }
+
+    // Lock in product order even if cashiers submitted opposite line orders.
+    // The count guard prevents a partial write if any balance is missing or short.
+    const ids = stockItems.map(([id]) => id);
+    const quantities = stockItems.map(([, units]) => units);
+    if (quantities.some((units) => !Number.isSafeInteger(units))) {
+      throw new BadRequestException('Invalid stock quantity');
+    }
+    const count = await tx.$executeRaw`
+      WITH wanted AS (
+        SELECT * FROM unnest(${ids}::text[], ${quantities}::bigint[]) AS u(product_id, units)
+      ), locked AS MATERIALIZED (
+        SELECT s.id, w.units
+        FROM "InventoryStock" s JOIN wanted w ON s."productId" = w.product_id
+        WHERE s."branchId" = ${branchId} AND s.quantity >= w.units
+        ORDER BY s."productId" COLLATE "C" FOR UPDATE OF s
+      )
+      UPDATE "InventoryStock" AS stock
+      SET quantity = stock.quantity - locked.units, "updatedAt" = statement_timestamp() AT TIME ZONE 'UTC'
+      FROM locked
+      WHERE stock.id = locked.id AND (SELECT count(*) FROM locked) = ${ids.length}
+    `;
+    this.requireDeductions(count, ids.length);
+  }
+
   private async deductStock(
     tx: TransactionClient,
     productId: string,
@@ -429,7 +461,11 @@ export class InventoryDomainService {
       data: { quantity: { decrement: quantity } },
     });
 
-    if (count === 0) {
+    this.requireDeductions(count, 1);
+  }
+
+  private requireDeductions(count: number, expected: number) {
+    if (count !== expected) {
       throw new BadRequestException(
         'Insufficient stock to complete operation. Stock may have been modified concurrently.',
       );

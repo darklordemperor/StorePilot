@@ -1281,7 +1281,7 @@ Separate price calculation, payment processing, inventory changes and activity l
 Observe a deliberately blocked balance and competing checkouts with opposite item order. Use bounded waits and collect PostgreSQL lock and deadlock evidence.
 - Acceptance requires measured lock wait, no unhandled deadlocks, correct final balances and clear isolation from normal latency measurements.
 
-### [ ] CPR-04 — Query consolidation (P0)
+### [x] CPR-04 — Query consolidation (P0)
 Remove repeated checkout SQL where measured. Preserve access checks, availability validation, ordering, payment semantics and the API shape.
 - Acceptance requires at least 25% fewer statements on the affected baseline workload, repeatable query counts and unchanged results.
 
