@@ -2,7 +2,7 @@
 
 Mali opens a branch with 500 in the drawer. A customer buys two boxes for 100 each, pays 150 in cash and 50 by card, then brings one box back. Follow the sale through the console, database and end-of-day reports. The numbers are fictional and assume no discounts or tax.
 
-[README](../README.md) · [Guide index](#guide-index) · [API contract](../nestbackend/openapi.json) · [Effective schema](../nestbackend/prisma/schema.prisma)
+[README](../README.md) · [Architecture diagrams](architecture/README.md) · [Guide index](#guide-index) · [API contract](../nestbackend/openapi.json) · [Effective schema](../nestbackend/prisma/schema.prisma)
 
 ## Open the register
 

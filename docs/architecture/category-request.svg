@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-06 · What happens when a category is saved</title>
+<desc id="desc">The catalog sends a POST. Nest checks authorization, validates the DTO and verifies the store before Prisma writes. Errors return a support reference.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">What happens when a category is saved</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–06</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">On success, the catalog clears its cached categories and reloads. On failure, the user can keep the support ID.</text>
+<rect x="24" y="133" width="186" height="46" rx="9" fill="#2354a4" stroke="none"/>
+<text x="117" y="162" fill="#ffffff" font-size="19" font-weight="700" text-anchor="middle">Catalog UI</text>
+<path d="M117 180V552" fill="none" stroke="#546f85" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="311" y="133" width="186" height="46" rx="9" fill="#2354a4" stroke="none"/>
+<text x="404" y="162" fill="#ffffff" font-size="19" font-weight="700" text-anchor="middle">API client</text>
+<path d="M404 180V552" fill="none" stroke="#546f85" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="613" y="133" width="186" height="46" rx="9" fill="#006e64" stroke="none"/>
+<text x="706" y="162" fill="#ffffff" font-size="19" font-weight="700" text-anchor="middle">NestJS</text>
+<path d="M706 180V552" fill="none" stroke="#546f85" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="905" y="133" width="186" height="46" rx="9" fill="#006e64" stroke="none"/>
+<text x="998" y="162" fill="#ffffff" font-size="19" font-weight="700" text-anchor="middle">PostgreSQL</text>
+<path d="M998 180V552" fill="none" stroke="#546f85" stroke-width="2" stroke-dasharray="6 5"/>
+<path d="M117 225H404" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<text x="260.5" y="215" fill="#132e47" font-size="16" font-weight="600" text-anchor="middle">1   Submit name and store</text>
+<path d="M404 266H706" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<text x="555" y="256" fill="#132e47" font-size="16" font-weight="600" text-anchor="middle">2   POST /api/categories</text>
+<rect x="500" y="279" width="411" height="39" rx="7" fill="#e1efee" stroke="none"/>
+<text x="705" y="304" fill="#006e64" font-size="17" font-weight="600" text-anchor="middle">3   Check role, validate input, verify store</text>
+<path d="M706 355H998" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<text x="852" y="345" fill="#132e47" font-size="16" font-weight="600" text-anchor="middle">4   Insert category</text>
+<path d="M998 396H706" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<text x="852" y="386" fill="#006e64" font-size="16" font-weight="600" text-anchor="middle">5   Return row</text>
+<path d="M706 437H404" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<text x="555" y="427" fill="#006e64" font-size="16" font-weight="600" text-anchor="middle">6   201 Created + JSON</text>
+<path d="M404 478H117" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<text x="260.5" y="468" fill="#006e64" font-size="16" font-weight="600" text-anchor="middle">7   Invalidate and reload</text>
+<rect x="38" y="503" width="1044" height="60" rx="9" fill="#fbeade" stroke="none"/>
+<text x="55" y="539" fill="#a14421" font-size="15" font-weight="700" text-anchor="start">IF STEP 3 FAILS</text>
+<text x="236" y="540" fill="#a14421" font-size="17" font-weight="400" text-anchor="start">400 for an invalid UUID or 403 for a different store. No insert. Return the error and X-Error-Id.</text>
+</g>
+</svg>

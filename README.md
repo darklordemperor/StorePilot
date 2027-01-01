@@ -68,7 +68,11 @@ See [repeatable local measurements and change log](docs/performance/perf-01-05.m
 
 [Follow Mali through checkout and closing](docs/concepts.md) · [Windows setup](#local-setup-on-windows) · [API areas](#api-areas) · [Backups](#backups)
 
-[![StorePilot browser, API and processing boundaries](docs/architecture/system.svg)](docs/architecture/system.svg)
+[**Architecture guide**](docs/architecture/README.md) · [Frontend](docs/architecture/frontend.svg) · [Backend](docs/architecture/sale-transaction.svg) · [Data model](docs/architecture/model-index.md) · [API contracts](docs/architecture/contracts.svg) · [Request lifecycle](docs/architecture/category-request.svg)
+
+[![Browser, NestJS, PostgreSQL and optional processing paths](docs/architecture/system-map.svg)](docs/architecture/README.md)
+
+[Open the system map](docs/architecture/system-map.svg) · [Original processing overview](docs/architecture/system.svg)
 
 | Area | Questions |
 | --- | --- |

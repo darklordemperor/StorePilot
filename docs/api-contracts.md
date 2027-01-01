@@ -1,5 +1,9 @@
 # API contracts and change log
 
+[![From Nest controllers to generated client types and CI verification](architecture/contracts.svg)](architecture/README.md#doc-05--api-contract-flow)
+
+[Follow a category request](architecture/README.md#doc-06--request-lifecycle) · [Open the diagram](architecture/contracts.svg)
+
 Use this guide when changing an HTTP handler or frontend transport. The baseline is the committed spec and source at f76d074.
 
 ## API-01 Baseline

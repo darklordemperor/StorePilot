@@ -1254,3 +1254,6 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-03 [Backend architecture](docs/architecture/sale-transaction.svg) — locate scope checks, replay handling, transaction boundaries and post-commit events.
 - [x] DOC-04 [Database relationships](docs/architecture/model-index.md) — show core order and stock relationships and index all Prisma keys and owning relations.
 - [x] DOC-05 [API contract flow](docs/architecture/contracts.svg) — connect the export and generated types to compatibility checks and consumer tests.
+- [x] DOC-06 [Request lifecycle](docs/architecture/category-request.svg) — follow a category save through successful and denied paths.
+
+[English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)

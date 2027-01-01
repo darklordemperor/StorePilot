@@ -1,5 +1,7 @@
 # StorePilot architecture guide
 
+Start with the [system map](system-map.svg). To trace a catalog change, read DOC-02, DOC-05 and DOC-06 together. For a stock discrepancy, start with DOC-03 and DOC-04. Each diagram opens at full size.
+
 ## DOC-01 · System architecture
 
 [![The browser reaches Nest directly or through NGINX. Nest uses PostgreSQL and Redis. The optional worker reads queued jobs.](system-map.svg)](system-map.svg)
@@ -76,3 +78,19 @@ npm.cmd run api:ci
 Review [openapi.json](../../nestbackend/openapi.json) and [storepilot.d.ts](../../nextjsfrontend/contracts/storepilot.d.ts) together. The [typed client](../../nextjsfrontend/lib/api/contract-client.ts) binds the method, route, parameters, body and JSON result. The declarations vanish at runtime. [Runtime checks](../../nextjsfrontend/lib/api/validate-response.ts) cover selected critical payloads.
 
 A fresh export can still break an older consumer. The [compatibility check](../../scripts/api-compat.mjs) compares against the Git base. The [consumer test](../../scripts/api-consumer.mjs) separately checks actual captured category responses and a deliberately incompatible ID. See [reviewed exceptions](../api-exceptions.json) before migrating a legacy call.
+
+## DOC-06 · Request lifecycle
+
+[![Creating a category crosses the UI, client, Nest and database. A validation or permission failure stops before insertion.](category-request.svg)](category-request.svg)
+
+Follow one save from [the editor](../../nextjsfrontend/app/dashboard/products/product-catalog.tsx) through [catalogApi](../../nextjsfrontend/lib/api/catalog.ts) to the [controller](../../nestbackend/src/categories/categories.controller.ts) and [service](../../nestbackend/src/categories/categories.service.ts). The client adds the bearer header and serializes the body once. The API base already includes `/api`.
+
+| Result | Where to look | Next action |
+| --- | --- | --- |
+| 201 | Prisma created the category. | Check that the subsequent list includes the new ID. |
+| 400 | The [DTO](../../nestbackend/src/categories/dto/create-category.dto.ts) requires a string name and UUID store ID. | Correct the input before resubmitting. |
+| 401 | Authentication failed. | Check session state. Do not log bearer tokens. |
+| 403 | Only OWNER and MANAGER may create. A store-bound user must also have access to the supplied store. | Check role and store assignment. |
+| Unexpected failure | The [exception filter](../../nestbackend/src/common/filters/api-exception.filter.ts) returns a public error envelope and a separate X-Error-Id header. | Give support the reference. Confirm the write outcome before retrying. |
+
+The [frontend decoder](../../nextjsfrontend/lib/api-error.ts) handles string and array messages. [RequestErrorNotice](../../nextjsfrontend/components/request-error-notice.tsx) shows localized guidance and the reference when available. The [PostgreSQL test](../../nestbackend/test/phase4.e2e-spec.ts) exercises the empty list, create, populated list, invalid input, cross-store denial, update and delete.
