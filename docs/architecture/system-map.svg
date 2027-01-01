@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-01 · How a register reaches the database</title>
+<desc id="desc">Browser requests go directly to Nest or through the optional reverse proxy. Nest uses PostgreSQL and Redis. A worker can process queued work separately.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">How a register reaches the database</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–01</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">Local development uses ports 3000 and 3001. The proxy, scale and logging profiles are optional.</text>
+<rect x="38" y="154" width="275" height="158" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="167" width="5" height="132" rx="2" fill="#2354a4" stroke="none"/>
+<text x="58" y="183" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">01   /   CLIENT</text>
+<text x="58" y="216" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Next.js console</text>
+<text x="58" y="247" fill="#456077" font-size="17" font-weight="400" text-anchor="start">React runs in the browser.</text>
+<text x="58" y="271" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Pages load from port 3000.</text>
+<rect x="423" y="154" width="275" height="158" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="424" y="167" width="5" height="132" rx="2" fill="#006e64" stroke="none"/>
+<text x="443" y="183" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">02   /   APPLICATION</text>
+<text x="443" y="216" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">NestJS API</text>
+<text x="443" y="247" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Routes start with /api.</text>
+<text x="443" y="271" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Guards enforce access.</text>
+<rect x="808" y="154" width="275" height="158" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="809" y="167" width="5" height="132" rx="2" fill="#006e64" stroke="none"/>
+<text x="828" y="183" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">03   /   DATA</text>
+<text x="828" y="216" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="828" y="247" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Prisma reads and writes</text>
+<text x="828" y="271" fill="#456077" font-size="17" font-weight="400" text-anchor="start">business records.</text>
+<path d="M314 238H420" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M699 238H805" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<text x="368" y="224" fill="#456077" font-size="15" font-weight="700" text-anchor="middle">HTTP</text>
+<text x="753" y="224" fill="#456077" font-size="15" font-weight="700" text-anchor="middle">SQL</text>
+<rect x="38" y="402" width="275" height="146" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="39" y="415" width="5" height="120" rx="2" fill="#2354a4" stroke="none"/>
+<text x="58" y="431" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">PROXY PROFILE</text>
+<text x="58" y="464" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">NGINX</text>
+<text x="58" y="495" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Routes UI and API traffic.</text>
+<text x="58" y="519" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Streams live events.</text>
+<rect x="423" y="402" width="275" height="146" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="424" y="415" width="5" height="120" rx="2" fill="#006e64" stroke="none"/>
+<text x="443" y="431" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">CACHE</text>
+<text x="443" y="464" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Redis</text>
+<text x="443" y="495" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Caches eligible reads.</text>
+<text x="443" y="519" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Entries can expire.</text>
+<rect x="808" y="402" width="275" height="146" rx="12" fill="#ffffff" stroke="#c7d7e4"/>
+<rect x="809" y="415" width="5" height="120" rx="2" fill="#a14421" stroke="none"/>
+<text x="828" y="431" fill="#a14421" font-size="14" font-weight="700" text-anchor="start">SCALE PROFILE</text>
+<text x="828" y="464" fill="#132e47" font-size="22" font-weight="700" text-anchor="start">Job worker</text>
+<text x="828" y="495" fill="#456077" font-size="17" font-weight="400" text-anchor="start">Loads queued jobs and</text>
+<text x="828" y="519" fill="#456077" font-size="17" font-weight="400" text-anchor="start">delivers background work.</text>
+<path d="M176 313V399" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<path d="M314 473H365V352H462V315" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<path d="M560 313V399" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M945 402V315" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<text x="38" y="137" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">REQUEST PATH</text>
+<text x="1080" y="137" fill="#456077" font-size="15" font-weight="400" text-anchor="end">Dashed lines indicate optional paths</text>
+</g>
+</svg>

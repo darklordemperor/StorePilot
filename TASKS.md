@@ -1246,3 +1246,7 @@ Exercise frontend consumers against captured sanitized API responses from an iso
 ### [x] API-12 — CI policy and onboarding (P1)
 Consolidate drift, compatibility and consumer checks. Review residual handwritten calls and exceptions.
 - Acceptance requires a clean checkout walkthrough, published CI coverage, no undocumented exceptions and a green browser and API run on the final revision.
+
+## Technical Documentation & Visual Architecture (English)
+
+- [x] DOC-01 [System architecture](docs/architecture/system-map.svg) — distinguish direct HTTP, optional proxy and worker routes, Redis and PostgreSQL.
