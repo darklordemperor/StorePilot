@@ -1,3 +1,5 @@
+import type { operations } from "../../contracts/storepilot";
+import type { JsonResult } from "./contract-client";
 import type { AuthResponse } from "../auth";
 import type { SalesOrderQuery } from "./queries.types";
 import type { Store, Branch, Product } from "./catalog.types";
@@ -75,7 +77,7 @@ export type SalesRefund = {
   }[];
 };
 
-export type SalesOrderSummary = { completedTotal: string; completedCount: number; draftCount: number };
+export type SalesOrderSummary = JsonResult<operations["SalesOrdersController_summarize"]>;
 
 export type SalesOrderReportQuery = Pick<SalesOrderQuery, "search" | "branchId" | "status" | "storeId"> & {
   startDate: string;

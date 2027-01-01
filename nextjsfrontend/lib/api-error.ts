@@ -1,3 +1,7 @@
+import type { components } from "../contracts/storepilot";
+
+type PublicError = components["schemas"]["ApiErrorEnvelope"];
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -22,7 +26,7 @@ function text(value: unknown) {
 export async function ensureSuccess(response: Response): Promise<void> {
   if (response.ok) return;
   const payload: unknown = await response.json().catch(() => null);
-  const data: Record<string, unknown> =
+  const data: Partial<Record<keyof PublicError, unknown>> =
     payload !== null && typeof payload === "object" ? Object.fromEntries(Object.entries(payload)) : {};
   const message = Array.isArray(data.message)
     ? data.message.map(text).filter(Boolean).join(", ")

@@ -307,3 +307,41 @@ test('locale domains own distinct paired keys, including localized cash CSV head
   assert.equal(preferredLanguage('en'), 'en');
   for (const value of [null, 'th', 'unknown']) assert.equal(preferredLanguage(value), 'th');
 });
+
+test("typed consumers preserve cookies, bearer cache, fresh history and error references", async (t) => {
+  const { authApi } = await import("../lib/api/auth.ts");
+  const { catalogApi } = await import("../lib/api/catalog.ts");
+  const { salesApi } = await import("../lib/api/sales.ts");
+  const calls = [];
+  const summary = { completedTotal: "12.50", completedCount: 1, draftCount: 0 };
+  const replies = [
+    Response.json({ confirmationRequired: true }),
+    Response.json({}),
+    Response.json(summary),
+    Response.json([]),
+    Response.json([]),
+    Response.json({ code: "INVALID", message: ["bad", "row"], path: "/products/import" },
+      { status: 400, headers: { "X-Error-Id": "ref" } }),
+  ];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url, init });
+    return replies.shift();
+  });
+  const input = { email: "demo@example.invalid", password: "fixture" };
+  assert.deepEqual(await authApi.register(input), { confirmationRequired: true });
+  await assert.rejects(authApi.login(input), /Invalid authentication response/);
+  assert.equal(calls[0].init.credentials, "include");
+  assert.equal(calls[1].init.body, JSON.stringify(input));
+  assert.deepEqual(await salesApi.salesOrderSummary("scope"), summary);
+  assert.deepEqual(await salesApi.salesOrderSummary("scope"), summary);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].init.headers.get("Authorization"), "Bearer scope");
+  for (let i = 0; i < 2; i++) assert.deepEqual(await catalogApi.productPriceHistory("scope", "a/b"), []);
+  assert.ok(calls[4].url.endsWith("/products/a%2Fb/price-history"));
+  const batch = { storeId: "demo", rows: [], dryRun: true };
+  await assert.rejects(catalogApi.importProducts("scope", batch),
+    { code: "INVALID", message: "bad, row", reference: "ref" });
+  assert.equal(calls[5].init.method, "POST");
+  assert.equal(calls[5].init.body, JSON.stringify(batch));
+  clearResourceCache();
+});

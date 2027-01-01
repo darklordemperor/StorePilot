@@ -1,11 +1,11 @@
-import { ensureSuccess } from "../api-error";
-import { API_URL, request, toQueryString } from "./client";
+import { contractRequest } from "./contract-client.ts";
+import { ensureSuccess } from "../api-error.ts";
+import { API_URL, request, toQueryString } from "./client.ts";
 import type { PaginationQuery, SalesOrderQuery } from "./queries.types";
 import type {
   SalesOrder,
   SalesOrderDetail,
   SalesRefundQuantity,
-  SalesOrderSummary,
   SalesOrderReportQuery,
   SalesOrderReportRow,
   UpdateDraftItemsInput,
@@ -25,7 +25,7 @@ export const salesApi = {
     return request<SalesOrderDetail>(`/sales-orders/${id}`, { accessToken, cacheRead: false });
   },
   salesOrderSummary(accessToken: string) {
-    return request<SalesOrderSummary>("/sales-orders/summary", { accessToken });
+    return contractRequest("/sales-orders/summary", "get", { accessToken });
   },
   salesOrderReport(accessToken: string, query: SalesOrderReportQuery) {
     const params = new URLSearchParams(toQueryString(query));

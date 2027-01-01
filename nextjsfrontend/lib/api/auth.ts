@@ -1,22 +1,21 @@
-import { parseAuthUser, parseRegistration, parseSession } from "../auth-response";
+import { contractRequest } from "./contract-client.ts";
+import { parseAuthUser, parseRegistration, parseSession } from "../auth-response.ts";
 import type { AuthResponse, LoginInput, RegisterInput } from "../auth";
-import { request, toQueryString } from "./client";
+import { request, toQueryString } from "./client.ts";
 import type { PaginationQuery } from "./queries.types";
 import type { AuthSession, TotpSetupResponse } from "./operations.types";
 
 export const authApi = {
   register(input: RegisterInput) {
-    return request<unknown>("/auth/register", {
-      method: "POST",
+    return contractRequest("/auth/register", "post", {
       credentials: "include",
-      body: JSON.stringify(input),
+      body: input,
     }).then(parseRegistration);
   },
   login(input: LoginInput) {
-    return request<unknown>("/auth/login", {
-      method: "POST",
+    return contractRequest("/auth/login", "post", {
       credentials: "include",
-      body: JSON.stringify(input),
+      body: input,
     }).then(parseSession);
   },
   /** The refresh token is in a cookie that scripts cannot read. */

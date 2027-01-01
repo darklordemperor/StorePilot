@@ -1,5 +1,5 @@
-import { ensureSuccess } from "../api-error";
-import { notifyResourceMutation, readResource } from "../resource-cache";
+import { ensureSuccess } from "../api-error.ts";
+import { notifyResourceMutation, readResource } from "../resource-cache.ts";
 
 import type { CustomerDirectoryQuery, ActivityQuery } from "./queries.types";
 

@@ -37,3 +37,28 @@ Rebuilding, serving and rechecking the spec, regenerating in memory and compilin
 Before, import and price history accepted an independent expected result type. Now both use the generated method, path, query, body and success types. URLs encode path segments, reject missing IDs, retain zero and false, and serialize JSON once. The existing transport still owns bearer tokens, tracing, request timing, headers, cancellation, credentials, scoped cache, invalidation and error handling. Price history still bypasses cache. The wrapper accepts JSON 200/201 only.
 
 Explicit adapter generics drop from 166 to 164. Type checking passed with positive examples and expected errors for bad methods, fields, path, query, bodies, SSE and CSV. Frontend unit tests passed 52/52 including two wire tests. Boundaries, frontend policy and duplication checks passed. Serial group: 20 samples, CPU mean 16.5%, peak 28.3%, free RAM minimum 33.19 GiB.
+
+## API-05 — Wire conventions and first consumers
+
+From the repository root after npm ci, run npm run db:generate, npm --workspace nestbackend run build and npm run openapi:export. Review nestbackend/openapi.json and nextjsfrontend/contracts/storepilot.d.ts together. npm run api:generate refreshes only the declaration. npm run api:audit writes output/api/inventory.json. npm run openapi:check compares the served JSON, snapshot, generated types and controller inventory. Run npm run verify for the compile fixtures, unit tests and builds.
+
+- Use contractRequest with a relative route template (API_URL already contains /api), lowercase method, path, query and a plain DTO body. Keep optional fields absent unless explicitly set. Supply raw path values once. Search is trimmed, absent and empty filters are omitted and explicit zero/false are retained. Check each existing adapter's filter semantics before migration.
+- JSON results come directly from the 200 or 201 response. Preserve arrays versus objects with items and pagination metadata. No implicit wrapping. Missing keys and explicit null differ. Dates and Prisma decimals travel as strings. Keep existing decoders for image bytes, SSE, text and CSV. An inferred declaration cannot validate untrusted runtime data.
+- Register and login include cookies and retain parseRegistration and parseSession. The refresh cookie remains inaccessible to client scripts. Keep refresh and logout on their existing explicit empty JSON bodies. Other protected calls pass accessToken. Preserve signal, custom headers and cacheRead. GET reads are scoped by token and URL. Mutations notify the resource cache. Keep explicit UI invalidations.
+- Errors use statusCode, code, message (string or string array), path and timestamp. The server provides X-Error-Id separately. ensureSuccess checks untrusted data and retains fallback behavior for empty or malformed errors.
+- Five adapters now derive their result or validated input via the typed client. Seven local shapes are aliases: LoginInput, RegisterInput, ImportProductRowInput, ImportProductsInput, ImportProductsResult, ProductPriceHistoryEntry and SalesOrderSummary. Registration no longer advertises login-only totpCode. This changes static input checking, without changing requests from the registration form. The shared error contract supplies the decoder's allowed keys. Manual request generics fell from 166 to 161. The remaining adapters can be migrated incrementally.
+
+### Results on the final implementation
+
+Serial checks with a single logical CPU and host watchdog (CPU mean / peak, lowest free GiB):
+
+| Group | Outcome | CPU | Free |
+|---|---|---|---|
+| Isolated PostgreSQL | 118/118 E2E across 13 suites, database stopped | 14.4 / 46.1% | 32.53 |
+| Frontend coverage, tsc, boundaries, maintenance and mutations | 64/64 incl. mocked fetch through real consumers, 10/10 QUAL and three Decimal mutants detected | 14.1 / 19% | 32.47 |
+| verify, OpenAPI, duplication | 108 suites, 516 backend and 53 frontend passed, builds and Compose passed, 0.41% lines duplicated vs 0.5% ceiling | 13.8 / 48% | 30.39 |
+| Repeat frontend lint and tsc after cleaning four fixture warnings | Passed | 12.9 / 16% | 32.76 |
+
+The coverage run includes the regular frontend suite. Counts are not additive. The unchanged request logger still emits a backend lint warning at line 55. PostgreSQL client warned about concurrent queries on a single connection in E2E. These warnings did not fail verification. CI evidence is attached to the branch push under GitHub Actions, separate from these local measurements.
+
+Sonar initially flagged the pre-existing build-stage PostgreSQL placeholder in the edited Dockerfile. Removed credentials from that generation-only URL. Prisma 7.7.0 generated successfully with the new value. The repeated secrets scan reported zero issues. Vortex returned forbidden, so the full Sonar analysis remains unavailable.

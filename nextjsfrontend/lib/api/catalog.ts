@@ -1,5 +1,5 @@
-import { contractRequest } from "./contract-client";
-import { request, toQueryString } from "./client";
+import { contractRequest } from "./contract-client.ts";
+import { request, toQueryString } from "./client.ts";
 import type { ProductQuery } from "./queries.types";
 import type {
   Store,

@@ -5,7 +5,7 @@ RUN npm ci
 
 FROM node:22-alpine AS build
 WORKDIR /app
-ENV DATABASE_URL=postgresql://storepilot:storepilot@postgres:5432/storepilot?schema=public
+ENV DATABASE_URL=postgresql://localhost:5432/storepilot?schema=public
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npx prisma generate

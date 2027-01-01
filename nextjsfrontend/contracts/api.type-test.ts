@@ -7,4 +7,4 @@ const valid: ImportBody = { storeId: "example", rows: [row] };
 const missing: ImportBody = { rows: [row] };
 // @ts-expect-error prices must be numeric
 const invalid: components["schemas"]["ImportProductRowDto"] = { ...row, price: "12" };
-export type Examples = [typeof valid, typeof missing, typeof invalid];
+export { valid, missing, invalid };

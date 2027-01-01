@@ -1,6 +1,6 @@
 import type { paths } from "../../contracts/storepilot";
-import { request } from "./client";
-import { contractOptions } from "./contract-options";
+import { request } from "./client.ts";
+import { contractOptions } from "./contract-options.ts";
 
 type Route = keyof paths extends `/api${infer R}` ? R : never;
 type Method = "get" | "post" | "put" | "patch" | "delete";

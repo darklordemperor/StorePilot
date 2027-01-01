@@ -132,6 +132,7 @@ See [repeatable local measurements and change log](docs/performance/perf-01-05.m
 - Operating Expenses & Net Profit P&L (`/dashboard/expenses`): track branch/store expenses (`RENT`, `UTILITIES`, `PAYROLL`, `SUPPLIES`, `MARKETING`, `OTHER`), surfaced alongside COGS and Gross Profit in Branch Performance
 - Purchasing & Costing: supplier archival & `leadTimeDays` (with calculated PO ETA), PO cancellation/short-close, partial/full receipts with automatic Weighted Average Cost (WAC) recalculation, one-click low-stock PO generation, and printable Purchase Orders & Stock Transfer packing slips with Code 39 barcodes
 - Analytics, Alerts & Reporting: live Operational Alerts bell (`GET /api/statistics/alerts` + real-time SSE stream `/api/events/stream`), Inventory Valuation & Dead-Stock Aging, Staff Sales & Commission Leaderboard, Multi-Currency FX Consolidated P&L (`/api/fx-rates`), Branch Performance with COGS, Gross Profit, Operating Expenses, and Net Profit (evaluated in each store's IANA `Store.timezone`), scheduled daily digest (`DAILY_DIGEST_INTERVAL_MS`), plus formula-safe UTF-8 CSV exports across dashboard views
+- [API contract guide and migration results](docs/api-contracts.md) — Swagger serves the committed schema when enabled. Rebuild and export after changing DTOs or controller results. Commit both the OpenAPI file and the generated frontend declaration.
 - Observability & Quality Gates: structured JSON request logging with `X-Request-Id`, enriched `/api/health`, owner API error log lookup (`X-Error-Id`), OpenAPI schema contract check (`npm run openapi:check`), PostgreSQL backup/restore script (`scripts/backup-staging.ps1` with `-Staging`), non-root hardened Dockerfiles with `HEALTHCHECK`, Jest + Node LCOV coverage (`sonar-project.properties`), and `jscpd` duplication gate (`npm run lint:cpd`)
 - The customer directory shows net spend and completed purchase counts after refunds. Each customer has paginated purchase history with items and refunded amounts. Owners and managers can save store-specific segments using minimum completed purchases and net spend. Segment membership updates with sales and refunds.
 - The Sales Orders queue searches by order number or customer name and can filter by branch and status through `GET /api/sales-orders` (`search`, `branchId`, `status`)
@@ -295,7 +296,12 @@ npm.cmd run db:seed
 npm.cmd run db:seed:big
 npm.cmd run stats:rebuild
 npm.cmd run lint:cpd
+# API contracts — first build Nest, then refresh both tracked outputs
+npm.cmd --workspace nestbackend run build
 npm.cmd run openapi:export
+npm.cmd run api:audit
+npm.cmd run api:generate
+npm.cmd run api:check
 npm.cmd run openapi:check
 npm.cmd run test:frontend:cov
 npm.cmd --workspace nestbackend run test:cov

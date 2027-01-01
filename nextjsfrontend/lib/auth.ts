@@ -1,3 +1,5 @@
+import type { components } from "../contracts/storepilot";
+
 export type Role = "OWNER" | "MANAGER" | "STAFF";
 
 export type AuthUser = {
@@ -18,16 +20,8 @@ export type AuthResponse = {
   user: AuthUser;
 };
 
-export type LoginInput = {
-  email: string;
-  password: string;
-  totpCode?: string;
-};
-
-export type RegisterInput = LoginInput & {
-  name?: string;
-
-};
+export type LoginInput = components["schemas"]["LoginDto"];
+export type RegisterInput = components["schemas"]["RegisterDto"];
 
 export type AuthState = {
   accessToken: string;

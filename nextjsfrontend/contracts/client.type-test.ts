@@ -7,7 +7,7 @@ export async function examples() {
   await contractRequest("/products/{id}/price-history", "get", { path: { id: "abc" } });
   await contractRequest("/products/import", "post", { body: { storeId: "abc", rows: [] } });
   // @ts-expect-error wrong result field
-  summary.count;
+  void summary.count;
   // @ts-expect-error path parameter required
   await contractRequest("/products/{id}/price-history", "get", {});
   // @ts-expect-error unsupported method

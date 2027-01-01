@@ -1215,7 +1215,7 @@ Generate frontend declarations for paths, operations and components from the com
 Bind methods, path parameters, queries, request and response types to the generated definitions. Reuse existing auth, request, cache and error handling.
 - Acceptance requires real consumers for reads and writes, positive and negative compile tests, URL and body tests, and safe separation of non-JSON endpoints.
 
-### [ ] API-05 — Request and response conventions (P0)
+### [x] API-05 — Request and response conventions (P0)
 Document body, query, success, list, nullability, errors, cookie and cache conventions. Migrate representative callers and replace duplicate models.
 - Acceptance requires backward-compatible wire behavior, shared error schema, tested consumer examples, before/after counts, verify, OpenAPI check and green CI.
 

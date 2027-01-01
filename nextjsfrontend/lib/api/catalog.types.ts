@@ -1,4 +1,7 @@
-import type { AuthResponse } from "../auth";
+import type { operations } from "../../contracts/storepilot";
+import type { JsonResult } from "./contract-client";
+import type { components } from "../../contracts/storepilot";
+
 export type Store = {
   id: string;
   name: string;
@@ -60,30 +63,9 @@ export type Product = {
   createdAt: string;
 };
 
-export type ImportProductRowInput = {
-  barcode?: string;
-  sku: string;
-  name: string;
-  price: number;
-  cost?: number;
-  categoryName?: string;
-  openingStock?: number;
-};
-
-export type ImportProductsInput = {
-  storeId: string;
-  branchId?: string;
-  dryRun?: boolean;
-  rows: ImportProductRowInput[];
-};
-
-export type ImportProductsResult = {
-  dryRun: boolean;
-  validCount: number;
-  errorCount: number;
-  createdCount: number;
-  errors: Array<{ row: number; sku: string; message: string }>;
-};
+export type ImportProductRowInput = components["schemas"]["ImportProductRowDto"];
+export type ImportProductsInput = components["schemas"]["ImportProductsDto"];
+export type ImportProductsResult = JsonResult<operations["ProductsController_importCatalog"]>;
 
 export type CreateProductInput = {
   name: string;
@@ -140,14 +122,4 @@ export type SellableProduct = {
   quantity: number | null;
 };
 
-export type ProductPriceHistoryEntry = {
-  id: string;
-  productId: string;
-  oldPrice: string;
-  newPrice: string;
-  oldCost: string;
-  newCost: string;
-  reason: string | null;
-  createdAt: string;
-  actor: AuthResponse["user"] | null;
-};
+export type ProductPriceHistoryEntry = JsonResult<operations["ProductsController_priceHistory"]>[number];
