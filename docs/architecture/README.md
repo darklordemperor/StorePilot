@@ -152,3 +152,23 @@ This separate test order shows the full-refund confirmation before submission. C
 For an API failure, inspect the first failing step and the [contract gate](../api-onboarding.md). For a browser failure, inspect the Playwright artifact. If an upstream job fails, downstream jobs can be skipped. A skipped recovery drill gives no recovery evidence.
 
 **Evidence:** [Run 46](https://github.com/darklordemperor/StorePilot/actions/runs/53124265952) is the source of the gallery. Its application and browser suite are the baseline for this guide.
+
+## DOC-10 · Observability
+
+[![Prometheus collects metrics, Alloy sends Docker logs to Loki, and the OpenTelemetry collector sends sampled traces to Tempo](observability.svg)](observability.svg)
+
+**A manager reports a slow sale.** Record the affected time range and the response's X-Request-Id. Keep X-Error-Id for a failed request and X-Trace-Id when available. These identify different records. Do not paste the Authorization header, cookies or a customer payload.
+
+1. **Measure the impact.** In Grafana, check [Prometheus targets](../../monitoring/prometheus.yml). The Docker API uses port 3001, the worker uses 3002 and the backup exporter uses 9102. Missing samples can indicate a target problem.
+2. **Find the request.** Narrow Loki by service and project, then search the time window for the request ID. [Alloy](../../monitoring/alloy-config.alloy) collects containers labeled `storepilot.logs=true`. Check the [request logger](../../nestbackend/src/common/middleware/request-logger.middleware.ts) for the fields attached to the request.
+3. **Locate the delay.** Look up an available trace in Tempo. The [tracing configuration](../../nestbackend/src/metrics/tracing.ts) reads OTEL_EXPORTER_OTLP_TRACES_ENDPOINT and TRACE_SAMPLE_RATIO. The [collector](../../monitoring/collector.yml) receives OTLP HTTP on 4318 and exports to Tempo on 4317. A missing trace can reflect sampling.
+4. **Verify recovery.** Compare the same route and time window after the fix. Inspect queue age if checkout succeeded but downstream work has not completed.
+
+| Alert from the [rule file](../../monitoring/prometheus-alerts.yml) | Trigger | Sustained for |
+| --- | --- | --- |
+| StorePilotAccessDeniedBurst | At least 20 responses with 401 or 403 in five minutes | 1 minute |
+| StorePilotHighP95Latency | Five-minute aggregate HTTP P95 above one second | 3 minutes |
+| StorePilotJobQueueStuck | Oldest waiting time above 300 seconds | 2 minutes |
+| StorePilotJobQueueGrowing | Queue depth above 100 | 10 minutes |
+
+The application activity history shows business actions. Use telemetry to diagnose network and processing delays. The performance experiment below uses a different threshold from the operational latency alert.

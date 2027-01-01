@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-10 · How to investigate a slow request</title>
+<desc id="desc">Metrics flow to Prometheus, Docker logs through Alloy to Loki and sampled traces through the OpenTelemetry collector to Tempo. Grafana queries these stores.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">How to investigate a slow request</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–10</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">Start in Grafana with the time window and service. Prometheus also sends firing alerts to Alertmanager.</text>
+<text x="38" y="145" fill="#456077" font-size="15" font-weight="700" text-anchor="start">SIGNAL</text>
+<text x="308" y="145" fill="#456077" font-size="15" font-weight="700" text-anchor="start">COLLECTION</text>
+<text x="579" y="145" fill="#456077" font-size="15" font-weight="700" text-anchor="start">STORAGE</text>
+<text x="850" y="145" fill="#456077" font-size="15" font-weight="700" text-anchor="start">QUESTION</text>
+<rect x="38" y="171" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="51" y="210" fill="#2354a4" font-size="18" font-weight="700" text-anchor="start">Metrics</text>
+<text x="51" y="244" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">API, worker, backup</text>
+<path d="M271 223h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="308" y="171" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="321" y="210" fill="#2354a4" font-size="18" font-weight="700" text-anchor="start">Scrape targets</text>
+<text x="321" y="244" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Prometheus jobs</text>
+<path d="M541 223h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="579" y="171" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="592" y="210" fill="#2354a4" font-size="18" font-weight="700" text-anchor="start">Prometheus</text>
+<text x="592" y="244" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Rates and quantiles</text>
+<path d="M812 223h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<rect x="850" y="171" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="863" y="210" fill="#2354a4" font-size="18" font-weight="700" text-anchor="start">How widespread?</text>
+<text x="863" y="244" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Compare P95 and 5xx.</text>
+<rect x="38" y="308" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="51" y="347" fill="#006e64" font-size="18" font-weight="700" text-anchor="start">Logs</text>
+<text x="51" y="381" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Labeled containers</text>
+<path d="M271 360h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="308" y="308" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="321" y="347" fill="#006e64" font-size="18" font-weight="700" text-anchor="start">Grafana Alloy</text>
+<text x="321" y="381" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Docker discovery</text>
+<path d="M541 360h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="579" y="308" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="592" y="347" fill="#006e64" font-size="18" font-weight="700" text-anchor="start">Loki</text>
+<text x="592" y="381" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Service and project</text>
+<path d="M812 360h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<rect x="850" y="308" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="863" y="347" fill="#006e64" font-size="18" font-weight="700" text-anchor="start">Which request?</text>
+<text x="863" y="381" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Filter by ID and time.</text>
+<rect x="38" y="445" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="51" y="484" fill="#a14421" font-size="18" font-weight="700" text-anchor="start">Traces</text>
+<text x="51" y="518" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Sampled API spans</text>
+<path d="M271 497h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="308" y="445" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="321" y="484" fill="#a14421" font-size="18" font-weight="700" text-anchor="start">OTel Collector</text>
+<text x="321" y="518" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">OTLP over HTTP</text>
+<path d="M541 497h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="579" y="445" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="592" y="484" fill="#a14421" font-size="18" font-weight="700" text-anchor="start">Tempo</text>
+<text x="592" y="518" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Trace and span IDs</text>
+<path d="M812 497h34" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<rect x="850" y="445" width="232" height="104" rx="10" fill="#ffffff" stroke="#c6d4df"/>
+<text x="863" y="484" fill="#a14421" font-size="18" font-weight="700" text-anchor="start">Where was time spent?</text>
+<text x="863" y="518" fill="#132e47" font-size="16" font-weight="400" text-anchor="start">Inspect slow spans.</text>
+</g>
+</svg>
