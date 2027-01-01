@@ -1252,3 +1252,4 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-01 [System architecture](docs/architecture/system-map.svg) — distinguish direct HTTP, optional proxy and worker routes, Redis and PostgreSQL.
 - [x] DOC-02 [Frontend architecture](docs/architecture/frontend.svg) — trace lookup loading, cache reuse, mutation and refresh.
 - [x] DOC-03 [Backend architecture](docs/architecture/sale-transaction.svg) — locate scope checks, replay handling, transaction boundaries and post-commit events.
+- [x] DOC-04 [Database relationships](docs/architecture/model-index.md) — show core order and stock relationships and index all Prisma keys and owning relations.

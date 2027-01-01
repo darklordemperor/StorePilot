@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-04 · Where stock and order lines meet</title>
+<desc id="desc">Each stock row belongs to a branch and a product. A sales order has lines that reference products. Stock movements record changes to a balance.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">Where stock and order lines meet</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–04</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">A product can appear in many branches. The productId and branchId pair uniquely identifies one stock balance.</text>
+<text x="38" y="141" fill="#456077" font-size="16" font-weight="600" text-anchor="start">SELECTED RELATIONS    /    Arrows run from one parent to zero or more child rows.</text>
+<rect x="38" y="166" width="284" height="155" rx="10" fill="#ffffff" stroke="#c5d4df"/>
+<rect x="38" y="166" width="284" height="45" rx="9" fill="#2354a4" stroke="none"/>
+<rect x="38" y="200" width="284" height="11" rx="0" fill="#2354a4" stroke="none"/>
+<text x="54" y="196" fill="#ffffff" font-size="20" font-weight="700" text-anchor="start">Branch</text>
+<text x="54" y="238" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">PK</text>
+<text x="117" y="238" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">id</text>
+<text x="54" y="269" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">FK</text>
+<text x="117" y="269" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">storeId</text>
+<text x="117" y="300" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">name</text>
+<rect x="418" y="166" width="284" height="155" rx="10" fill="#ffffff" stroke="#c5d4df"/>
+<rect x="418" y="166" width="284" height="45" rx="9" fill="#006e64" stroke="none"/>
+<rect x="418" y="200" width="284" height="11" rx="0" fill="#006e64" stroke="none"/>
+<text x="434" y="196" fill="#ffffff" font-size="20" font-weight="700" text-anchor="start">InventoryStock</text>
+<text x="434" y="238" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">PK</text>
+<text x="497" y="238" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">id</text>
+<text x="434" y="269" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">FK ×2</text>
+<text x="497" y="269" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">productId, branchId</text>
+<text x="497" y="300" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">quantity</text>
+<rect x="798" y="166" width="284" height="155" rx="10" fill="#ffffff" stroke="#c5d4df"/>
+<rect x="798" y="166" width="284" height="45" rx="9" fill="#2354a4" stroke="none"/>
+<rect x="798" y="200" width="284" height="11" rx="0" fill="#2354a4" stroke="none"/>
+<text x="814" y="196" fill="#ffffff" font-size="20" font-weight="700" text-anchor="start">Product</text>
+<text x="814" y="238" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">PK</text>
+<text x="877" y="238" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">id</text>
+<text x="814" y="269" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">FK</text>
+<text x="877" y="269" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">storeId</text>
+<text x="877" y="300" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">sku, price</text>
+<rect x="38" y="407" width="284" height="155" rx="10" fill="#ffffff" stroke="#c5d4df"/>
+<rect x="38" y="407" width="284" height="45" rx="9" fill="#2354a4" stroke="none"/>
+<rect x="38" y="441" width="284" height="11" rx="0" fill="#2354a4" stroke="none"/>
+<text x="54" y="437" fill="#ffffff" font-size="20" font-weight="700" text-anchor="start">SalesOrder</text>
+<text x="54" y="479" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">PK</text>
+<text x="117" y="479" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">id</text>
+<text x="54" y="510" fill="#2354a4" font-size="14" font-weight="700" text-anchor="start">FK</text>
+<text x="117" y="510" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">branchId, storeId</text>
+<text x="117" y="541" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">status, totalAmount</text>
+<rect x="418" y="407" width="284" height="155" rx="10" fill="#ffffff" stroke="#c5d4df"/>
+<rect x="418" y="407" width="284" height="45" rx="9" fill="#006e64" stroke="none"/>
+<rect x="418" y="441" width="284" height="11" rx="0" fill="#006e64" stroke="none"/>
+<text x="434" y="437" fill="#ffffff" font-size="20" font-weight="700" text-anchor="start">SalesOrderItem</text>
+<text x="434" y="479" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">PK</text>
+<text x="497" y="479" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">id</text>
+<text x="434" y="510" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">FK</text>
+<text x="497" y="510" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">salesOrderId</text>
+<text x="434" y="541" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">FK</text>
+<text x="497" y="541" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">productId</text>
+<rect x="798" y="407" width="284" height="155" rx="10" fill="#ffffff" stroke="#c5d4df"/>
+<rect x="798" y="407" width="284" height="45" rx="9" fill="#006e64" stroke="none"/>
+<rect x="798" y="441" width="284" height="11" rx="0" fill="#006e64" stroke="none"/>
+<text x="814" y="437" fill="#ffffff" font-size="20" font-weight="700" text-anchor="start">StockMovement</text>
+<text x="814" y="479" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">PK</text>
+<text x="877" y="479" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">id</text>
+<text x="814" y="510" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">FK ×2</text>
+<text x="877" y="510" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">productId, branchId</text>
+<text x="814" y="541" fill="#006e64" font-size="14" font-weight="700" text-anchor="start">FK ?</text>
+<text x="877" y="541" fill="#132e47" font-size="17" font-weight="400" text-anchor="start">salesOrderId</text>
+<path d="M323 242H415" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M797 242H705" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M180 322V404" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M323 482H415" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M940 322V404" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+<path d="M845 322V364H560V404" fill="none" stroke="#546f85" stroke-width="2" marker-end="url(#tip)"/>
+
+</g>
+</svg>

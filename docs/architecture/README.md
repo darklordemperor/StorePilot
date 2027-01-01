@@ -37,3 +37,25 @@ The [controller](../../nestbackend/src/sales-orders/sales-orders.controller.ts) 
 | Matching retry | The original sale is returned. Fulfillment and the completion event do not repeat. Reusing a key for a different request can raise a conflict. |
 
 The completion event follows commit for a new, completed order outside replay. For an event delivery problem, verify the durable order first, then follow [event delivery](../concepts/events.md).
+
+## DOC-04 · Database relationships
+
+[![One branch and one product identify a balance. An order line connects an order to a product. Movements record changes.](stock-er.svg)](stock-er.svg)
+
+The diagram shows selected edges. **PK** identifies a row, **FK** points to a parent and **?** means optional. The [full relationship index](model-index.md) covers 59 models and 105 owning relations from [schema.prisma](../../nestbackend/prisma/schema.prisma).
+
+For example, a branch starts with eight units and completes a sale of two ordinary units. The balance becomes six. To explain why, find the order lines by `salesOrderId`, then inspect movements for that order, product and branch. The current balance alone cannot identify the sale. A return adds a new movement and preserves the original history.
+
+```mermaid
+erDiagram
+  Store ||--o{ Branch : operates
+  Store ||--o{ Product : lists
+  Branch ||--o{ InventoryStock : holds
+  Product ||--o{ InventoryStock : identifies
+  Branch ||--o{ SalesOrder : fulfills
+  SalesOrder ||--o{ SalesOrderItem : contains
+  Product ||--o{ SalesOrderItem : describes
+  SalesOrder |o--o{ StockMovement : explains
+  Branch ||--o{ StockMovement : records
+  Product ||--o{ StockMovement : affects
+```
