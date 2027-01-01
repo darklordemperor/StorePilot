@@ -11,6 +11,20 @@ const routes = new Set([
   ),
 ]);
 
+function assertSampleValue(
+  value: unknown,
+  name: unknown,
+): asserts value is number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > 120000 ||
+    (name === 'exception' && value !== 1)
+  )
+    throw new BadRequestException();
+}
+
 export class BrowserMetrics {
   private readonly samples: Histogram<'route' | 'device' | 'name'>;
   constructor(registry: Registry) {
@@ -31,6 +45,7 @@ export class BrowserMetrics {
     if (!body || typeof body !== 'object' || Object.keys(body).length !== 4)
       throw new BadRequestException();
     const { name, value, route, device } = body as Record<string, unknown>;
+    assertSampleValue(value, name);
     if (
       typeof name !== 'string' ||
       !['LCP', 'INP', 'CLS', 'navigation', 'exception', 'fetch'].includes(
@@ -39,12 +54,7 @@ export class BrowserMetrics {
       typeof route !== 'string' ||
       !routes.has(route) ||
       typeof device !== 'string' ||
-      !['mobile', 'desktop'].includes(device) ||
-      typeof value !== 'number' ||
-      !Number.isFinite(value) ||
-      value < 0 ||
-      value > 120000 ||
-      (name === 'exception' && value !== 1)
+      !['mobile', 'desktop'].includes(device)
     )
       throw new BadRequestException();
     this.samples.observe({ name, route, device }, value);

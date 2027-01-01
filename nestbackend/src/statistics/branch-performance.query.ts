@@ -1,3 +1,4 @@
+import { sqltag as sql } from '@prisma/client/runtime/client';
 import type { StockMovementReason } from '../generated/prisma/enums';
 import type { PrismaService } from '../prisma/prisma.service';
 
@@ -31,26 +32,7 @@ type BranchPerformanceRow = {
   unknownStockProducts: number;
 };
 
-export async function readBranchPerformance(
-  db: PrismaService,
-  storeId: string | null,
-  start: Date,
-  end: Date,
-) {
-  // This report's large estimated cost triggers expensive JIT compilation.
-  // Scope the setting to this one transaction, never the pooled session.
-  const [, branches] = await db.$transaction([
-    db.$executeRaw`SET LOCAL jit = off`,
-    db.$queryRaw<BranchPerformanceRow[]>`
-    WITH bounds AS (
-      SELECT ${start.toISOString()}::timestamptz AS "start", ${end.toISOString()}::timestamptz AS "end",
-        ${start.toISOString()}::timestamptz AT TIME ZONE 'UTC' AS "startUtc",
-        ${end.toISOString()}::timestamptz AT TIME ZONE 'UTC' AS "endUtc"
-    ), branches AS (
-      SELECT b."id", b."name", b."archivedAt", s."name" AS "storeName"
-      FROM "Branch" b JOIN "Store" s ON s."id" = b."storeId"
-      WHERE ${storeId}::text IS NULL OR b."storeId" = ${storeId}::text
-    ), touched AS (
+const salesCtes = sql`touched AS (
       -- Older drafts can complete in this window. Include both their sale
       -- movements and later refunds before looking up each full history.
       SELECT m."salesOrderId" FROM branches b CROSS JOIN bounds
@@ -99,7 +81,9 @@ export async function readBranchPerformance(
       FROM orders CROSS JOIN bounds
       WHERE "status" = 'CANCELLED' AND COALESCE("reversedAt", "updatedAt") >= bounds."startUtc"
         AND COALESCE("reversedAt", "updatedAt") < bounds."endUtc" GROUP BY "branchId"
-    ), activity AS (
+)`;
+
+const stockCtes = sql`activity AS (
       SELECT m."branchId", m."productId",
         BOOL_OR(m."createdAt" < bounds."endUtc") AS "recordedBeforeEnd",
         BOOL_OR(m."createdAt" >= bounds."endUtc" AND m."type" = 'ADJUSTMENT') AS "resetAfterEnd",
@@ -139,7 +123,29 @@ export async function readBranchPerformance(
       SELECT "branchId", COALESCE(SUM(quantity) FILTER (WHERE quantity >= 0), 0)::double precision AS units,
         COUNT(*) FILTER (WHERE quantity IS NULL OR quantity < 0)::integer AS unknown
       FROM historical_balances GROUP BY "branchId"
-    ), cogs AS (
+)`;
+
+export async function readBranchPerformance(
+  db: PrismaService,
+  storeId: string | null,
+  start: Date,
+  end: Date,
+) {
+  // This report's large estimated cost triggers expensive JIT compilation.
+  // Scope the setting to this one transaction, never the pooled session.
+  const [, branches] = await db.$transaction([
+    db.$executeRaw`SET LOCAL jit = off`,
+    db.$queryRaw<BranchPerformanceRow[]>`
+    WITH bounds AS (
+      SELECT ${start.toISOString()}::timestamptz AS "start", ${end.toISOString()}::timestamptz AS "end",
+        ${start.toISOString()}::timestamptz AT TIME ZONE 'UTC' AS "startUtc",
+        ${end.toISOString()}::timestamptz AT TIME ZONE 'UTC' AS "endUtc"
+    ), branches AS (
+      SELECT b."id", b."name", b."archivedAt", s."name" AS "storeName"
+      FROM "Branch" b JOIN "Store" s ON s."id" = b."storeId"
+      WHERE ${storeId}::text IS NULL OR b."storeId" = ${storeId}::text
+    ), ${salesCtes}, ${stockCtes}
+    , cogs AS (
       SELECT o."branchId",
         COALESCE(SUM(GREATEST(i."quantity" - i."refundedQuantity", 0) * COALESCE(i."unitCost", 0)), 0) AS amount
       FROM orders o

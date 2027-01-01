@@ -1,3 +1,4 @@
+import { violations } from './backend-budgets.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measure, summarize } from './backend-readability.mjs';
@@ -26,4 +27,24 @@ test('report caps ranking, counts non-default cases and rejects invalid source',
   assert.equal(file.functions[0].complexity, 2);
   assert.equal(summarize(Array(25).fill(file)).top.length, 20);
   assert.throws(() => measure({ path: 'x.ts', text: 'const = ;' }), /Invalid TypeScript/);
+});
+
+test('rejects missing sources and each budget regression independently', () => {
+  assert.ok(violations([]).length);
+  const file = { path: 'edge.ts', lines: 500, any: 0,
+    classes: [{ name: 'Store', parameters: 5 }],
+    functions: [{ name: '(callback)', start: 2, lines: 100, complexity: 15, nesting: 4 }] };
+  assert.deepEqual(violations([file]), []);
+  for (const [target, metric] of [[file, 'lines'], [file, 'any'], [file.classes[0], 'parameters'],
+    ...['lines', 'complexity', 'nesting'].map(key => [file.functions[0], key])]) {
+    target[metric]++;
+    assert.equal(violations([file]).length, 1, metric);
+    target[metric]--;
+  }
+});
+
+test('reports a deeply nested callback even when the outer method passes', () => {
+  const sample = 'rows.map(row => { if(row) if(a) if(b) if(c) if(d) save(); });';
+  const file = measure({ path: 'sample.ts', text: sample });
+  assert.match(violations([file])[0], /sample.ts:1 .* nesting/);
 });

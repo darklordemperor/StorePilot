@@ -12,6 +12,39 @@ import type { UpdateDraftItemsDto } from './dto/update-draft-items.dto';
 import { lockSalesOrder } from './lock-sales-order';
 import { orderDetailInclude } from './sale-selects';
 
+async function newLinePrices(
+  tx: Prisma.TransactionClient,
+  dto: UpdateDraftItemsDto,
+  storeId: string,
+) {
+  const newProductIds = [
+    ...new Set(
+      dto.items.filter((item) => !item.id).map((item) => item.productId),
+    ),
+  ];
+  const products = newProductIds.length
+    ? await tx.product.findMany({
+        where: {
+          id: { in: newProductIds },
+          storeId,
+          isActive: true,
+          archivedAt: null,
+        },
+        select: { id: true, price: true, cost: true },
+      })
+    : [];
+  const prices = new Map(
+    products.map((product) => [product.id, product.price]),
+  );
+  const costs = new Map(products.map((product) => [product.id, product.cost]));
+  if (prices.size !== newProductIds.length) {
+    throw new BadRequestException(
+      'New draft items must be active products from the order’s store',
+    );
+  }
+  return { prices, costs };
+}
+
 export async function editSaleDraft(
   tx: Prisma.TransactionClient,
   id: string,
@@ -59,31 +92,7 @@ export async function editSaleDraft(
     throw new ForbiddenException('Only owners can remove saved draft items');
   }
 
-  const newProductIds = [
-    ...new Set(
-      dto.items.filter((item) => !item.id).map((item) => item.productId),
-    ),
-  ];
-  const products = newProductIds.length
-    ? await tx.product.findMany({
-        where: {
-          id: { in: newProductIds },
-          storeId: order.storeId,
-          isActive: true,
-          archivedAt: null,
-        },
-        select: { id: true, price: true, cost: true },
-      })
-    : [];
-  const prices = new Map(
-    products.map((product) => [product.id, product.price]),
-  );
-  const costs = new Map(products.map((product) => [product.id, product.cost]));
-  if (prices.size !== newProductIds.length) {
-    throw new BadRequestException(
-      'New draft items must be active products from the order’s store',
-    );
-  }
+  const { prices, costs } = await newLinePrices(tx, dto, order.storeId);
 
   const update: Prisma.SalesOrderItemUpdateWithWhereUniqueWithoutSalesOrderInput[] =
     [];

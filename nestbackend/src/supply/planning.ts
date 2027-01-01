@@ -40,6 +40,19 @@ export function lot(
   return { eoq, quantity: quantity <= 2147483647 ? quantity : 0 };
 }
 
+function deliveryAtRisk(
+  flow: Flow | undefined,
+  quantity: number,
+  dailyMean: number,
+  end: Date,
+) {
+  if (!flow?.ordered) return false;
+  if (flow.late > 0) return true;
+  if (!flow.eta) return false;
+  const days = Math.max(0, (flow.eta.getTime() - end.getTime()) / 86400000);
+  return quantity - (flow.outbound ?? 0) < dailyMean * days;
+}
+
 function analyze(row: Level, ctx: Inputs, donor?: Level) {
   const { window: w, query: q, sources, flows } = ctx;
   const {
@@ -95,13 +108,7 @@ function analyze(row: Level, ctx: Inputs, donor?: Level) {
   const projectedArrival = new Date(
     w.end.getTime() + policy.leadDays * 86400000,
   ).toISOString();
-  const atRisk =
-    !!flow?.ordered &&
-    (flow.late > 0 ||
-      (!!flow.eta &&
-        row.quantity - (flow.outbound ?? 0) <
-          policy.dailyMean *
-            Math.max(0, (flow.eta.getTime() - w.end.getTime()) / 86400000)));
+  const atRisk = deliveryAtRisk(flow, row.quantity, policy.dailyMean, w.end);
   return {
     productId: row.productId,
     sku: row.sku,

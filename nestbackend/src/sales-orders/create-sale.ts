@@ -100,20 +100,10 @@ async function loadSaleProducts(
   return new Map(products.map((product) => [product.id, product]));
 }
 
-export async function insertSale(
-  tx: Prisma.TransactionClient,
+function priceItems(
   dto: CreateSalesOrderDto,
-  userId: string,
-  requestHash?: string,
+  productById: Awaited<ReturnType<typeof loadSaleProducts>>,
 ) {
-  await validateSaleParties(tx, dto);
-  const productById = await loadSaleProducts(tx, dto);
-  const status = dto.status ?? SalesOrderStatus.COMPLETED;
-  const completedAt =
-    status === SalesOrderStatus.COMPLETED
-      ? await joinCashShift(tx, dto.branchId)
-      : undefined;
-
   const items = dto.items.map((item) => {
     const product = productById.get(item.productId)!;
     const unitPrice = item.unitPrice ?? Number(product.price);
@@ -135,6 +125,24 @@ export async function insertSale(
   const subtotal = items
     .reduce((total, item) => total.plus(item.lineTotal), new Decimal(0))
     .toNumber();
+  return { items, subtotal };
+}
+
+export async function insertSale(
+  tx: Prisma.TransactionClient,
+  dto: CreateSalesOrderDto,
+  userId: string,
+  requestHash?: string,
+) {
+  await validateSaleParties(tx, dto);
+  const productById = await loadSaleProducts(tx, dto);
+  const status = dto.status ?? SalesOrderStatus.COMPLETED;
+  const completedAt =
+    status === SalesOrderStatus.COMPLETED
+      ? await joinCashShift(tx, dto.branchId)
+      : undefined;
+
+  const { items, subtotal } = priceItems(dto, productById);
 
   const {
     totals,

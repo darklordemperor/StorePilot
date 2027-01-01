@@ -13,7 +13,7 @@
     "dev:backend": "npm --workspace nestbackend run start:dev",
     "build": "npm --workspace nextjsfrontend run build && npm --workspace nestbackend run build",
     "lint": "npm --workspace nextjsfrontend run lint && npm --workspace nestbackend run lint",
-    "lint:cpd": "npx --yes jscpd --min-lines 10 --min-tokens 70 --threshold 3 --ignore \"**/generated/**,**/*.spec.ts,**/*.test.*,**/node_modules/**,**/.next/**,**/dist/**\" nestbackend/src nextjsfrontend/app nextjsfrontend/components nextjsfrontend/lib",
+    "lint:cpd": "npx --yes jscpd --min-lines 10 --min-tokens 70 --threshold 0.5 --ignore \"**/generated/**,**/*.spec.ts,**/*.test.*,**/node_modules/**,**/.next/**,**/dist/**\" nestbackend/src nextjsfrontend/app nextjsfrontend/components nextjsfrontend/lib",
     "typecheck": "npm --workspace nestbackend run typecheck",
     "test": "npm --workspace nestbackend run test -- --runInBand",
     "test:frontend": "node --experimental-strip-types --test --test-concurrency=1 nextjsfrontend/test/frontend-data.test.mjs nextjsfrontend/test/frontend-utilities.test.mjs nextjsfrontend/test/frontend-workflows.test.mjs",
@@ -40,7 +40,8 @@
     "quality:frontend": "node --test --test-concurrency=1 scripts/frontend-size-policy.test.mjs && node scripts/frontend-readability.mjs --check",
     "quality:backend:cpd": "npx --yes jscpd --min-lines 10 --min-tokens 70 --ignore \"**/generated/**,**/*.spec.ts,**/*.test.*,**/node_modules/**\" --reporters json,console --output output/beq nestbackend/src",
     "quality:backend": "npm run quality:backend:cpd && npm --workspace nestbackend run test:cov -- --runInBand --coverageReporters=text-summary --coverageReporters=json-summary && node scripts/backend-readability.mjs",
-    "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs scripts/backend-readability.test.mjs && node scripts/check-boundaries.mjs",
+    "quality:budgets": "node scripts/backend-budgets.mjs",
+    "quality:boundaries": "node --test --test-concurrency=1 scripts/check-boundaries.test.mjs scripts/backend-readability.test.mjs && node scripts/check-boundaries.mjs && npm run quality:budgets",
     "quality:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-lines=90 --test-coverage-functions=90 --test-coverage-branches=90 --test-coverage-exclude=\"**/*.test.mjs\" --test --test-concurrency=1 nextjsfrontend/test/quality.test.mjs",
     "quality:mutations": "node scripts/quality-mutations.mjs && node scripts/backend-mutations.mjs",
     "quality:check": "npm run quality:boundaries && npm run quality:coverage && npm run quality:mutations && npm audit --omit=dev --audit-level=high && npm --prefix nestbackend audit --workspaces=false --omit=dev --audit-level=high"

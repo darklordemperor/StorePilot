@@ -58,6 +58,16 @@ export function shiftOrdersWhere(
 
 const zero = new Decimal(0);
 
+function paymentsByMethod(order: ShiftOrder, total: Decimal) {
+  const paid = new Map<PaymentMethod, Decimal>();
+  for (const { method, amount } of order.payments.length
+    ? order.payments
+    : [{ method: order.paymentMethod, amount: total }]) {
+    paid.set(method, (paid.get(method) ?? zero).add(amount));
+  }
+  return paid;
+}
+
 /**
  * Sales, refunds and cancellations count in the shift in which they happened.
  * Money goes back in cash first, as far as the customer paid in cash.
@@ -89,12 +99,7 @@ export function calculateShiftTotals(
     // A sale made and cancelled in the same shift is as if it never happened.
     const isReported = !(isSale && isCancelled);
 
-    const paid = new Map<PaymentMethod, Decimal>();
-    for (const { method, amount } of order.payments.length
-      ? order.payments
-      : [{ method: order.paymentMethod, amount: total }]) {
-      paid.set(method, (paid.get(method) ?? zero).add(amount));
-    }
+    const paid = paymentsByMethod(order, total);
     if (isSale) {
       for (const [method, amount] of paid) {
         byMethod[method] = byMethod[method].add(amount);
@@ -143,10 +148,11 @@ export function calculateShiftTotals(
       unrefunded = unrefunded.sub(amount);
       if (!refund.toGiftCard) {
         giveBack(amount, 'CASH', 'GIFT_CARD', counts);
-      } else if (counts) {
-        byMethod.GIFT_CARD = byMethod.GIFT_CARD.sub(amount);
-        if (isReported) totalRefunds = totalRefunds.add(amount);
+        continue;
       }
+      if (!counts) continue;
+      byMethod.GIFT_CARD = byMethod.GIFT_CARD.sub(amount);
+      if (isReported) totalRefunds = totalRefunds.add(amount);
     }
     // Cancelling puts the gift card part back on the card first.
     if (isCancelled) giveBack(unrefunded, 'GIFT_CARD', null, true);

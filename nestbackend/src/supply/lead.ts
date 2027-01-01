@@ -17,6 +17,12 @@ export interface Source {
   history: Delivery[];
 }
 
+function deliveryRisk(score: number | null) {
+  if (score === null) return 'UNKNOWN';
+  if (score >= 95) return 'LOW';
+  return score >= 80 ? 'MEDIUM' : 'HIGH';
+}
+
 export function leadProfile(source: Source) {
   const completed = source.history
     .flatMap((x) => (x.complete === null ? [] : [x.complete]))
@@ -39,14 +45,7 @@ export function leadProfile(source: Source) {
   const score = evaluated.length
     ? round((onTime * 100) / evaluated.length)
     : null;
-  const risk =
-    score === null
-      ? 'UNKNOWN'
-      : score >= 95
-        ? 'LOW'
-        : score >= 80
-          ? 'MEDIUM'
-          : 'HIGH';
+  const risk = deliveryRisk(score);
   return {
     id: source.id,
     name: source.name,

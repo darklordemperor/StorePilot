@@ -205,36 +205,7 @@ export class SaleQueries {
     };
 
     async function* generateChunks(): AsyncGenerator<string> {
-      const timeZone = await resolveStoreTimezone(prisma, query.storeId);
-      const start = zonedDayStart(query.startDate, timeZone);
-      const end = zonedNextDayStart(query.endDate, timeZone);
-      const search = query.search?.trim();
-
-      const where: Prisma.SalesOrderWhereInput = {
-        storeId: query.storeId,
-        branchId: query.branchId,
-        status: query.status,
-        createdAt: { gte: start, lt: end },
-        ...(search
-          ? {
-              OR: [
-                { orderNumber: { contains: search, mode: 'insensitive' } },
-                ...(includeCustomer
-                  ? [
-                      {
-                        customer: {
-                          name: {
-                            contains: search,
-                            mode: 'insensitive' as const,
-                          },
-                        },
-                      },
-                    ]
-                  : []),
-              ],
-            }
-          : {}),
-      };
+      const where = await reportFilters(prisma, query, includeCustomer);
 
       yield '\uFEFF"Order Number","Status","Branch","Customer","Subtotal","Discount","Tax","Total Amount","Refunded Amount","Payment Method","Created At"\n';
 
@@ -297,4 +268,42 @@ export class SaleQueries {
 
     return Readable.from(generateChunks());
   }
+}
+
+async function reportFilters(
+  prisma: PrismaService,
+  query: SalesOrderReportQueryDto,
+  includeCustomer: boolean,
+) {
+  const timeZone = await resolveStoreTimezone(prisma, query.storeId);
+  const start = zonedDayStart(query.startDate, timeZone);
+  const end = zonedNextDayStart(query.endDate, timeZone);
+  const search = query.search?.trim();
+
+  const where: Prisma.SalesOrderWhereInput = {
+    storeId: query.storeId,
+    branchId: query.branchId,
+    status: query.status,
+    createdAt: { gte: start, lt: end },
+    ...(search
+      ? {
+          OR: [
+            { orderNumber: { contains: search, mode: 'insensitive' } },
+            ...(includeCustomer
+              ? [
+                  {
+                    customer: {
+                      name: {
+                        contains: search,
+                        mode: 'insensitive' as const,
+                      },
+                    },
+                  },
+                ]
+              : []),
+          ],
+        }
+      : {}),
+  };
+  return where;
 }

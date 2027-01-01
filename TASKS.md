@@ -1193,6 +1193,6 @@ Improve data builders, Prisma mocks, authentication fixtures, setup and arrange/
 
 ### Phase 4 — Long-term assurance
 
-### [ ] BEQ-15 — Maintainability CI gate and developer onboarding (P1, High)
+### [x] BEQ-15 — Maintainability CI gate and developer onboarding (P1, High)
 Compare BEQ-01 metrics and enforce complexity, dependency and size budgets with reviewed exceptions. Provide onboarding from DTO through tests and diagrams for sales, inventory and purchasing.
 - Acceptance requires reviewed before/after reports, regression fixtures, verify, API and browser journeys and green Actions on the latest SHA. Review targets are at most one file above 500 lines, two methods above 100, maximum method length 100, complexity 15 and nesting 4. Track whole-project duplication at or below 0.5%, preserve critical coverage and document any exceptions. No breaking contracts or business regressions.

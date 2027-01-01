@@ -376,14 +376,14 @@ With an authorized DATABASE_URL run `npm.cmd run finance:audit -- --store STORE_
 The [CI workflow](.github/workflows/ci.yml) runs on every push and pull request. It uses Node 22 and a disposable
 PostgreSQL 16 service. It installs dependencies from the root lockfile, applies the
 checked-in migrations, and runs `npm run verify`, backend coverage thresholds (`test:cov`),
-frontend LCOV coverage (`test:frontend:cov`), code duplication check (`lint:cpd` `< 3%`),
+frontend LCOV coverage (`test:frontend:cov`), code duplication check (`lint:cpd` at most 0.5%),
 the full PostgreSQL HTTP E2E suite, and Chromium browser scenarios for Owner, Manager, and Staff.
 A second job builds the Docker images, starts the backend until it is healthy, checks the
 monitoring configuration, and verifies recovery.
 
 After installation the verify job runs `npm.cmd run quality:check`. Run it locally with a current Node 22 LTS patch or Node 24 and npm registry access. Each step blocks on failure.
 
-- `quality:boundaries` checks TypeScript imports between application layers. Health and event-stream controllers use Prisma directly. The resource hook imports the auth provider. These exceptions are listed in [the checker](scripts/check-boundaries.mjs).
+- `quality:boundaries` checks TypeScript imports between application layers and runs `quality:budgets` for backend size, constructor parameters, complexity and nesting. `quality:mutations` runs the client and backend mutation checks serially. See [three backend walkthroughs](docs/backend-maintainability.md#backend-walkthroughs) for safe change paths. Health and event-stream controllers use Prisma directly. The resource hook imports the auth provider. These exceptions are listed in [the checker](scripts/check-boundaries.mjs).
 - `quality:coverage` requires 90% each for lines, branches and functions across the modules exercised by [the focused suite](nextjsfrontend/test/quality.test.mjs). This covers product updates, order lines, payments, authentication responses and API errors.
 - `quality:mutations` runs that suite against ten intentional changes in temporary copies, one at a time. Update the targeted expressions when those rules change.
 - Production audits check the workspace and the separate backend lockfile. High and critical findings fail the job. Keep Prisma pinned and review dependency overrides after every lockfile change.

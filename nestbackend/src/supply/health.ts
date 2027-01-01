@@ -61,6 +61,12 @@ export function history(row: Level, days: number) {
       closing.every((n) => n >= 0),
   };
 }
+function demandClass(available: boolean, days: number, cv: number | null) {
+  if (!available || days < 14 || cv === null) return null;
+  if (cv <= 0.5) return 'X';
+  return cv <= 1 ? 'Y' : 'Z';
+}
+
 export function health(row: Level, days: number, annualRate: number) {
   const { units, closing, valid } = history(row, days);
   const demand = stats(units);
@@ -93,14 +99,7 @@ export function health(row: Level, days: number, annualRate: number) {
       : null,
     carryingCost:
       available && new Decimal(row.cost).gt(0) ? carrying.toFixed(2) : null,
-    xyz:
-      !available || units.length < 14 || cv === null
-        ? null
-        : cv <= 0.5
-          ? 'X'
-          : cv <= 1
-            ? 'Y'
-            : 'Z',
+    xyz: demandClass(available, units.length, cv),
   };
 }
 

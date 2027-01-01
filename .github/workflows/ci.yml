@@ -89,8 +89,18 @@ jobs:
       - name: Run repository verification
         run: npm run verify
 
-      - name: Enforce backend test coverage thresholds
-        run: npm --workspace nestbackend run test:cov -- --runInBand --coverageReporters=text-summary
+      - name: Repeat critical backend suites with independent seeds
+        run: |
+          for seed in 11 12 13; do
+            npm --workspace nestbackend run test -- --runInBand --randomize --showSeed --seed="$seed" \
+              auth.service.spec sales-orders.service.spec purchase-orders.service.spec \
+              inventory-domain.service.spec amounts.spec transaction-retry.spec
+          done
+
+      - name: Enforce backend test coverage thresholds and report maintenance metrics
+        run: |
+          npm run quality:backend
+          cat output/beq/inventory.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate frontend unit test coverage (LCOV)
         run: npm run test:frontend:cov
@@ -124,6 +134,7 @@ jobs:
         with:
           name: coverage-lcov
           path: |
+            output/beq/inventory.md
             nestbackend/coverage/lcov.info
             nextjsfrontend/coverage/lcov.info
           if-no-files-found: ignore

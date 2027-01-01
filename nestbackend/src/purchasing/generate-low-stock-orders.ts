@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import { recordPurchaseActivity } from '../activity/record-activity';
 import { PrismaService } from '../prisma/prisma.service';
@@ -5,19 +6,24 @@ import { GenerateLowStockPosDto } from './dto/purchase-order.dto';
 import { purchaseSummaryInclude } from './purchase-queries';
 import { purchaseTotals } from './purchase-totals';
 
+async function activeBranch(tx: Prisma.TransactionClient, branchId: string) {
+  const branch = await tx.branch.findFirst({
+    where: { id: branchId, archivedAt: null },
+    select: { id: true, name: true, storeId: true },
+  });
+  if (!branch) {
+    throw new BadRequestException('Choose a non-archived branch');
+  }
+  return branch;
+}
+
 export async function generateLowStockOrders(
   prisma: PrismaService,
   dto: GenerateLowStockPosDto,
   actorId: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    const branch = await tx.branch.findFirst({
-      where: { id: dto.branchId, archivedAt: null },
-      select: { id: true, name: true, storeId: true },
-    });
-    if (!branch) {
-      throw new BadRequestException('Choose a non-archived branch');
-    }
+    const branch = await activeBranch(tx, dto.branchId);
 
     const [stocks, rules] = await Promise.all([
       tx.inventoryStock.findMany({

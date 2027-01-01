@@ -3,11 +3,8 @@ import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { PurchaseDecimal } from './purchase-totals';
 
-export async function supplierScorecard(
-  prisma: PrismaService,
-  storeId?: string,
-) {
-  const orders = await prisma.purchaseOrder.findMany({
+function supplierOrders(prisma: PrismaService, storeId?: string) {
+  return prisma.purchaseOrder.findMany({
     where: storeId ? { branch: { storeId } } : undefined,
     include: {
       supplier: { select: { id: true, name: true, leadTimeDays: true } },
@@ -21,6 +18,13 @@ export async function supplierScorecard(
       },
     },
   });
+}
+
+export async function supplierScorecard(
+  prisma: PrismaService,
+  storeId?: string,
+) {
+  const orders = await supplierOrders(prisma, storeId);
 
   const grouped = new Map<
     string,

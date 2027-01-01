@@ -139,6 +139,22 @@ export function resolveUploadSubdir(subdir: string): string {
   );
 }
 
+function decodeImage(encoded: string, label: string) {
+  const approxBytes = Math.floor((encoded.replace(/=+$/, '').length * 3) / 4);
+  if (approxBytes > MAX_IMAGE_BYTES) {
+    throw new BadRequestException(`${label} must not exceed 2 MB`);
+  }
+
+  const buffer = Buffer.from(encoded, 'base64');
+  if (!buffer.length || buffer.toString('base64') !== encoded) {
+    throw new BadRequestException(label + ' must be valid base64');
+  }
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    throw new BadRequestException(`${label} must not exceed 2 MB`);
+  }
+  return buffer;
+}
+
 export async function validateAndStoreImage(options: {
   id: string;
   dataUrl: string;
@@ -162,20 +178,7 @@ export async function validateAndStoreImage(options: {
     return trimmed;
   }
 
-  const approxBytes = Math.floor(
-    (dataMatch[2].replace(/=+$/, '').length * 3) / 4,
-  );
-  if (approxBytes > MAX_IMAGE_BYTES) {
-    throw new BadRequestException(`${label} must not exceed 2 MB`);
-  }
-
-  const buffer = Buffer.from(dataMatch[2], 'base64');
-  if (!buffer.length || buffer.toString('base64') !== dataMatch[2]) {
-    throw new BadRequestException(label + ' must be valid base64');
-  }
-  if (buffer.length > MAX_IMAGE_BYTES) {
-    throw new BadRequestException(`${label} must not exceed 2 MB`);
-  }
+  const buffer = decodeImage(dataMatch[2], label);
 
   const input = sharp(buffer, {
     limitInputPixels: 24_000_000,
@@ -282,15 +285,22 @@ export async function deleteReplacedImage(options: {
 /** Recheck usage after a failed DB write, including an ambiguous commit. */
 export async function saveImageReference<T>(
   options: Parameters<typeof validateAndStoreImage>[0],
-  save: (url:string)=>Promise<T>,
-  countUses: (url:string)=>Promise<number>,
-):Promise<T>{
-  const url=await validateAndStoreImage(options);
+  save: (url: string) => Promise<T>,
+  countUses: (url: string) => Promise<number>,
+): Promise<T> {
+  const url = await validateAndStoreImage(options);
   try {
     return await save(url);
-  } catch(error) {
-    if(options.dataUrl.trim().startsWith('data:')){
-      await deleteReplacedImage({id:options.id,subdir:options.subdir,publicPrefix:options.publicPrefix,previousUrl:url,currentUrl:null,countUses});
+  } catch (error) {
+    if (options.dataUrl.trim().startsWith('data:')) {
+      await deleteReplacedImage({
+        id: options.id,
+        subdir: options.subdir,
+        publicPrefix: options.publicPrefix,
+        previousUrl: url,
+        currentUrl: null,
+        countUses,
+      });
     }
     throw error;
   }

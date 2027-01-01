@@ -324,3 +324,112 @@ quality:mutations now runs the original ten client mutations and three backend m
 | Sales then purchasing | 8 | 44.6% | 73.2% | 13.68 |
 | Mutations | 26 | 48.5% | 76.1% | 12.92 |
 | Three critical runs | 33 | 51.5% | 93.0% | 15.97 |
+
+### BEQ-15 Enforced budgets and onboarding
+
+The BEQ-01 report was informational. quality:boundaries now checks the dependency graph and runs scripts/backend-budgets.mjs over the entire backend source set. The checker compares the frozen [BEQ-01 baseline](beq-baseline.json) with the new inventory. A file over 500 lines, a function or callback over 100 lines, cyclomatic complexity over 15, control depth over 4, a constructor with more than five parameters, or an explicit any fails the check. There are no new size or complexity exemptions. Health readiness and event stream revalidation retain the two reviewed controller database exceptions in scripts/check-boundaries.mjs. common/amounts is an explicit cross-module surface.
+
+The gate initially failed at cash-shifts/shift-totals.ts with depth five. The refund loop now exits early for cash refunds and out-of-period card refunds. Separate helpers handle payment grouping, demand class, delivery risk, RUM value checks, cache gauges, gift card balances, decoding, branch validation, supplier reads, draft pricing and CSV filters. The branch SQL uses two parameterized CTE fragments in the same transaction and preserves local JIT scope. Negative checker tests cover missing sources, boundary values, each individual breach and nested callbacks. All 16 checker tests passed and 489 files had zero dependency violations.
+
+| Production measure | BEQ-01 e8f610e | BEQ-10 7dd033f | BEQ-15 |
+| --- | ---: | ---: | ---: |
+| Files / lines | 276 / 26,023 | 299 / 26,531 | 300 / 26,630 |
+| Files over 500 | 5 | 0 | 0 |
+| Named functions over 100 | 11 | 7 | 0 |
+| Complexity over 15 | 9 | 8 | 0 |
+| Nesting over 4 | 2 | 1 | 0 |
+| Constructors over 5 / explicit any | 0 / 0 | 0 / 0 | 0 / 0 |
+| Backend-only duplication | 0.78% | 0.77% | 0.76% |
+| Line / branch / function coverage | 88.02 / 80.87 / 86.70% | 88.19 / 81.22 / 87.08% | 88.98 / 81.52 / 87.45% |
+| Unit tests | 475 | 504 | 516 |
+
+The largest file is 438 lines. Among 1,648 functions the maximum length is 98, complexity 15 and nesting 3. The separate full-stack CPD command passed at 220 of 53,838 eligible lines (0.41%, unchanged at displayed precision). The CI threshold moved from 3% to 0.5%. The backend-only figure uses a different denominator and remains 199 duplicated lines. The additional helpers increase total source length.
+
+#### Verification
+
+The final tests check restricted and authorized CSV output, escaping, the cursor after a full 500-row page, and a fallback low-stock threshold with no early notification. The initial local coverage pass exposed small decreases in sales and inventory coverage. The following results sum covered and eligible counts by source folder, with each percentage truncated to two decimals. V8 and platform differences can affect these local results.
+
+| Module | Lines / functions / branches before | Lines / functions / branches after |
+| --- | --- | --- |
+| Auth | 89.83 / 83.67 / 79.05 | 89.83 / 83.67 / 79.11 |
+| Sales orders | 85.62 / 93.25 / 81.48 | 89.42 / 95.69 / 82.48 |
+| Inventory | 93.10 / 91.37 / 72.43 | 93.10 / 91.52 / 72.82 |
+| Purchasing | 96.60 / 84.61 / 83.06 | 96.63 / 85.18 / 83.33 |
+
+Local verify passed 108 backend suites, 50 frontend tests, lint, TypeScript, production builds and Compose validation. The isolated PostgreSQL run passed 118/118 across 13 suites. OpenAPI matched. The test cluster was shut down. The prior request logger warning and pg concurrency deprecation remain. Commands ran one at a time on one logical processor at below-normal priority. The watchdog sampled host totals once per second, waiting for 10 seconds below 45% CPU and above 12 GiB free before each job. Stop conditions were five consecutive samples at or above 85% CPU or under 8 GiB free.
+
+| Passing local step | Samples | Mean CPU | Peak CPU | Minimum free GiB |
+| --- | ---: | ---: | ---: | ---: |
+| Boundaries then CPD | 27 | 60.3% | 95.4% | 16.50 |
+| Final verify | 231 | 13.4% | 32.2% | 32.90 |
+| Final backend coverage | 117 | 15.8% | 34.5% | 35.76 |
+| PostgreSQL HTTP | 108 | 16.3% | 64.0% | 34.37 |
+| OpenAPI | 5 | 18.1% | 22.7% | 35.75 |
+
+The [branch workflow](https://github.com/darklordemperor/StorePilot/actions/workflows/ci.yml?query=branch%3Afeat%2Fphase8-operations-insights) runs the checks, three seeded critical passes and the API and browser journeys. The CI summary and coverage artifact now include the inventory. Match the run to the pushed commit when reviewing.
+
+## Backend walkthroughs
+
+Start with the DTO and controller. Check the role and tenant guard before changing a service. Keep amounts in Decimal, pass the transaction client through writes and leave error formatting to ApiExceptionFilter.
+
+### Sales
+
+```mermaid
+flowchart LR
+  A[CreateSalesOrderDto] --> B[SalesOrdersController]
+  B --> C[SalesOrdersService.create]
+  C --> D[mutation]
+  D --> E[insertSale]
+  E --> F[SaleFulfillment]
+  F --> G[InventoryDomainService]
+  G --> H[Commit]
+  H --> I[New completed sale notification]
+```
+
+Follow [the DTO](../nestbackend/src/sales-orders/dto/create-sales-order.dto.ts), [controller](../nestbackend/src/sales-orders/sales-orders.controller.ts), [line pricing](../nestbackend/src/sales-orders/create-sale.ts) and [transitions](../nestbackend/src/sales-orders/sale-transition.ts). For a pricing change exercise a saved draft and a new checkout. Confirm split payments still equal the total. Start with sale-totals and sale-transition specs, then run [the lifecycle journey](../nestbackend/test/sale-lifecycle.e2e-spec.ts). Check that an invalid transition changes neither ledger nor queued jobs.
+
+### Inventory
+
+```mermaid
+sequenceDiagram
+  participant C as InventoryController
+  participant S as InventoryService
+  participant D as InventoryDomainService
+  participant P as PostgreSQL
+  C->>S: Validated balance request
+  S->>P: Begin
+  S->>D: Supply transaction and actor
+  D->>P: Read and lock affected rows
+  D->>D: Check quantity and movement rules
+  D->>P: Update balance and append movement
+  S->>P: Commit or roll back together
+```
+
+Trace [UpdateInventoryStockDto](../nestbackend/src/inventory/dto/update-inventory-stock.dto.ts) through [the controller](../nestbackend/src/inventory/inventory.controller.ts) to [the service](../nestbackend/src/inventory/inventory.service.ts). An omitted quantity can take a read-only path. Keep writes in [the domain service](../nestbackend/src/inventory/inventory-domain.service.ts). Change [stock-rules.spec.ts](../nestbackend/src/inventory/stock-rules.spec.ts) first for pure validation. Verify final balances and exact movement counts under competing requests in [the concurrency suite](../nestbackend/test/stock-order-concurrency.e2e-spec.ts).
+
+### Purchasing
+
+```mermaid
+sequenceDiagram
+  participant C as PurchaseOrdersController
+  participant S as PurchaseOrdersService
+  participant R as receiveDelivery
+  participant P as PostgreSQL
+  C->>S: Receipt DTO, actor and optional key
+  S->>R: Call inside mutation
+  R->>P: Lock order and check prior receipt
+  alt Prior receipt
+    R-->>S: Read current order without a new movement
+  else New delivery
+    R->>P: Claim reference and persist lines
+    R->>P: Update weighted cost and receive via InventoryDomainService
+    R->>P: Update status and record activity
+  end
+  S->>P: Commit receipt and effects together
+```
+
+Follow [purchase DTOs](../nestbackend/src/purchasing/dto/purchase-order.dto.ts), [controller](../nestbackend/src/purchasing/purchasing.controller.ts), [service](../nestbackend/src/purchasing/purchase-orders.service.ts) and [delivery](../nestbackend/src/purchasing/receive-delivery.ts). Run purchase-rules and purchase-orders.service specs, then [mutation receipts](../nestbackend/test/mutation-receipts.e2e-spec.ts). Include partial, repeated and excessive quantities.
+
+### Running the checks
+
+Use the workspace Node version and pinned Prisma client described in the README. From the root run `npm.cmd run db:generate`, then `npm.cmd --workspace nestbackend run test -- sales-orders.service.spec --runInBand` (replace the pattern for other suites). For HTTP tests point both DATABASE_URL and STOREPILOT_TEST_DATABASE_URL at the same disposable migrated PostgreSQL database ending in _test. Run `npm.cmd --workspace nestbackend run test:e2e -- --runInBand sale-lifecycle`. Keep development data separate. Run `npm.cmd run quality:boundaries`, `npm.cmd run quality:mutations`, `npm.cmd run quality:backend`, `npm.cmd run lint:cpd` and `npm.cmd run verify` individually. After a DTO change rebuild and check OpenAPI. For integration changes check the branch workflow's PostgreSQL, browser and recovery jobs on the pushed SHA.

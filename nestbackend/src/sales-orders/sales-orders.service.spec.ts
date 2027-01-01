@@ -680,6 +680,77 @@ describe('SalesOrdersService', () => {
     );
   });
 
+  it.each([true, false])(
+    'restricts customer search and CSV output with includeCustomer=%s',
+    async (includeCustomer) => {
+      prisma.salesOrder.findMany.mockResolvedValueOnce([
+        {
+          id: 's1',
+          orderNumber: '=123',
+          status: 'COMPLETED',
+          branch: { name: 'Store' },
+          customer: { name: 'Tea "Club"' },
+          subtotal: 5,
+          discountAmount: 0,
+          taxAmount: 0,
+          totalAmount: 5,
+          refundedAmount: 0,
+          paymentMethod: 'CASH',
+          createdAt: new Date(0),
+        },
+      ]);
+      const stream = service.streamReportCsv(
+        { startDate: '2024-02-29', endDate: '2024-02-29', search: 'tea' },
+        includeCustomer,
+      );
+      let csv = '';
+      for await (const chunk of stream) csv += String(chunk);
+      const [args] = prisma.salesOrder.findMany.mock.calls[0] as [
+        {
+          select: { customer: unknown };
+          where: { OR: unknown[] };
+        },
+      ];
+      expect(args.select.customer).toEqual(
+        includeCustomer ? { select: { name: true } } : false,
+      );
+      expect(args.where.OR).toHaveLength(includeCustomer ? 2 : 1);
+      expect(csv).toContain("'=123");
+      expect(csv.includes('Tea ""Club""')).toBe(includeCustomer);
+    },
+  );
+
+  it('continues after a full CSV page without repeating the cursor row', async () => {
+    const rows = Array.from({ length: 500 }, (_, i) => ({
+      id: String(i),
+      orderNumber: 'SO-' + i,
+      status: 'COMPLETED',
+      branch: null,
+      customer: null,
+      subtotal: 5,
+      discountAmount: 0,
+      taxAmount: 0,
+      totalAmount: 5,
+      refundedAmount: 0,
+      paymentMethod: 'CASH',
+      createdAt: new Date(0),
+    }));
+    prisma.salesOrder.findMany
+      .mockResolvedValueOnce(rows)
+      .mockResolvedValueOnce([]);
+    const stream = service.streamReportCsv(
+      { startDate: '2024-02-29', endDate: '2024-02-29' },
+      true,
+    );
+    let csv = '';
+    for await (const chunk of stream) csv += String(chunk);
+    expect(csv.trimEnd().split('\n')).toHaveLength(501);
+    expect(prisma.salesOrder.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ cursor: { id: '499' }, skip: 1 }),
+    );
+  });
+
   it('lists orders with filters, summarizes totals, and finds a single order', async () => {
     prisma.salesOrder.groupBy.mockResolvedValueOnce(completedOrders());
     const order = { id: 'o-1', orderNumber: 'SO-1', totalAmount: '50.00' };

@@ -144,19 +144,7 @@ export class GiftCardsService {
           select: { id: true },
         });
       }
-      if (!card.isActive) {
-        throw new BadRequestException('Gift card is inactive');
-      }
-      if (card.expiresAt && new Date() > card.expiresAt) {
-        throw new BadRequestException('Gift card has expired');
-      }
-      const current = new Decimal(card.balance);
-      if (current.lessThan(amount)) {
-        throw new BadRequestException(
-          `Insufficient gift card balance (${current.toFixed(2)})`,
-        );
-      }
-      const nextBalance = current.sub(amount).toDecimalPlaces(2);
+      const nextBalance = balanceAfterRedemption(card, amount);
       const updated = await tx.giftCard.update({
         where: { id: card.id },
         data: { balance: nextBalance },
@@ -268,4 +256,23 @@ export class GiftCardsService {
       });
     });
   }
+}
+
+function balanceAfterRedemption(
+  card: { isActive: boolean; expiresAt: Date | null; balance: Decimal },
+  amount: Decimal,
+) {
+  if (!card.isActive) {
+    throw new BadRequestException('Gift card is inactive');
+  }
+  if (card.expiresAt && new Date() > card.expiresAt) {
+    throw new BadRequestException('Gift card has expired');
+  }
+  const current = new Decimal(card.balance);
+  if (current.lessThan(amount)) {
+    throw new BadRequestException(
+      `Insufficient gift card balance (${current.toFixed(2)})`,
+    );
+  }
+  return current.sub(amount).toDecimalPlaces(2);
 }

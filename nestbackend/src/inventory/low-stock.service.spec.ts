@@ -61,6 +61,20 @@ describe('LowStockService', () => {
     );
   });
 
+  it('queues the default minimum crossing without notifying before commit', async () => {
+    tx.inventoryStock.findMany.mockResolvedValueOnce([balance('tea', 10)]);
+    tx.inventoryReorderRule.findMany.mockResolvedValueOnce([]);
+    await service.check(tx as never, 'b-1', [['tea', 1]]);
+    expect(jobQueue.enqueue).toHaveBeenCalledWith(
+      'stock.low',
+      expect.objectContaining({ minimum: 10, quantity: 10 }),
+      { name: 'low-stock:SKU-tea' },
+      tx,
+    );
+    expect(webhooks.dispatch).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
   it('reads nothing when no stock was removed', async () => {
     await service.check(tx as never, 'b-1', [['p-1', -4]]);
     expect(tx.inventoryStock.findMany).not.toHaveBeenCalled();

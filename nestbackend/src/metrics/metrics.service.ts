@@ -44,6 +44,35 @@ export class MetricsService {
     await stopTracing();
   }
 
+  private registerCacheMetrics(cache?: CacheService) {
+    new Gauge({
+      name: 'storepilot_cache_entries',
+      help: 'Current number of entries in the analytics cache',
+      registers: [this.registry],
+      collect: function collectCacheSize(this: Gauge) {
+        this.set(cache?.stats().size ?? 0);
+      },
+    });
+
+    new Gauge({
+      name: 'storepilot_cache_hits_total',
+      help: 'Cumulative analytics cache hits',
+      registers: [this.registry],
+      collect: function collectCacheHits(this: Gauge) {
+        this.set(cache?.stats().hits ?? 0);
+      },
+    });
+
+    new Gauge({
+      name: 'storepilot_cache_misses_total',
+      help: 'Cumulative analytics cache misses',
+      registers: [this.registry],
+      collect: function collectCacheMisses(this: Gauge) {
+        this.set(cache?.stats().misses ?? 0);
+      },
+    });
+  }
+
   constructor(
     @Optional() private readonly cache?: CacheService,
     @Optional() private readonly jobQueue?: JobQueueService,
@@ -72,32 +101,7 @@ export class MetricsService {
       registers: [this.registry],
     });
 
-    new Gauge({
-      name: 'storepilot_cache_entries',
-      help: 'Current number of entries in the analytics cache',
-      registers: [this.registry],
-      collect: function collectCacheSize(this: Gauge) {
-        this.set(cache?.stats().size ?? 0);
-      },
-    });
-
-    new Gauge({
-      name: 'storepilot_cache_hits_total',
-      help: 'Cumulative analytics cache hits',
-      registers: [this.registry],
-      collect: function collectCacheHits(this: Gauge) {
-        this.set(cache?.stats().hits ?? 0);
-      },
-    });
-
-    new Gauge({
-      name: 'storepilot_cache_misses_total',
-      help: 'Cumulative analytics cache misses',
-      registers: [this.registry],
-      collect: function collectCacheMisses(this: Gauge) {
-        this.set(cache?.stats().misses ?? 0);
-      },
-    });
+    this.registerCacheMetrics(cache);
 
     // The queue gauges share one query per scrape. If it fails they keep
     // their last values, so the other metrics still export.
