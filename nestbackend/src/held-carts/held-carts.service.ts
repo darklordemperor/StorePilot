@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { PaginationQueryDto } from '../common/dto/pagination-query.dto';
-import { resolvePaginationSkip } from '../common/dto/pagination-query.dto';
+import { listWindow } from '../common/dto/pagination-query.dto';
 import { EventsService } from '../events/events.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -36,8 +36,7 @@ export class HeldCartsService {
       where: { storeId: query.storeId, branchId: query.branchId },
       select: heldCartSelect,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: query.limit ?? HELD_CART_LIMIT,
-      skip: resolvePaginationSkip(query),
+      ...listWindow(query, HELD_CART_LIMIT),
     });
   }
 

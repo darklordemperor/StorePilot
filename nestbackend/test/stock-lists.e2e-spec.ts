@@ -76,6 +76,35 @@ describe('Stock and product lists', () => {
     await rule('Donut', 5, 25);
   });
 
+  it('walks tied stock rows exactly once by cursor, offset and page', async () => {
+    const service = app.get(InventoryService);
+    const scope = { storeId, branchId };
+    await prisma.inventoryStock.updateMany({
+      where: { branchId },
+      data: { updatedAt: new Date('2024-02-29T00:00:00Z') },
+    });
+    const all = await service.findAll(scope);
+    const expected = all
+      .map((row) => row.id)
+      .sort()
+      .reverse();
+    expect(expected.length).toBeGreaterThan(2);
+    let cursor: string | undefined;
+    const seen: string[] = [];
+    for (let i = 0; i < expected.length; i += 2) {
+      const query = { ...scope, limit: 2 };
+      const rows = await service.findAll({ ...query, cursor });
+      expect(rows).toEqual(await service.findAll({ ...query, offset: i }));
+      expect(rows).toEqual(
+        await service.findAll({ ...query, page: i / 2 + 1 }),
+      );
+      seen.push(...rows.map((row) => row.id));
+      cursor = rows.at(-1)?.id;
+    }
+    expect(seen).toEqual(expected);
+    expect(await service.findAll({ ...scope, cursor })).toEqual([]);
+  });
+
   it('keeps the serialized catalog bounded and stock stable across cursor pages', async () => {
     const products = app.get(ProductsService);
     const first = await products.findAll({ storeId, limit: 4 });

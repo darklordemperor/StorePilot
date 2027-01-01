@@ -19,7 +19,7 @@ import type {
 
 export const salesApi = {
   salesOrders(accessToken: string, query?: SalesOrderQuery, signal?: AbortSignal) {
-    return request<SalesOrder[]>(`/sales-orders${toQueryString(query)}`, { accessToken, signal });
+    return contractRequest("/sales-orders", "get", { accessToken, query, signal });
   },
   salesOrder(accessToken: string, id: string) {
     return request<SalesOrderDetail>(`/sales-orders/${id}`, { accessToken, cacheRead: false });

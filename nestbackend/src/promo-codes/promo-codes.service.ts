@@ -7,7 +7,7 @@ import {
 import { Decimal } from '@prisma/client/runtime/client';
 import { recordPromoCodeActivity } from '../activity/record-activity';
 import type { CurrentUser } from '../auth/current-user.decorator';
-import { resolvePaginationSkip } from '../common/dto/pagination-query.dto';
+import { listWindow } from '../common/dto/pagination-query.dto';
 import {
   assertStoreAccess,
   resolveTenantStoreId,
@@ -78,8 +78,6 @@ export class PromoCodesService {
 
   findAll(query: PromoCodeQueryDto, user?: CurrentUser) {
     const storeId = resolveTenantStoreId(user, query.storeId);
-    const take = query.limit ?? 50;
-    const skip = resolvePaginationSkip(query);
     const search = query.search?.trim();
     const contains = { contains: search, mode: 'insensitive' as const };
 
@@ -93,8 +91,7 @@ export class PromoCodesService {
           : undefined,
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip,
-      take,
+      ...listWindow(query, 50),
     });
   }
 

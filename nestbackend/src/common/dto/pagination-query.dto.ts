@@ -75,3 +75,14 @@ export function resolveCursorOption(
 ): { id: string } | undefined {
   return query?.cursor ? { id: query.cursor } : undefined;
 }
+
+/** Single-id lists only. Preserve unlimited legacy reads unless paging is requested. */
+export function listWindow(query?: PaginationQueryDto, fallback?: number) {
+  const take = query?.limit ?? fallback ?? (query?.page ? 50 : undefined);
+  const cursor = resolveCursorOption(query);
+  return {
+    take,
+    skip: resolvePaginationSkip({ ...query, limit: take }),
+    ...(cursor && { cursor }),
+  };
+}

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   PaginationQueryDto,
-  resolvePaginationSkip,
+  listWindow,
 } from '../common/dto/pagination-query.dto';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -49,9 +49,8 @@ export class InventoryService {
 
     return this.prisma.inventoryStock.findMany({
       where,
-      take: query?.limit,
-      skip: resolvePaginationSkip(query),
-      orderBy: { updatedAt: 'desc' },
+      ...listWindow(query),
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       include: { product: true, branch: true },
     });
   }

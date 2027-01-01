@@ -1227,7 +1227,7 @@ Compare Prisma output and DTO transformations with serialized fixtures. Specify 
 Map the error catalog to operations and typed UI handling. Retain the existing envelope and reference header.
 - Acceptance requires fixtures for validation, authorization, conflict, throttling and safe unknown failures, with Thai and English fallbacks.
 
-### [ ] API-08 — Pagination and filters (P1)
+### [x] API-08 — Pagination and filters (P1)
 Review allowed sort fields, cursor stability, offsets, omitted filters and URL encoding across lists.
 - Acceptance requires matching query and response types and no gaps or duplicates across page boundaries in a fixed dataset.
 

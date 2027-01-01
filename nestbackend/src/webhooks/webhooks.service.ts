@@ -9,7 +9,7 @@ import {
 import type { CurrentUser } from '../auth/current-user.decorator';
 import {
   PaginationQueryDto,
-  resolvePaginationSkip,
+  listWindow,
 } from '../common/dto/pagination-query.dto';
 import { JobQueueService } from '../common/scale/job-queue.service';
 import {
@@ -60,9 +60,8 @@ export class WebhooksService implements OnModuleInit {
         createdAt: true,
         updatedAt: true,
       },
-      orderBy: { createdAt: 'desc' },
-      skip: resolvePaginationSkip(query),
-      take: query.limit ?? 50,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...listWindow(query, 50),
     });
   }
 

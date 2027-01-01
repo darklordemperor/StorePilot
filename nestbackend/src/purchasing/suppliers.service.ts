@@ -2,7 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { recordCatalogArchiveActivity } from '../activity/record-activity';
 import {
   PaginationQueryDto,
-  resolvePaginationSkip,
+  listWindow,
 } from '../common/dto/pagination-query.dto';
 import { PurchaseOrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,8 +22,7 @@ export class SuppliersService {
           : undefined,
         name: search ? { contains: search, mode: 'insensitive' } : undefined,
       },
-      take: query.limit,
-      skip: resolvePaginationSkip(query),
+      ...listWindow(query),
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
   }

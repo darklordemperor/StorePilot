@@ -11,7 +11,7 @@ import { clearSignInAttempts } from '../auth/sign-in-attempts';
 import { deleteReplacedImage } from '../common/image-upload.util';
 import {
   PaginationQueryDto,
-  resolvePaginationSkip,
+  listWindow,
 } from '../common/dto/pagination-query.dto';
 import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
@@ -163,9 +163,8 @@ export class UsersService {
             ]
           : undefined,
       },
-      skip: resolvePaginationSkip(query),
-      take: query?.limit,
-      orderBy: { createdAt: 'desc' },
+      ...listWindow(query),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: userSelect,
     });
   }

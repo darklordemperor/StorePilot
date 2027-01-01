@@ -366,3 +366,18 @@ test("HTTP failures use translated messages without echoing private details", as
     });
   }
 });
+
+test("generated list adapters send only selected filters and retain zero offset", async (t) => {
+  const { salesApi } = await import("../lib/api/sales.ts");
+  const { catalogApi } = await import("../lib/api/catalog.ts");
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    urls.push(url);
+    return Response.json([]);
+  });
+  assert.deepEqual(await salesApi.salesOrders("lists", { status: "DRAFT", offset: 0, search: "   " }), []);
+  assert.deepEqual(await catalogApi.products("lists", { search: " A+B & C ", view: "current", cursor: undefined }), []);
+  assert.ok(urls[0].endsWith("/sales-orders?status=DRAFT&offset=0"));
+  assert.ok(urls[1].endsWith("/products?search=A%2BB+%26+C&view=current"));
+  clearResourceCache();
+});

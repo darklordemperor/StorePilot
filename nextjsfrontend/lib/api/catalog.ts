@@ -1,5 +1,5 @@
 import { contractRequest } from "./contract-client.ts";
-import { request, toQueryString } from "./client.ts";
+import { request } from "./client.ts";
 import type { ProductQuery } from "./queries.types";
 import type {
   Store,
@@ -16,7 +16,7 @@ import type {
 
 export const catalogApi = {
   products(accessToken: string, query?: ProductQuery, signal?: AbortSignal) {
-    return request<Product[]>(`/products${toQueryString(query)}`, { accessToken, signal });
+    return contractRequest("/products", "get", { accessToken, query, signal });
   },
   categories(accessToken: string) {
     return request<Category[]>("/categories", { accessToken });

@@ -7,7 +7,7 @@ import {
 import type { CurrentUser } from '../auth/current-user.decorator';
 import {
   PaginationQueryDto,
-  resolvePaginationSkip,
+  listWindow,
 } from '../common/dto/pagination-query.dto';
 import {
   assertStoreAccess,
@@ -58,9 +58,8 @@ export class ApiKeysService {
     return this.prisma.apiKey.findMany({
       where: { storeId },
       select: API_KEY_PUBLIC_SELECT,
-      orderBy: { createdAt: 'desc' },
-      skip: resolvePaginationSkip(query),
-      take: query.limit ?? 50,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...listWindow(query, 50),
     });
   }
 
