@@ -10,7 +10,7 @@ const url = new URL(connectionString);
 assert(connectionString===process.env.DATABASE_URL && url.hostname==='127.0.0.1' &&
   url.pathname==='/pilot_cpr_test' && !url.search,'Use only the local pilot_cpr_test database');
 const mode=process.argv[2]||'baseline';
-assert(['baseline','profile'].includes(mode));
+assert(['baseline','profile','locks'].includes(mode));
 Object.assign(process.env,{ JWT_SECRET:randomUUID(), REDIS_URL:'', THROTTLE_DISABLED:'true',
   OBS_BUSINESS_ENABLED:'false', JOB_PROCESSING_ENABLED:'false', OUTBOX_ENABLED:'true', DB_POOL_MAX:'8' });
 const {Client}=load('pg');
@@ -133,7 +133,8 @@ async function main(){
     };
     const ctx={db,checkout,ids,branchId,storeId,Client,connectionString};
     const results=[];
-    for(const size of [1,10,50,100])results.push(await sample(ctx,size));
+    if(mode==='locks')results.push(await require('./cpr-locks.cjs')(ctx));
+    else for(const size of [1,10,50,100])results.push(await sample(ctx,size));
     const balances=await db.inventoryStock.findMany({where:{branchId}});
     assert.equal(balances.length,ids.length);
     for(const b of balances) assert.equal(b.quantity,10000-expected.get(b.productId));

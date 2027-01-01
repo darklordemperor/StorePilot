@@ -1277,7 +1277,7 @@ Exercise authenticated HTTP checkout with controlled single and multi-line baske
 Separate price calculation, payment processing, inventory changes and activity logging. Measure persistence and transaction duration independently of response transport.
 - Acceptance requires timings for each phase and a ranked top five backed by samples, with overlapping timings identified.
 
-### [ ] CPR-03 — Lock contention (P0)
+### [x] CPR-03 — Lock contention (P0)
 Observe a deliberately blocked balance and competing checkouts with opposite item order. Use bounded waits and collect PostgreSQL lock and deadlock evidence.
 - Acceptance requires measured lock wait, no unhandled deadlocks, correct final balances and clear isolation from normal latency measurements.
 
