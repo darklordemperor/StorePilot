@@ -1,6 +1,21 @@
 import { buyerMix, direction, percentage, plotPoints, recentDates, reportUrl, validReport } from "../lib/trend-visuals.ts";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { contractOptions } from "../lib/api/contract-options.ts";
+
+test("contract URL preserves scope, escaping, zero and false", () => {
+  assert.deepEqual(contractOptions("/products/{id}", "get", {
+    path: { id: "a/b?" },
+    query: { search: "  tea & milk ", offset: 0, archived: false, empty: undefined },
+  }), { url: "/products/a%2Fb%3F?search=tea+%26+milk&offset=0&archived=false", method: "GET", body: undefined });
+  assert.throws(() => contractOptions("/items/{id}", "get", {}), /Invalid path/);
+});
+
+test("contract POST serializes the catalog input once", () => {
+  const body = { storeId: "example", rows: [{ name: "กาแฟ", sku: "A", price: 30 }], dryRun: false };
+  assert.deepEqual(contractOptions("/products/import", "post", { body }),
+    { url: "/products/import", method: "POST", body: JSON.stringify(body) });
+});
 import { clearResourceCache, notifyResourceMutation, readResource } from "../lib/resource-cache.ts";
 import { maxOrderQuantity, priceOrderLines } from "../app/dashboard/sales-orders/order-line-data.ts";
 import { downloadCsv, encodeCsv } from "../lib/csv.ts";

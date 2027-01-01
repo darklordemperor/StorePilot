@@ -1211,7 +1211,7 @@ Audit body DTOs, parameter names, success status and media types. Derive wire sh
 Generate frontend declarations for paths, operations and components from the committed OpenAPI. Keep them out of the runtime bundle.
 - Acceptance requires deterministic regeneration, CI drift rejection, type checking and proof that invalid DTOs are rejected.
 
-### [ ] API-04 — Type-safe client (P0)
+### [x] API-04 — Type-safe client (P0)
 Bind methods, path parameters, queries, request and response types to the generated definitions. Reuse existing auth, request, cache and error handling.
 - Acceptance requires real consumers for reads and writes, positive and negative compile tests, URL and body tests, and safe separation of non-JSON endpoints.
 

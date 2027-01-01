@@ -1,3 +1,4 @@
+import { contractRequest } from "./contract-client";
 import { request, toQueryString } from "./client";
 import type { ProductQuery } from "./queries.types";
 import type {
@@ -6,13 +7,11 @@ import type {
   Category,
   Product,
   ImportProductsInput,
-  ImportProductsResult,
   CreateProductInput,
   UpdateProductInput,
   CreateBranchInput,
   UpdateBranchInput,
   SellableProduct,
-  ProductPriceHistoryEntry,
 } from "./catalog.types";
 
 export const catalogApi = {
@@ -40,11 +39,7 @@ export const catalogApi = {
     return request<Category>(`/categories/${id}`, { method: "DELETE", accessToken });
   },
   importProducts(accessToken: string, input: ImportProductsInput) {
-    return request<ImportProductsResult>("/products/import", {
-      method: "POST",
-      accessToken,
-      body: JSON.stringify(input),
-    });
+    return contractRequest("/products/import", "post", { accessToken, body: input });
   },
   stores(accessToken: string) {
     return request<Store[]>("/stores", { accessToken });
@@ -160,7 +155,8 @@ export const catalogApi = {
     return pages.flatMap((page) => page.items);
   },
   productPriceHistory(accessToken: string, productId: string) {
-    return request<ProductPriceHistoryEntry[]>(`/products/${productId}/price-history`, {
+    return contractRequest("/products/{id}/price-history", "get", {
+      path: { id: productId },
       accessToken,
       cacheRead: false,
     });
