@@ -1260,5 +1260,6 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-08 [Sales and refunds](docs/architecture/refund-states.svg) — reconcile draft, completion, cancellation and partial or final returns with stock.
 - [x] DOC-09 [Infrastructure and CI](docs/architecture/ci-recovery.svg) — separate runtime profiles, security checks, verification and the recovery drill.
 - [x] DOC-10 [Observability](docs/architecture/observability.svg) — follow metrics, logs and traces from a slow request to the relevant dashboard and alerts.
+- [x] DOC-11 [Performance comparison](docs/architecture/README.md#doc-11--performance-before-and-after) — compare overall and checkout P95 against recorded PERF-10 results.
 
 [English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)

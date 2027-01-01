@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="650" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">DOC-11 · Checkout P95 stayed high under load and stress</title>
+<desc id="desc">Before and after latency by workload, in milliseconds. Lower is better. The dashed line marks 300 milliseconds.</desc>
+<defs><marker id="tip" viewBox="0 0 9 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L9 4L0 8Z" fill="#546f85"/></marker></defs>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="0" y="0" width="1120" height="650" rx="0" fill="#f5f8fc" stroke="none"/>
+<rect x="0" y="0" width="1120" height="107" rx="0" fill="#132e47" stroke="none"/>
+<rect x="38" y="22" width="8" height="20" rx="3" fill="#46dcc1" stroke="none"/>
+<text x="59" y="38" fill="#a5efe2" font-size="15" font-weight="700" text-anchor="start">STOREPILOT    /    ENGINEERING GUIDE</text>
+<text x="38" y="82" fill="#ffffff" font-size="33" font-weight="700" text-anchor="start">Checkout P95 stayed high under load and stress</text>
+<text x="1080" y="39" fill="#ffffff" font-size="18" font-weight="700" text-anchor="end">DOC–11</text>
+<rect x="38" y="587" width="1044" height="1" rx="0" fill="#bfd0df" stroke="none"/>
+<text x="38" y="623" fill="#456077" font-size="17" font-weight="600" text-anchor="start">The 300 ms reference is the overall target. Stress checkout rose from 601.51 to 621.02 ms despite the overall gain.</text>
+<text x="38" y="148" fill="#132e47" font-size="17" font-weight="700" text-anchor="start">PERF-10    /    HTTP duration in milliseconds</text>
+<rect x="543" y="134" width="19" height="13" rx="2" fill="#8297b3" stroke="none"/>
+<text x="572" y="146" fill="#132e47" font-size="16" font-weight="600" text-anchor="start">Before</text>
+<rect x="681" y="134" width="19" height="13" rx="2" fill="#006e64" stroke="none"/>
+<text x="710" y="146" fill="#132e47" font-size="16" font-weight="600" text-anchor="start">After</text>
+<rect x="808" y="134" width="19" height="13" rx="2" fill="#a14421" stroke="none"/>
+<text x="837" y="146" fill="#132e47" font-size="16" font-weight="600" text-anchor="start">300 ms reference</text>
+<rect x="184" y="180" width="1" height="334" rx="0" fill="#cbd7e2" stroke="none"/>
+<text x="184" y="545" fill="#456077" font-size="16" font-weight="500" text-anchor="middle">0</text>
+<rect x="335" y="180" width="1" height="334" rx="0" fill="#cbd7e2" stroke="none"/>
+<text x="335" y="545" fill="#456077" font-size="16" font-weight="500" text-anchor="middle">300</text>
+<rect x="486" y="180" width="1" height="334" rx="0" fill="#cbd7e2" stroke="none"/>
+<text x="486" y="545" fill="#456077" font-size="16" font-weight="500" text-anchor="middle">600</text>
+<rect x="637" y="180" width="1" height="334" rx="0" fill="#cbd7e2" stroke="none"/>
+<text x="637" y="545" fill="#456077" font-size="16" font-weight="500" text-anchor="middle">900</text>
+<rect x="788" y="180" width="1" height="334" rx="0" fill="#cbd7e2" stroke="none"/>
+<text x="788" y="545" fill="#456077" font-size="16" font-weight="500" text-anchor="middle">1200</text>
+<rect x="939" y="180" width="1" height="334" rx="0" fill="#cbd7e2" stroke="none"/>
+<text x="939" y="545" fill="#456077" font-size="16" font-weight="500" text-anchor="middle">1500</text>
+<text x="38" y="236" fill="#132e47" font-size="21" font-weight="700" text-anchor="start">Load</text>
+<rect x="184" y="193" width="674.4666666666667" height="29" rx="3" fill="#8297b3" stroke="none"/>
+<text x="869.4666666666667" y="214" fill="#132e47" font-size="18" font-weight="700" text-anchor="start">1340.00</text>
+<rect x="184" y="233" width="219.03053333333335" height="29" rx="3" fill="#006e64" stroke="none"/>
+<text x="414.0305333333333" y="254" fill="#132e47" font-size="18" font-weight="700" text-anchor="start">435.16</text>
+<text x="38" y="350" fill="#132e47" font-size="21" font-weight="700" text-anchor="start">Stress</text>
+<rect x="184" y="307" width="302.76003333333335" height="29" rx="3" fill="#8297b3" stroke="none"/>
+<text x="497.76003333333335" y="328" fill="#132e47" font-size="18" font-weight="700" text-anchor="start">601.51</text>
+<rect x="184" y="347" width="312.58006666666665" height="29" rx="3" fill="#006e64" stroke="none"/>
+<text x="507.58006666666665" y="368" fill="#132e47" font-size="18" font-weight="700" text-anchor="start">621.02</text>
+<text x="38" y="464" fill="#132e47" font-size="21" font-weight="700" text-anchor="start">Soak</text>
+<rect x="184" y="421" width="659.3666666666667" height="29" rx="3" fill="#8297b3" stroke="none"/>
+<text x="854.3666666666667" y="442" fill="#132e47" font-size="18" font-weight="700" text-anchor="start">1310.00</text>
+<rect x="184" y="461" width="27.91486666666667" height="29" rx="3" fill="#006e64" stroke="none"/>
+<text x="222.91486666666668" y="482" fill="#132e47" font-size="18" font-weight="700" text-anchor="start">55.46</text>
+<path d="M335 174V515" fill="none" stroke="#a14421" stroke-width="2" stroke-dasharray="6 5"/>
+</g>
+</svg>

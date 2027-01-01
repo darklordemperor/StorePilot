@@ -172,3 +172,21 @@ For an API failure, inspect the first failing step and the [contract gate](../ap
 | StorePilotJobQueueGrowing | Queue depth above 100 | 10 minutes |
 
 The application activity history shows business actions. Use telemetry to diagnose network and processing delays. The performance experiment below uses a different threshold from the operational latency alert.
+
+## DOC-11 · Performance before and after
+
+[![Overall HTTP P95 before and after optimization in the load, stress and soak stages](perf-overall.svg)](perf-overall.svg)
+
+**All three aggregate P95 values finished below 300 ms.** Checkout still exceeded that reference during load and stress. The charts use different horizontal scales, with numeric values in milliseconds. The dashed line marks the same reference in each.
+
+[![Checkout P95 improved under load and soak but increased from 601.51 to 621.02 milliseconds under stress](perf-checkout.svg)](perf-checkout.svg)
+
+| Stage | Requests before → after | Overall P95 (ms) | Checkout P95 (ms) | Dashboard P95 (ms) | HTTP errors |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Load | 33,320 → 34,488 | 529.06 → 107.98 | 1,340.00 → 435.16 | 411.55 → 73.62 | 0 → 0 |
+| Stress | 56,527 → 57,384 | 429.13 → 177.65 | 601.51 → 621.02 | 362.10 → 111.35 | 7 → 0 |
+| Soak | 195,361 → 210,184 | 742.24 → 27.29 | 1,310.00 → 55.46 | 642.24 → 7.52 | 0 → 0 |
+
+**How to read this result.** P95 is the latency at or below which 95% of the measured requests completed. The aggregate includes login and other operations. It cannot be calculated by averaging the per-route percentiles. Stress checkout increased by 19.51 ms, even as overall P95 fell by 251.48 ms. Investigate that path separately before setting a checkout guarantee.
+
+Source: [recorded PERF-10 measurements](../performance/measurements-10-latency.json). These are historical results, not a new load run. The [ARCH-10 experiment](../performance/arch-10.md) used a different setup. Its results should be compared within that experiment.
