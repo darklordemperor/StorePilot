@@ -26,6 +26,8 @@
     "db:seed": "npm --workspace nestbackend run prisma:seed",
     "db:seed:big": "npm --workspace nestbackend run prisma:seed:big",
     "stats:rebuild": "npm --workspace nestbackend run stats:rebuild --",
+    "api:audit": "node scripts/api-audit.mjs",
+    "api:test": "node --test --test-concurrency=1 scripts/api-audit.test.mjs",
     "openapi:export": "npm --workspace nestbackend run openapi:export",
     "openapi:check": "npm --workspace nestbackend run openapi:check",
     "security:check": "node scripts/security-check.mjs",

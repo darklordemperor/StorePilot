@@ -1196,3 +1196,53 @@ Improve data builders, Prisma mocks, authentication fixtures, setup and arrange/
 ### [x] BEQ-15 — Maintainability CI gate and developer onboarding (P1, High)
 Compare BEQ-01 metrics and enforce complexity, dependency and size budgets with reviewed exceptions. Provide onboarding from DTO through tests and diagrams for sales, inventory and purchasing.
 - Acceptance requires reviewed before/after reports, regression fixtures, verify, API and browser journeys and green Actions on the latest SHA. Review targets are at most one file above 500 lines, two methods above 100, maximum method length 100, complexity 15 and nesting 4. Track whole-project duplication at or below 0.5%, preserve critical coverage and document any exceptions. No breaking contracts or business regressions.
+
+## API Contract & Full-Stack Type Safety (API)
+
+### [x] API-01 — Contract inventory and baseline (P0)
+Compare Nest routes with the exported spec, count operations, request bodies, responses, parameters and frontend hand-written calls. Record deliberate exclusions.
+- Acceptance requires a reproducible baseline, per-operation gaps, unique operation IDs, resolvable local refs and failing fixtures for malformed contracts.
+
+### [ ] API-02 — DTO and response schema coverage (P0)
+Audit body DTOs, parameter names, success status and media types. Derive wire shapes from controller returns, with explicit exceptions for streams and non-JSON responses.
+- Acceptance requires all public operations accounted for, response schemas or documented empty responses, a list of unresolved types, and matching served and exported Swagger.
+
+### [ ] API-03 — Generate TypeScript contracts (P0)
+Generate frontend declarations for paths, operations and components from the committed OpenAPI. Keep them out of the runtime bundle.
+- Acceptance requires deterministic regeneration, CI drift rejection, type checking and proof that invalid DTOs are rejected.
+
+### [ ] API-04 — Type-safe client (P0)
+Bind methods, path parameters, queries, request and response types to the generated definitions. Reuse existing auth, request, cache and error handling.
+- Acceptance requires real consumers for reads and writes, positive and negative compile tests, URL and body tests, and safe separation of non-JSON endpoints.
+
+### [ ] API-05 — Request and response conventions (P0)
+Document body, query, success, list, nullability, errors, cookie and cache conventions. Migrate representative callers and replace duplicate models.
+- Acceptance requires backward-compatible wire behavior, shared error schema, tested consumer examples, before/after counts, verify, OpenAPI check and green CI.
+
+### [ ] API-06 — Decimal, date, enum and nullable fields (P0)
+Compare Prisma output and DTO transformations with serialized fixtures. Specify timezone and missing versus null behavior.
+- Acceptance requires boundary tests for money, leap days, enum evolution and optional relations without lossy conversion.
+
+### [ ] API-07 — Error contracts (P1)
+Map the error catalog to operations and typed UI handling. Retain the existing envelope and reference header.
+- Acceptance requires fixtures for validation, authorization, conflict, throttling and safe unknown failures, with Thai and English fallbacks.
+
+### [ ] API-08 — Pagination and filters (P1)
+Review allowed sort fields, cursor stability, offsets, omitted filters and URL encoding across lists.
+- Acceptance requires matching query and response types and no gaps or duplicates across page boundaries in a fixed dataset.
+
+### [ ] API-09 — Runtime response validation (P1)
+Validate critical payloads at the network boundary, beginning with identity, checkout and inventory. Measure cost before widening scope.
+- Acceptance requires malformed fixtures rejected before caching, sanitized diagnostics and a measured latency and bundle comparison.
+
+### [ ] API-10 — Breaking change detection (P0)
+Compare the proposed spec with the base revision and classify removals, stricter input and changed response types.
+- Acceptance requires blocking incompatible fixtures, allowing additive fixtures and documenting migration and review rules.
+
+### [ ] API-11 — Consumer contract tests (P1)
+Exercise frontend consumers against captured sanitized API responses from an isolated database. Expand typed callers beyond the first journeys.
+- Acceptance requires representative read, write, empty, failure and permission cases, plus a failing drift fixture.
+
+### [ ] API-12 — CI policy and onboarding (P1)
+Consolidate drift, compatibility and consumer checks. Review residual handwritten calls and exceptions.
+- Acceptance requires a clean checkout walkthrough, published CI coverage, no undocumented exceptions and a green browser and API run on the final revision.
