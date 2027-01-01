@@ -28,8 +28,10 @@
     "stats:rebuild": "npm --workspace nestbackend run stats:rebuild --",
     "api:audit": "node scripts/api-audit.mjs",
     "api:test": "node --test --test-concurrency=1 scripts/api-audit.test.mjs",
-    "openapi:export": "npm --workspace nestbackend run openapi:export",
-    "openapi:check": "npm --workspace nestbackend run openapi:check",
+    "api:generate": "node scripts/api-generate.mjs",
+    "api:check": "npm run api:audit && node scripts/api-generate.mjs --check && npm run api:test",
+    "openapi:export": "npm --workspace nestbackend run openapi:export && npm run api:generate",
+    "openapi:check": "npm --workspace nestbackend run openapi:check && npm run api:check",
     "security:check": "node scripts/security-check.mjs",
     "finance:ci": "node scripts/finance-ci.mjs",
     "bi:backtest": "npm --workspace nestbackend run test -- backtest.spec.ts --runInBand --verbose",
@@ -53,6 +55,7 @@
     "chrome-launcher": "1.2.3",
     "concurrently": "^10.0.3",
     "lighthouse": "12.8.2",
+    "openapi-typescript": "7.10.1",
     "playwright": "1.65.1"
   },
   "overrides": {

@@ -2,3 +2,5 @@
 *.sh text eol=lf
 # Generated OpenAPI is compared byte-for-byte on Windows and Linux.
 nestbackend/openapi.json text eol=lf
+
+nextjsfrontend/contracts/storepilot.d.ts text eol=lf

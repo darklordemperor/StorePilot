@@ -1207,7 +1207,7 @@ Compare Nest routes with the exported spec, count operations, request bodies, re
 Audit body DTOs, parameter names, success status and media types. Derive wire shapes from controller returns, with explicit exceptions for streams and non-JSON responses.
 - Acceptance requires all public operations accounted for, response schemas or documented empty responses, a list of unresolved types, and matching served and exported Swagger.
 
-### [ ] API-03 — Generate TypeScript contracts (P0)
+### [x] API-03 — Generate TypeScript contracts (P0)
 Generate frontend declarations for paths, operations and components from the committed OpenAPI. Keep them out of the runtime bundle.
 - Acceptance requires deterministic regeneration, CI drift rejection, type checking and proof that invalid DTOs are rejected.
 
