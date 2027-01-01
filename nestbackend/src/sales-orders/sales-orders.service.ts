@@ -35,7 +35,7 @@ import {
 } from './sale-selects';
 import { issueRefundGiftCard, resolveOrderGiftCard } from './sale-gift-cards';
 import { expandBundleStockItems } from './sale-stock';
-import { insertSale, findSubmittedSale } from './create-sale';
+import { insertSale, findSubmittedSale, prepareSale } from './create-sale';
 import { SaleQueries } from './sale-queries';
 import { SaleFulfillment } from './sale-fulfillment';
 import { editSaleDraft } from './edit-sale-draft';
@@ -73,6 +73,7 @@ export class SalesOrdersService {
       }
     }
 
+    const prepared = prepareSale(dto);
     const requestHash = dto.idempotencyKey
       ? createHash('sha256').update(JSON.stringify(dto)).digest('hex')
       : undefined;
@@ -93,6 +94,7 @@ export class SalesOrdersService {
         tx,
         dto,
         userId,
+        prepared,
         requestHash,
       );
       if (completion) {

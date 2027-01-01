@@ -43,6 +43,7 @@ async function validateSaleParties(
 ) {
   const branch = await tx.branch.findUnique({
     where: { id: dto.branchId },
+    select: { storeId: true, archivedAt: true },
   });
   if (!branch) {
     throw new BadRequestException('Branch not found');
@@ -59,6 +60,7 @@ async function validateSaleParties(
   if (dto.customerId) {
     const customer = await tx.customer.findUnique({
       where: { id: dto.customerId },
+      select: { storeId: true },
     });
     if (!customer) {
       throw new BadRequestException('Customer not found');
@@ -71,15 +73,31 @@ async function validateSaleParties(
   }
 }
 
+// Only request-local work belongs here. Prices and store policy must be read in the transaction.
+export function prepareSale(dto: CreateSalesOrderDto) {
+  return {
+    uniqueProductIds: [...new Set(dto.items.map((item) => item.productId))],
+    receiptToken: randomBytes(18).toString('base64url'),
+    status: dto.status ?? SalesOrderStatus.COMPLETED,
+  };
+}
+
 async function loadSaleProducts(
   tx: Prisma.TransactionClient,
   dto: CreateSalesOrderDto,
+  uniqueProductIds: string[],
 ) {
-  const uniqueProductIds = Array.from(
-    new Set(dto.items.map((item) => item.productId)),
-  );
   const products = await tx.product.findMany({
     where: { id: { in: uniqueProductIds } },
+    select: {
+      id: true,
+      name: true,
+      storeId: true,
+      price: true,
+      cost: true,
+      isActive: true,
+      archivedAt: true,
+    },
   });
 
   if (products.length !== uniqueProductIds.length) {
@@ -132,11 +150,12 @@ export async function insertSale(
   tx: Prisma.TransactionClient,
   dto: CreateSalesOrderDto,
   userId: string,
+  prepared: ReturnType<typeof prepareSale>,
   requestHash?: string,
 ) {
   await validateSaleParties(tx, dto);
-  const productById = await loadSaleProducts(tx, dto);
-  const status = dto.status ?? SalesOrderStatus.COMPLETED;
+  const { status, uniqueProductIds, receiptToken } = prepared;
+  const productById = await loadSaleProducts(tx, dto, uniqueProductIds);
   const completedAt =
     status === SalesOrderStatus.COMPLETED
       ? await joinCashShift(tx, dto.branchId)
@@ -162,7 +181,7 @@ export async function insertSale(
   const salesOrder = await tx.salesOrder.create({
     data: {
       orderNumber: dto.orderNumber,
-      receiptToken: randomBytes(18).toString('base64url'),
+      receiptToken,
       status,
       completedAt,
       ...totals,

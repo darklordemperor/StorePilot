@@ -1285,7 +1285,7 @@ Observe a deliberately blocked balance and competing checkouts with opposite ite
 Remove repeated checkout SQL where measured. Preserve access checks, availability validation, ordering, payment semantics and the API shape.
 - Acceptance requires at least 25% fewer statements on the affected baseline workload, repeatable query counts and unchanged results.
 
-### [ ] CPR-05 — Shorter transaction scope (P0)
+### [x] CPR-05 — Shorter transaction scope (P0)
 Move independent preparation outside the write transaction. Keep authoritative price, stock, payment, activity and durable effects atomic.
 - Acceptance requires at least 20% shorter transaction duration against CPR-01 on the optimized workload with rollback and retry protection intact.
 

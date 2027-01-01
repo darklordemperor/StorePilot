@@ -310,6 +310,15 @@ describe('SalesOrdersService', () => {
 
     expect(tx.product.findMany).toHaveBeenCalledWith({
       where: { id: { in: ['prod-1'] } },
+      select: {
+        id: true,
+        name: true,
+        storeId: true,
+        price: true,
+        cost: true,
+        isActive: true,
+        archivedAt: true,
+      },
     });
     expect(inventoryDomainService.deductStockBatch).toHaveBeenCalledWith(
       tx,
