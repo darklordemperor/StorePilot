@@ -28,6 +28,7 @@
     "stats:rebuild": "npm --workspace nestbackend run stats:rebuild --",
     "api:audit": "node scripts/api-audit.mjs",
     "api:test": "node --test --test-concurrency=1 scripts/api-audit.test.mjs scripts/api-compat.test.mjs",
+    "api:ci": "npm run openapi:check && npm run api:compare && npm --workspace nestbackend run test:e2e -- --runInBand && node scripts/api-coverage.mjs",
     "api:compare": "node scripts/api-compare.mjs",
     "api:generate": "node scripts/api-generate.mjs",
     "api:check": "npm run api:audit && node scripts/api-generate.mjs --check && npm run api:test",

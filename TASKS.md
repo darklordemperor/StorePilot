@@ -1243,6 +1243,6 @@ Compare the proposed spec with the base revision and classify removals, stricter
 Exercise frontend consumers against captured sanitized API responses from an isolated database. Expand typed callers beyond the first journeys.
 - Acceptance requires representative read, write, empty, failure and permission cases, plus a failing drift fixture.
 
-### [ ] API-12 — CI policy and onboarding (P1)
+### [x] API-12 — CI policy and onboarding (P1)
 Consolidate drift, compatibility and consumer checks. Review residual handwritten calls and exceptions.
 - Acceptance requires a clean checkout walkthrough, published CI coverage, no undocumented exceptions and a green browser and API run on the final revision.

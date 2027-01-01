@@ -102,3 +102,19 @@ GitHub Actions #43 passed the comparison against 00504e6, all 119 PostgreSQL tes
 Before, mock responses covered the initial journeys but did not exercise a frontend adapter with fresh PostgreSQL-backed HTTP responses. Four category adapters now use generated method, path, input and output types. Explicit generic calls fell from 159 to 155. The phase4 suite creates an isolated store and requests seven responses through Nest and Supertest: empty list, create, populated read, invalid store ID (400), other-store denial (403), update and delete. It passes only selected synthetic fields and the public reference via stdin to a separate Node process. No raw cookies, login responses or disk fixtures are passed. It checks requests, cache invalidation after write, result fields, localized error keys and error references. A deliberately numeric category ID must fail the same consumer assertion. This is a test-time assertion, not an extra production decoder.
 
 Local isolated phase4 passed 5/5 including the seven replays and negative control. Frontend type checking, audit and 56 frontend tests passed. Serial group peaks 31.1% and 20.7%, minimum free 30.96 GiB. The disposable server was stopped. Node reported module type detection and the existing pg concurrent-query deprecation warning.
+
+## API-12 — CI and onboarding
+
+Previously the manual adapters were counted by regex, without an exact exception register. API-12 scans TypeScript syntax for direct calls in app, components and lib. The [review register](api-exceptions.json) tracks 155 manual adapter calls across nine files, four direct fetch expressions, one excluded metrics route, two unresolved fields and seven special operations. The 11 typed callers are reported separately. The new fixture rejects stale entries and substitutions even if counts match. See [clean checkout, review policy and limits](api-onboarding.md). The counts describe direct calls, not all possible aliases or endpoint coverage.
+
+Before, schema drift, base comparison and PostgreSQL ran as separate steps. The serial api:ci command now runs them once, including the category replay, then publishes the job summary and api-contract-coverage artifact. Only inventory.json and coverage.md are published. The separate browser and recovery jobs remain mandatory. CI runs against a fresh checkout on the pushed SHA.
+
+Compared with 5fc0182: 16 → 17 static contract tests, 119 → 120 PostgreSQL tests across 13 suites, 0 incompatible schema changes. All passed locally. The first Windows invocation failed closed when the comparison did not receive a SHA. Setting API_BASE_SHA directly in PowerShell fixed the invocation. The isolated database was stopped after the successful repeat. Existing logger lint warning remains.
+
+| Serial local run | Outcome | CPU mean / peak | Minimum free RAM |
+|---|---|---|---|
+| Policy, frontend maintenance and boundaries | Passed | 24.8 / 59.8% | 31.17 GiB |
+| verify | 525 backend, 56 frontend, lint, type checking, builds and Compose passed | 19.1 / 83.9% | 27.36 GiB |
+| api:ci | 17 static and 120 PostgreSQL tests passed, coverage generated | 18.8 / 58.0% | 28.97 GiB |
+
+Sonar CLI exited 51 with the same three database fixture findings on unchanged ci.yml assignments (lines 29, 40 and 182 in this revision). Full Sonar clearance remains outstanding.
