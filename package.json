@@ -8,6 +8,7 @@
     "nestbackend"
   ],
   "scripts": {
+    "cpr": "node scripts/cpr-checkout.cjs",
     "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\"",
     "dev:frontend": "npm --workspace nextjsfrontend run dev",
     "dev:backend": "npm --workspace nestbackend run start:dev",

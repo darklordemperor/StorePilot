@@ -1264,3 +1264,55 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-12 [English screenshot gallery](docs/architecture/gallery.md) — document 12 native Playwright captures with scenarios, provenance and refresh instructions.
 
 [English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)
+
+## Checkout Performance & Transaction Reliability (CPR)
+
+Use an isolated disposable PostgreSQL database. Run one test group at a time with host CPU and free-memory monitoring. Keep request mix, database configuration and basket sizes fixed for comparisons. Record failures and reconciliation outcomes alongside latency.
+
+### [x] CPR-01 — Checkout baseline (P0)
+Exercise authenticated HTTP checkout with controlled single and multi-line baskets. Include the HTTP round trip through commit and record the test revision, fixture and methodology.
+- Acceptance requires P50/P95/P99, statements per checkout, CPU and RAM, with a reproducible run and reconciliation.
+
+### [ ] CPR-02 — Transaction profiling (P0)
+Separate price calculation, payment processing, inventory changes and activity logging. Measure persistence and transaction duration independently of response transport.
+- Acceptance requires timings for each phase and a ranked top five backed by samples, with overlapping timings identified.
+
+### [ ] CPR-03 — Lock contention (P0)
+Observe a deliberately blocked balance and competing checkouts with opposite item order. Use bounded waits and collect PostgreSQL lock and deadlock evidence.
+- Acceptance requires measured lock wait, no unhandled deadlocks, correct final balances and clear isolation from normal latency measurements.
+
+### [ ] CPR-04 — Query consolidation (P0)
+Remove repeated checkout SQL where measured. Preserve access checks, availability validation, ordering, payment semantics and the API shape.
+- Acceptance requires at least 25% fewer statements on the affected baseline workload, repeatable query counts and unchanged results.
+
+### [ ] CPR-05 — Shorter transaction scope (P0)
+Move independent preparation outside the write transaction. Keep authoritative price, stock, payment, activity and durable effects atomic.
+- Acceptance requires at least 20% shorter transaction duration against CPR-01 on the optimized workload with rollback and retry protection intact.
+
+### [ ] CPR-06 — Batch inventory (P0)
+Validate stock deductions for 1, 10, 50 and 100 lines, repeated products and insufficient stock. Verify ledger granularity, batch failure and concurrency.
+- Acceptance requires exact balance and movement reconciliation at each size, no negative stock and no partial write on failure.
+
+### [ ] CPR-07 — Pricing, discounts and loyalty (P1)
+Review tax, promotions, point redemption and rounding for repeated work. Retain Decimal precision and store policy.
+- Acceptance requires exact parity for all monetary fixtures, rounding boundaries and mixed discounts, with measured CPU cost.
+
+### [ ] CPR-08 — Concurrent last-unit sales (P0)
+Race multiple cashiers for scarce inventory across branches, including bundles and retries.
+- Acceptance requires no overselling, negative stock or lost updates and reconciliation of every accepted and rejected sale.
+
+### [ ] CPR-09 — Payment and idempotency (P0)
+Test double submissions, ambiguous network timeouts, reused keys and payment retries, including split tender.
+- Acceptance requires a single order, payment set and movement set per accepted intent, with conflicts for incompatible replays.
+
+### [ ] CPR-10 — Recovery and fault injection (P0)
+Inject failures at persistence, payment, inventory, event and post-commit boundaries. Verify retry and recovery behavior.
+- Acceptance requires atomic rollback before commit and recovery without lost committed transactions, duplicate effects or financial mismatch.
+
+### [ ] CPR-11 — Frontend checkout (P1)
+Profile rendering, payloads, requests, pending state and cache invalidation. Test double clicks and failed submissions from a real browser.
+- Acceptance requires fewer redundant requests, one submission per intent, preserved input after failure and refreshed data after success.
+
+### [ ] CPR-12 — Final load, stress and soak (P0)
+Repeat the original mixed workloads with unchanged stages, traffic and sample accounting. Report checkout and aggregate latency separately.
+- Acceptance requires checkout P95 below 300 ms per stage, a P99 target below 500 ms, zero unexpected HTTP errors and full financial and stock reconciliation. Document limits and publish a revision-specific CI result.

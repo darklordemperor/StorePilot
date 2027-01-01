@@ -641,3 +641,7 @@ Gift card redemption clients may send a new UUID v4 `redemptionId` and reuse it 
 Use **Reconciliation** at `/dashboard/finance` as a manager or owner. The total is store-wide. Branch and date filters apply to the list, including cleared history, using the last observed date in the store timezone. Branch filters exclude shared cards. Open a row to compare values and record a review. A concurrent decision or changed version requires a refresh.
 
 After applying migrations to a disposable database named with the `_test` suffix, set STOREPILOT_TEST_DATABASE_URL and run `npm.cmd run finance:ci`. The job deliberately aborts an in-progress publication and simulates a lost acknowledgement after commit. Only numeric test counts, fixed suite names and pass flags go into the `finance-summary` artifact. Run `npm.cmd run finance:test` locally for detailed diagnostics. [Results and deployment scope](docs/performance/fin-06-10.md).
+
+### Isolated checkout benchmark
+
+Point both `DATABASE_URL` and `STOREPILOT_TEST_DATABASE_URL` at the same disposable PostgreSQL database named `pilot_cpr_test` on `127.0.0.1` (no URL options). Run `npm run db:deploy`, `npm --workspace nestbackend run build`, then `npm run cpr -- baseline` from the root. Each invocation adds a synthetic store and retains its data. Use a dedicated local cluster and dispose of it after testing. See [checkout measurements](docs/performance/cpr-01-06.md) for the protocol and results.
