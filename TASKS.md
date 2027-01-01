@@ -1235,7 +1235,7 @@ Review allowed sort fields, cursor stability, offsets, omitted filters and URL e
 Validate critical payloads at the network boundary, beginning with identity, checkout and inventory. Measure cost before widening scope.
 - Acceptance requires malformed fixtures rejected before caching, sanitized diagnostics and a measured latency and bundle comparison.
 
-### [ ] API-10 — Breaking change detection (P0)
+### [x] API-10 — Breaking change detection (P0)
 Compare the proposed spec with the base revision and classify removals, stricter input and changed response types.
 - Acceptance requires blocking incompatible fixtures, allowing additive fixtures and documenting migration and review rules.
 

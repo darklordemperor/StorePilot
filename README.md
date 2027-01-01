@@ -302,6 +302,8 @@ npm.cmd run openapi:export
 npm.cmd run api:audit
 npm.cmd run api:generate
 npm.cmd run api:check
+# Compare against the SHA of the branch tip before the change
+npm.cmd run api:compare -- 00504e6  # example base for API-06 through API-10
 npm.cmd run openapi:check
 npm.cmd run test:frontend:cov
 npm.cmd --workspace nestbackend run test:cov
