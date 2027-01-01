@@ -1219,7 +1219,7 @@ Bind methods, path parameters, queries, request and response types to the genera
 Document body, query, success, list, nullability, errors, cookie and cache conventions. Migrate representative callers and replace duplicate models.
 - Acceptance requires backward-compatible wire behavior, shared error schema, tested consumer examples, before/after counts, verify, OpenAPI check and green CI.
 
-### [ ] API-06 — Decimal, date, enum and nullable fields (P0)
+### [x] API-06 — Decimal, date, enum and nullable fields (P0)
 Compare Prisma output and DTO transformations with serialized fixtures. Specify timezone and missing versus null behavior.
 - Acceptance requires boundary tests for money, leap days, enum evolution and optional relations without lossy conversion.
 
