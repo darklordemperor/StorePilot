@@ -1,4 +1,10 @@
 export const en = {
+  apiInvalid: "Check the submitted values.",
+  apiSignIn: "Please sign in again.",
+  apiDenied: "You do not have permission for this action.",
+  apiConflict: "The data is in conflict. Refresh and try again.",
+  apiBusy: "Too many requests. Please wait before trying again.",
+  apiUnknown: "The request failed. Please try again.",
   invalidMoney: "Enter a valid amount with up to two decimal places",
   invalidQuantity: "Enter a whole number within range",
   invalidReport: "Invalid report filters or store access denied",
@@ -116,6 +122,12 @@ export const en = {
 } as const;
 
 export const th = {
+  apiInvalid: "กรุณาตรวจสอบข้อมูลที่ส่ง",
+  apiSignIn: "กรุณาเข้าสู่ระบบอีกครั้ง",
+  apiDenied: "คุณไม่มีสิทธิ์ดำเนินการนี้",
+  apiConflict: "ข้อมูลขัดแย้งกัน กรุณาโหลดข้อมูลใหม่แล้วลองอีกครั้ง",
+  apiBusy: "ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองอีกครั้ง",
+  apiUnknown: "ดำเนินการไม่สำเร็จ กรุณาลองอีกครั้ง",
   invalidMoney: "กรอกจำนวนเงินที่ถูกต้อง ทศนิยมไม่เกิน 2 ตำแหน่ง",
   invalidQuantity: "กรอกจำนวนเต็มตามช่วงที่กำหนด",
   invalidReport: "ตัวกรองไม่ถูกต้องหรือไม่มีสิทธิ์เข้าถึงร้านนี้",

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { usePreferences } from "@/components/app-preferences-provider";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiMessageKey } from "@/lib/api-error";
 
 export function ErrorReference({ reference }: { reference: string }) {
   const { t } = usePreferences();
@@ -44,11 +44,13 @@ export function RequestErrorNotice({ error, message, className }: {
   message?: string;
   className?: string;
 }) {
+  const { t } = usePreferences();
   if (!error) return null;
+  const fallback = error instanceof ApiError ? t(apiMessageKey(error)) : typeof error === "string" ? error : error.message;
   const reference = error instanceof ApiError ? error.reference : undefined;
   return (
     <div className={className ?? "text-sm text-danger"}>
-      <p role="alert">{message ?? (typeof error === "string" ? error : error.message)}</p>
+      <p role="alert">{message ?? fallback}</p>
       {reference ? <ErrorReference key={reference} reference={reference} /> : null}
     </div>
   );

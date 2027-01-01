@@ -345,3 +345,24 @@ test("typed consumers preserve cookies, bearer cache, fresh history and error re
   assert.equal(calls[5].init.body, JSON.stringify(batch));
   clearResourceCache();
 });
+
+test("HTTP failures use translated messages without echoing private details", async () => {
+  const { ensureSuccess, apiMessageKey } = await import("../lib/api-error.ts");
+  for (const [status, key] of [[400,"apiInvalid"],[401,"apiSignIn"],[403,"apiDenied"],
+    [409,"apiConflict"],[422,"apiInvalid"],[429,"apiBusy"],[503,"apiUnknown"]]) {
+    const response = Response.json({ code: "TEST", statusCode: status, path: "/orders?secret",
+      timestamp: "2024-02-29T00:00:00Z", message: ["internal detail"] },
+      { status, headers: { "X-Error-Id": "trace" } });
+    await assert.rejects(ensureSuccess(response), error => {
+      assert.equal(error.reference, "trace");
+      assert.equal(error.path, "/orders");
+      assert.equal(apiMessageKey(error), key);
+      if (status === 503) assert.equal(error.message, "Request failed");
+      for (const language of ["th", "en"]) {
+        assert.ok(translations[language][key]);
+        assert.doesNotMatch(translations[language][key], /internal detail/);
+      }
+      return true;
+    });
+  }
+});

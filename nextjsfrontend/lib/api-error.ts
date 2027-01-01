@@ -18,6 +18,15 @@ export class ApiError extends Error {
   }
 }
 
+const statusMessages = new Map<number, import("./i18n").TranslationKey>([
+  [400, "apiInvalid"], [422, "apiInvalid"], [401, "apiSignIn"],
+  [403, "apiDenied"], [409, "apiConflict"], [429, "apiBusy"],
+]);
+
+export function apiMessageKey(error: ApiError) {
+  return statusMessages.get(error.status) ?? "apiUnknown";
+}
+
 function text(value: unknown) {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
@@ -32,7 +41,7 @@ export async function ensureSuccess(response: Response): Promise<void> {
     ? data.message.map(text).filter(Boolean).join(", ")
     : text(data.message);
   throw new ApiError(
-    message || "Request failed",
+    response.status >= 500 ? "Request failed" : message || "Request failed",
     response.status,
     text(data.code),
     text(data.path)?.split("?")[0],

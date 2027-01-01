@@ -1223,7 +1223,7 @@ Document body, query, success, list, nullability, errors, cookie and cache conve
 Compare Prisma output and DTO transformations with serialized fixtures. Specify timezone and missing versus null behavior.
 - Acceptance requires boundary tests for money, leap days, enum evolution and optional relations without lossy conversion.
 
-### [ ] API-07 — Error contracts (P1)
+### [x] API-07 — Error contracts (P1)
 Map the error catalog to operations and typed UI handling. Retain the existing envelope and reference header.
 - Acceptance requires fixtures for validation, authorization, conflict, throttling and safe unknown failures, with Thai and English fallbacks.
 
