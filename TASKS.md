@@ -1261,5 +1261,6 @@ Consolidate drift, compatibility and consumer checks. Review residual handwritte
 - [x] DOC-09 [Infrastructure and CI](docs/architecture/ci-recovery.svg) — separate runtime profiles, security checks, verification and the recovery drill.
 - [x] DOC-10 [Observability](docs/architecture/observability.svg) — follow metrics, logs and traces from a slow request to the relevant dashboard and alerts.
 - [x] DOC-11 [Performance comparison](docs/architecture/README.md#doc-11--performance-before-and-after) — compare overall and checkout P95 against recorded PERF-10 results.
+- [x] DOC-12 [English screenshot gallery](docs/architecture/gallery.md) — document 12 native Playwright captures with scenarios, provenance and refresh instructions.
 
 [English guide and source links](docs/architecture/README.md) · [Documentation change log](docs/architecture/changes.md)

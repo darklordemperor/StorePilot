@@ -1,5 +1,7 @@
 # StorePilot architecture guide
 
+[Access](#doc-07--authentication-and-permissions) · [Refunds](#doc-08--sales-inventory-and-refunds) · [CI](#doc-09--infrastructure-and-ci) · [Observability](#doc-10--observability) · [Performance](#doc-11--performance-before-and-after) · [Gallery](gallery.md)
+
 Start with the [system map](system-map.svg). To trace a catalog change, read DOC-02, DOC-05 and DOC-06 together. For a stock discrepancy, start with DOC-03 and DOC-04. Each diagram opens at full size.
 
 ## DOC-01 · System architecture
@@ -112,7 +114,7 @@ The [frontend decoder](../../nextjsfrontend/lib/api-error.ts) handles string and
 | Record a line refund | No | Yes | Yes |
 | Delete an order, subject to business rules | No | No | Yes |
 
-This matrix covers the [sales controller](../../nestbackend/src/sales-orders/sales-orders.controller.ts) for interactive users. For **401**, check the session and [refresh rotation](../../nestbackend/src/auth/auth-sessions.ts). For **403**, inspect role and scope. Never copy tokens into a ticket. See the sign-in and recovery screenshots.
+This matrix covers the [sales controller](../../nestbackend/src/sales-orders/sales-orders.controller.ts) for interactive users. For **401**, check the session and [refresh rotation](../../nestbackend/src/auth/auth-sessions.ts). For **403**, inspect role and scope. Never copy tokens into a ticket. See the [sign-in and recovery screenshots](gallery.md#account-access).
 
 ## DOC-08 · Sales, inventory and refunds
 
@@ -133,7 +135,7 @@ The [order service](../../nestbackend/src/sales-orders/sales-orders.service.ts) 
 
 [![Full refund confirmation displays the order, remaining refund amount and stock effect](screenshots/manager-refund-dialog.png)](screenshots/manager-refund-dialog.png)
 
-This separate test order shows the full-refund confirmation before submission. Compare it with a selected-line refund on mobile.
+This separate test order shows the full-refund confirmation before submission. Compare it with [a selected-line refund on mobile](gallery.md#sales-and-returns).
 
 ## DOC-09 · Infrastructure and CI
 
@@ -171,7 +173,7 @@ For an API failure, inspect the first failing step and the [contract gate](../ap
 | StorePilotJobQueueStuck | Oldest waiting time above 300 seconds | 2 minutes |
 | StorePilotJobQueueGrowing | Queue depth above 100 | 10 minutes |
 
-The application activity history shows business actions. Use telemetry to diagnose network and processing delays. The performance experiment below uses a different threshold from the operational latency alert.
+The application [activity history](gallery.md#operations-and-finance) shows business actions. Use telemetry to diagnose network and processing delays. The performance experiment below uses a different threshold from the operational latency alert.
 
 ## DOC-11 · Performance before and after
 
@@ -190,3 +192,9 @@ The application activity history shows business actions. Use telemetry to diagno
 **How to read this result.** P95 is the latency at or below which 95% of the measured requests completed. The aggregate includes login and other operations. It cannot be calculated by averaging the per-route percentiles. Stress checkout increased by 19.51 ms, even as overall P95 fell by 251.48 ms. Investigate that path separately before setting a checkout guarantee.
 
 Source: [recorded PERF-10 measurements](../performance/measurements-10-latency.json). These are historical results, not a new load run. The [ARCH-10 experiment](../performance/arch-10.md) used a different setup. Its results should be compared within that experiment.
+
+## DOC-12 · English screenshot gallery
+
+[![Branch performance filters and sales comparison on a desktop](screenshots/branch-performance-desktop.png)](gallery.md)
+
+[Open the 12-image gallery](gallery.md) for account access, sales, stock counts, purchasing, reconciliation, activity and reporting. Each caption identifies the decision shown and distinguishes an editable form from a completed action. Select an image to inspect the original PNG.

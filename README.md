@@ -72,6 +72,8 @@ See [repeatable local measurements and change log](docs/performance/perf-01-05.m
 
 [![Browser, NestJS, PostgreSQL and optional processing paths](docs/architecture/system-map.svg)](docs/architecture/README.md)
 
+[Authentication](docs/architecture/auth-access.svg) · [Refunds](docs/architecture/refund-states.svg) · [CI and recovery](docs/architecture/ci-recovery.svg) · [Observability](docs/architecture/observability.svg) · [Performance](docs/architecture/README.md#doc-11--performance-before-and-after) · [12 English screenshots](docs/architecture/gallery.md)
+
 [Open the system map](docs/architecture/system-map.svg) · [Original processing overview](docs/architecture/system.svg)
 
 | Area | Questions |
@@ -100,6 +102,8 @@ See [repeatable local measurements and change log](docs/performance/perf-01-05.m
 ## Screenshots
 
 ### Dashboard UI
+
+[Open the English desktop and mobile gallery](docs/architecture/gallery.md) for annotated sales, inventory, finance and reporting examples.
 
 ![Dashboard UI](nextjsfrontend/public/screenshots/dashboardUI.png)
 
