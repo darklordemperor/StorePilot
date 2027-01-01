@@ -2953,4 +2953,45 @@ describeWithDatabase('Stock and sales order concurrency (e2e)', () => {
       variance: '-2.6',
     });
   });
+
+  it('deducts a repeated SKU once per basket and rolls back the losing reversed basket', async () => {
+    const a = await createProduct(3);
+    const b = await createProduct(5);
+    const items = [
+      { productId: a, quantity: 1 },
+      { productId: b, quantity: 2 },
+      { productId: a, quantity: 2 },
+    ];
+    const submit = (lines: typeof items) =>
+      http
+        .post('/api/sales-orders')
+        .auth(token, { type: 'bearer' })
+        .send({
+          storeId,
+          branchId,
+          orderNumber: randomUUID(),
+          items: lines,
+          payments: [{ method: 'CASH', amount: 50 }],
+        });
+    const responses = await Promise.all([
+      submit(items),
+      submit([items[1], items[2], items[0]]),
+    ]);
+    expect(responses.map((r) => r.status).sort()).toEqual([201, 400]);
+    const productId = { in: [a, b] };
+    const balances = await prisma.inventoryStock.findMany({
+      where: { branchId, productId },
+    });
+    expect(balances.find((s) => s.productId === a)?.quantity).toBe(0);
+    expect(balances.find((s) => s.productId === b)?.quantity).toBe(3);
+    const movements = await prisma.stockMovement.findMany({
+      where: { branchId, productId },
+    });
+    expect(movements.map((m) => m.quantity).sort()).toEqual([1, 2, 2]);
+    const where = { storeId: storeId!, items: { some: { productId } } };
+    expect(await prisma.salesOrder.count({ where })).toBe(1);
+    expect(
+      await prisma.salesOrderPayment.count({ where: { salesOrder: where } }),
+    ).toBe(1);
+  });
 });

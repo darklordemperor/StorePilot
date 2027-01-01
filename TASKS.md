@@ -1289,7 +1289,7 @@ Remove repeated checkout SQL where measured. Preserve access checks, availabilit
 Move independent preparation outside the write transaction. Keep authoritative price, stock, payment, activity and durable effects atomic.
 - Acceptance requires at least 20% shorter transaction duration against CPR-01 on the optimized workload with rollback and retry protection intact.
 
-### [ ] CPR-06 — Batch inventory (P0)
+### [x] CPR-06 — Batch inventory (P0)
 Validate stock deductions for 1, 10, 50 and 100 lines, repeated products and insufficient stock. Verify ledger granularity, batch failure and concurrency.
 - Acceptance requires exact balance and movement reconciliation at each size, no negative stock and no partial write on failure.
 

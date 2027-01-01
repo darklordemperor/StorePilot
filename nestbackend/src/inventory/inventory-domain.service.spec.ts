@@ -165,7 +165,7 @@ describe('InventoryDomainService', () => {
 
   describe('deductStockBatch', () => {
     const tx = {
-      $executeRaw: jest.fn(),
+      $executeRaw: jest.fn<Promise<number>, unknown[]>(),
       $queryRaw: lockTargets,
       inventoryStock: {
         updateMany: jest.fn(),
