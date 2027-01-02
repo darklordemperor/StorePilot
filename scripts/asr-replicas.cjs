@@ -13,7 +13,7 @@ run(async () => {
   await me(1, first);
   await me(2, first);
   const valid = await login(2);
-  await request(2, "logout", { refreshToken: first.refreshToken }, null, 200);
+  await request(2, "logout", { refreshToken: first.refreshToken }, null, 201);
   await refresh(0, first, 401);
   await refresh(1, first, 401);
   await me(1, first, 401);
