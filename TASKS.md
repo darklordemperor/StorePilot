@@ -1313,6 +1313,6 @@ Inject failures at persistence, payment, inventory, event and post-commit bounda
 Profile rendering, payloads, requests, pending state and cache invalidation. Test double clicks and failed submissions from a real browser.
 - Acceptance requires fewer redundant requests, one submission per intent, preserved input after failure and refreshed data after success.
 
-### [ ] CPR-12 — Final load, stress and soak (P0)
+### [x] CPR-12 — Final load, stress and soak (P0)
 Repeat the original mixed workloads with unchanged stages, traffic and sample accounting. Report checkout and aggregate latency separately.
 - Acceptance requires checkout P95 below 300 ms per stage, a P99 target below 500 ms, zero unexpected HTTP errors and full financial and stock reconciliation. Document limits and publish a revision-specific CI result.
