@@ -12,6 +12,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import type { AuthResponse, AuthState, AuthUser, LoginInput, RegisterInput } from "@/lib/auth";
 import { shareRefresh, withSessionLock } from "@/lib/session-recovery";
+import { usePreferences } from "./app-preferences-provider";
 import { clearResourceCache } from "@/lib/resource-cache";
 
 // Only says that this browser has a session, so other tabs can follow it. The
@@ -21,12 +22,16 @@ const OLD_STORAGE_KEY = "storepilot.auth";
 
 let session: AuthState | null = null;
 let sessionChanges = 0;
+let renewing = false;
+let expired: { path: string; scope: string } | null = null;
+const scopeOf = (user: AuthUser) => JSON.stringify([user.id, user.role, user.storeId, user.branchId]);
 const listeners = new Set<() => void>();
 
 type AuthContextValue = {
   auth: AuthState | null;
   isLoading: boolean;
-  login: (input: LoginInput) => Promise<void>;
+  login: (input: LoginInput) => Promise<string>;
+  expired: boolean;
   register: (input: RegisterInput) => Promise<{ confirmationRequired: boolean }>;
   logout: () => Promise<void>;
   refresh: () => Promise<AuthState | null>;
@@ -52,10 +57,16 @@ function setSession(next: AuthState | null) {
 
 function startSession({ accessToken, user }: AuthResponse) {
   clearResourceCache();
+  expired = null;
   setSession({ accessToken, user });
 }
 
-function endSession() {
+function endSession(dueToExpiry = false) {
+  const path = window.location.pathname;
+  expired = dueToExpiry && session ? {
+    scope: scopeOf(session.user),
+    path: /^\/dashboard(?:\/[a-z0-9-]+)*$/.test(path) ? path : "/dashboard",
+  } : null;
   window.localStorage.removeItem(SIGNED_IN_KEY);
   clearResourceCache();
   setSession(null);
@@ -64,6 +75,8 @@ function endSession() {
 /** Gets a new access token with the cookie. Callers at the same time share it. */
 const restoreSession = shareRefresh(async (): Promise<AuthState | null> => {
   const before = sessionChanges;
+  renewing = Boolean(session);
+  listeners.forEach((listener) => listener());
   return withSessionLock(async () => {
     if (before !== sessionChanges || !window.localStorage.getItem(SIGNED_IN_KEY)) return session;
     return api.refresh();
@@ -74,12 +87,18 @@ const restoreSession = shareRefresh(async (): Promise<AuthState | null> => {
       return session;
     })
     .catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 401 && sessionChanges === before) endSession();
+      if (error instanceof ApiError && error.status === 401 && sessionChanges === before) endSession(true);
       throw error;
+    }).finally(() => {
+      renewing = false;
+      listeners.forEach((listener) => listener());
     });
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { t } = usePreferences();
+  const busy = useSyncExternalStore(subscribe, () => renewing, () => false);
+  const timedOut = useSyncExternalStore(subscribe, () => Boolean(expired), () => false);
   const [isReady, setIsReady] = useState(false);
   const auth = useSyncExternalStore(subscribe, () => session, () => null);
 
@@ -122,7 +141,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (input: LoginInput) => withSessionLock(async () => signIn(await api.login(input))),
+    async (input: LoginInput) => withSessionLock(async () => {
+      const response = await api.login(input);
+      const destination = expired?.scope === scopeOf(response.user) ? expired.path : "/dashboard";
+      signIn(response);
+      return destination;
+    }),
     [signIn],
   );
 
@@ -158,6 +182,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       auth: isReady ? auth : null,
       isLoading: !isReady,
+      expired: timedOut,
       login,
       register,
       logout,
@@ -165,10 +190,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updateUser,
       changePassword,
     }),
-    [auth, isReady, login, register, logout, updateUser, changePassword],
+    [auth, isReady, login, register, logout, updateUser, changePassword, timedOut],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {busy && <div role="status" className="fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-surface p-3 shadow">{t("sessionRenewing")}</div>}
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

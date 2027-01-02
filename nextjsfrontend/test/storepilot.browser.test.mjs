@@ -2706,3 +2706,34 @@ test('five tabs coordinate refresh and sign out without ending another device', 
     await device.close();
   }
 });
+
+for (const [deviceName, options, account] of [['desktop', desktop, 'staff'], ['mobile', mobile, 'manager']]) {
+  test('session expiry and scoped return on ' + deviceName, {timeout:90000}, async () => {
+    await withPage(options, async page => {
+      await signIn(page,'staff');
+      await openDashboardPage(page, ordersRoute);
+      const marker = 'PRIVATE-' + randomUUID().slice(0,8);
+      const form = page.getByRole('form',{name:'Create order'});
+      await form.getByRole('textbox',{name:'Order'}).fill(marker);
+      const deny = route => route.fulfill({status:401,headers:{
+        'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentials':'true'
+      },json:{statusCode:401,code:'UNAUTHORIZED',message:'Expired'}});
+      await page.route(api + '/auth/refresh', async route => {
+        if(route.request().method() !== 'POST') return route.continue();
+        await page.getByText('Renewing your session…',{exact:true}).waitFor();
+        await deny(route);
+      });
+      await page.route(api + '/sales-orders**', route =>
+        new URL(route.request().url()).searchParams.get('search') === marker ? deny(route) : route.continue());
+      await queue(page).getByRole('searchbox',{name:'Search orders'}).fill(marker);
+      await page.waitForURL(site + '/login');
+      await page.getByText('Your session expired. Sign in to continue.',{exact:true}).waitFor();
+      await page.locator('form input[type=email]').fill(account + '@storepilot.local');
+      await page.locator('form input[type=password]').fill('password123');
+      await page.locator('form button').click();
+      await page.waitForURL(site + (account === 'staff' ? ordersRoute : '/dashboard'));
+      await page.getByRole('main').waitFor();
+      assert.equal(await page.locator('input').evaluateAll((els,value) => els.some(el => el.value === value),marker),false);
+    });
+  });
+}

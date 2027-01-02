@@ -11,7 +11,7 @@ import { ApiError } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, expired } = useAuth();
   const { t } = usePreferences();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,12 +27,12 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login({
+      const destination = await login({
         email,
         password,
         totpCode: totpCode.trim() || undefined,
       });
-      router.push("/dashboard");
+      router.push(destination);
     } catch (err) {
       if (err instanceof ApiError && /two-factor/i.test(err.message)) {
         setNeedsTotp(true);
@@ -65,6 +65,7 @@ export default function LoginPage() {
         </>
       }
     >
+      {expired && <p role="status" className="mt-4 text-sm">{t("sessionExpired")}</p>}
       <label className="mt-8 block text-sm font-semibold text-foreground-secondary">
         {t("email")}
         <input
