@@ -7,7 +7,7 @@ const surfaces = {
   'api-keys': 'api-key-scopes.decorator api-keys.service',
   auth: 'active-session current-user.decorator jwt-auth.guard jwt-keyring jwt.strategy roles.decorator roles.guard sign-in-attempts',
   'cash-shifts': 'shift-lock shift-totals',
-  common: 'amounts constants/prisma-selects dto/pagination-query.dto filters/api-error-log image-upload.util mutation-context mutation-receipt scale/cache.service scale/job-queue.service scale/outbox.service scale/redis-client scale/redis-subscriber scale/resilience store-record.guard tenant-scope timezone user-throttler.guard',
+  common: 'amounts constants/prisma-selects dto/pagination-query.dto filters/api-error-log image-upload.util mutation-context mutation-receipt scale/cache.service scale/job-queue.service scale/outbox.service scale/redis-client scale/redis-subscriber scale/resilience scale/session-metrics store-record.guard tenant-scope timezone user-throttler.guard',
   customers: 'lock-customer-points',
   events: 'events.service',
   'fx-rates': 'fx-rates.service',
