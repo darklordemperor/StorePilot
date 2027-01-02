@@ -1325,7 +1325,7 @@ Use synthetic identities and disposable PostgreSQL only. Run one suite at a time
 Measure cold and warm login, refresh, authenticated validation and logout. Separate password verification, SQL, token signing and persistence, including pool and event-loop pressure.
 - Acceptance: reproducible fixtures, per-endpoint P50/P95/P99 and SQL counts, CPU, RAM and a measured top five. Exclude credentials and tokens from reports.
 
-### [ ] ASR-02 — Login optimization (P0, L)
+### [x] ASR-02 — Login optimization (P0, L)
 Profile native bcrypt, libuv, user projections and cleanup of expired sessions. Remove redundant round trips while retaining the sign-in controls.
 - Acceptance: normal login P95 <500 ms and P99 <1,000 ms. Cut redundant SQL by at least 20% where identified. Retain hash cost, lockout, MFA and ban behavior.
 
