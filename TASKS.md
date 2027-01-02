@@ -1349,7 +1349,7 @@ Coordinate logout, expiration and refresh across tabs using browser primitives. 
 Show reconnecting and expiration states, protect draft data and return to the authorized route after login.
 - Acceptance: no blank or stuck views, Thai and English messages, authorized return only, no prior-user data. Verify mobile and desktop.
 
-### [ ] ASR-08 — Session storage lifecycle (P1, L)
+### [x] ASR-08 — Session storage lifecycle (P1, L)
 Measure refresh and sign-in history growth, index size and bloat. Exercise bounded cleanup alongside traffic.
 - Acceptance: one million isolated rows, bounded batches, active sessions and reuse evidence retained, login and refresh P95 regression ≤10%, storage before/after.
 
