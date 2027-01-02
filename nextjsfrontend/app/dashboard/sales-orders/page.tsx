@@ -32,7 +32,7 @@ export default function SalesOrdersPage() {
 
 function SalesOrdersWorkspace() {
   const linkedId = useSearchParams().get("orderId");
-  const { auth } = useAuth();
+  const { auth, refresh } = useAuth();
   const { t } = usePreferences();
   const { activeStoreId } = useStoreContext();
   const { revisions } = useLiveEvents();
@@ -59,7 +59,8 @@ function SalesOrdersWorkspace() {
     },
     [activeStoreId],
   );
-  const catalog = useApiResource(loadScopedCatalog);
+  // Keep the editor mounted while the same user renews a session.
+  const catalog = useApiResource(loadScopedCatalog, undefined, true);
   const stockRevision = `${inventoryRevision}:${revisions.SALE_COMPLETED}:${revisions.TRANSFER_APPROVED}`;
   const summary = useApiResource(api.salesOrderSummary, `${revision}:${revisions.SALE_COMPLETED}`);
   const count = summary.data?.completedCount ?? 0;
@@ -103,6 +104,13 @@ function SalesOrdersWorkspace() {
     try {
       await api.createSalesOrder(auth.accessToken, input);
       refreshOrders(input.status !== "DRAFT");
+    } catch (failure) {
+      // Renew the session but never replay a checkout or payment implicitly.
+      // The editor retains its idempotency key for an explicit resubmission.
+      if (failure instanceof ApiError && failure.status === 401) {
+        await refresh().catch(() => null);
+      }
+      throw failure;
     } finally {
       setCreating(false);
     }

@@ -2609,3 +2609,62 @@ test('checkout retains failed input and submits one request per attempt', { time
     console.log({ readyMs, reads, attempts: writes.length, bytes: Buffer.byteLength(writes[0]) });
   });
 });
+
+test('session renewal retries a read once and retains checkout without replaying a payment', {timeout: 90000}, async () => {
+  await withPage(desktop, async page => {
+    const {accessToken} = await signIn(page, 'staff');
+    const {branch, coffee} = await catalog(accessToken);
+    await openDashboardPage(page, ordersRoute);
+    const form = page.getByRole('form', {name:'Create order'});
+    const number = 'ASR-' + randomUUID().slice(0, 8);
+    const order = form.getByRole('textbox', {name:'Order'});
+    await page.getByRole('button', {name:'New order'}).click();
+    await order.fill(number);
+    await form.getByRole('combobox', {name:'Branch'}).selectOption(branch.id);
+    await pick(field(form, 'Product'), coffee);
+    const qty = form.getByRole('spinbutton', {name:'Qty'});
+    await qty.fill('2');
+    const submit = form.locator('button[type=submit]:enabled');
+    await submit.waitFor();
+    let renewals = 0, reads = 0;
+    const writes = [];
+    page.on('request', req => {
+      if (req.url() === api + '/auth/refresh' && req.method() === 'POST') renewals++;
+    });
+    const expired = route => route.fulfill({
+      status:401, headers:{'Access-Control-Allow-Origin':site},
+      json:{statusCode:401,code:'UNAUTHORIZED',message:'Expired',path:'/api/sales-orders',timestamp:new Date().toISOString()},
+    });
+    await page.route(api + '/sales-orders**', async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.pathname === '/api/sales-orders' && request.method() === 'POST') {
+        writes.push(request.postData());
+        if (writes.length === 1) return expired(route);
+      }
+      if (request.method() === 'GET' && url.searchParams.get('search') === number && ++reads === 1) return expired(route);
+      return route.continue();
+    });
+    const retry = page.waitForResponse(r => r.status() === 200 && new URL(r.url()).searchParams.get('search') === number && r.request().method() === 'GET');
+    await queue(page).getByRole('searchbox', {name:'Search orders'}).fill(number);
+    await retry;
+    assert.equal(reads, 2);
+    assert.equal(renewals, 1);
+    await submit.waitFor();
+    assert.equal(await order.inputValue(), number);
+    const renewed = writeResponse(page, '/auth/refresh', 'POST');
+    await submit.click();
+    assert.equal((await renewed).status(), 201);
+    await submit.waitFor();
+    assert.equal(renewals, 2);
+    assert.equal(writes.length, 1);
+    assert.equal(await order.inputValue(), number);
+    assert.equal(await qty.inputValue(), '2');
+    const accepted = writeResponse(page, '/sales-orders', 'POST');
+    await submit.click();
+    assert.equal((await accepted).status(), 201);
+    await orderButton(page, number).waitFor();
+    assert.equal(writes.length, 2);
+    assert.equal(writes[0], writes[1]);
+  });
+});
