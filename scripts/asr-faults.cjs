@@ -55,7 +55,12 @@ run(async () => {
   await start(0, settings);
   let t = await login();
   await metrics(1);
-  await locked(t.user.id, () => refresh(0, t, 500));
+  const blockedAt = Date.now();
+  await locked(t.user.id, async () => {
+    const error = await refresh(0, t, 409);
+    assert.equal(error.code, "DATABASE_REQUEST_FAILED");
+  });
+  assert(Date.now() - blockedAt >= 950 && Date.now() - blockedAt < 5000);
   await recover("db", async () => {
     t = await refresh(0, t);
     await me(0, t);
