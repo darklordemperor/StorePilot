@@ -1329,7 +1329,7 @@ Measure cold and warm login, refresh, authenticated validation and logout. Separ
 Profile native bcrypt, libuv, user projections and cleanup of expired sessions. Remove redundant round trips while retaining the sign-in controls.
 - Acceptance: normal login P95 <500 ms and P99 <1,000 ms. Cut redundant SQL by at least 20% where identified. Retain hash cost, lockout, MFA and ban behavior.
 
-### [ ] ASR-03 — Refresh lookup and rotation cost (P0, L)
+### [x] ASR-03 — Refresh lookup and rotation cost (P0, L)
 Review indexes, EXPLAIN ANALYZE, repeated reads and transaction duration on at least 100,000 token rows.
 - Acceptance: indexed critical lookups, normal refresh P95 <150 ms and P99 <300 ms, expired and revoked tokens denied.
 
