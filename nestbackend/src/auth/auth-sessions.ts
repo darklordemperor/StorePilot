@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import type { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import { PrismaService } from '../prisma/prisma.service';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { JwtPayload } from './jwt.strategy';
@@ -11,12 +12,9 @@ import { lockUserSessions } from './lock-user-sessions';
 type AuthUserRecord = {
   id: string;
   email: string;
-  passwordHash: string;
   name: string | null;
   avatarUrl?: string | null;
-  totpSecret?: string | null;
   totpEnabled?: boolean;
-  emailConfirmationPending?: boolean;
   role: Role;
   isBanned: boolean;
   storeId?: string | null;
@@ -76,10 +74,17 @@ export class AuthSessions {
   private async replaceToken(tx: Prisma.TransactionClient, tokenHash: string) {
     const token = await tx.refreshToken.findFirst({
       where: { tokenHash },
-      include: { user: true },
+      select: {
+        id: true,
+        familyId: true,
+        revokedAt: true,
+        expiresAt: true,
+        user: { select: PUBLIC_USER_SELECT },
+      },
     });
     if (!token) return null;
 
+    if (token.expiresAt <= new Date()) return null;
     if (token.revokedAt) {
       if (await this.wasJustReplaced(tx, token)) {
         return this.createAuthResponse(token.user, token.familyId, tx);
@@ -90,7 +95,6 @@ export class AuthSessions {
       });
       return null;
     }
-    if (token.expiresAt <= new Date()) return null;
     if (token.user.isBanned) {
       throw new UnauthorizedException('Your account is banned');
     }

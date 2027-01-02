@@ -236,6 +236,7 @@ model RefreshToken {
   updatedAt DateTime  @updatedAt
 
   @@index([userId])
+  @@index([tokenHash])
   @@index([familyId])
   @@index([expiresAt])
 }
