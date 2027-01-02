@@ -17,12 +17,27 @@ for (const stage of ["load", "stress", "soak"]) {
     assert.equal(sales[key], sales.orders);
   }
   assert.equal(sales.total, sales.orders * 50);
-  const row = lines.find((line) => /^\s*http_req_duration\.+:/.test(line));
-  const match = row?.match(/p\(95\)=(\d+(?:\.\d+)?)(ns|µs|ms|s)\s/);
-  assert.ok(match, "Missing p95 for " + stage);
-  const p95Ms =
-    Number(match[1]) * { ns: 1e-6, µs: 0.001, ms: 1, s: 1000 }[match[2]];
-  results.push({ stage, p95Ms, limitMs, pass: p95Ms < limitMs });
+  function metric(name, count) {
+    const row = lines.find(line => line.trimStart().startsWith(name + "."));
+    assert.ok(row, "Missing " + name + " for " + stage);
+    assert.equal(Number(row.match(/count=(\d+)/)?.[1]), count);
+    const values = [...row.matchAll(/p\((95|99)\)=(\d+(?:\.\d+)?)(ns|µs|ms|s)(?=\s|$)/g)];
+    const ms = Object.fromEntries(values.map(([,p,n,u]) => [p, Number(n) * {ns:1e-6,µs:0.001,ms:1,s:1000}[u]]));
+    assert.ok(Number.isFinite(ms[95]) && ms[99] >= ms[95]);
+    return ms;
+  }
+  const failed = lines.find(line => /^\s*http_req_failed\.+:/.test(line))?.match(/(\d+) out of (\d+)/);
+  assert.ok(failed && Number(failed[2]) > 0);
+  const errors = Number(failed[1]);
+  const requests = Number(failed[2]);
+  const http = metric("http_req_duration", requests);
+  const checkout = metric("checkout_ms", sales.orders);
+  results.push({
+    stage, requests, sales: sales.orders, total: sales.total,
+    p95Ms: http[95], p99Ms: http[99],
+    checkoutP95: checkout[95], checkoutP99: checkout[99], errors, limitMs,
+    pass: !errors && http[95] < limitMs && checkout[95] < limitMs && checkout[99] < 500,
+  });
 }
 console.table(results);
 writeFileSync(root + "/latency.json", JSON.stringify(results, null, 2) + "\n");

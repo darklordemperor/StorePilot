@@ -1,0 +1,49 @@
+name: Checkout performance
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/checkout-performance.yml'
+permissions:
+  contents: read
+jobs:
+  checkout:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[cpr-k6]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    env:
+      DATABASE_URL: postgresql://postgres:unused@127.0.0.1:5432/perf_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run db:generate
+      - run: docker build -t storepilot-perf:api nestbackend
+      - run: docker pull grafana/k6:1.0.0
+      - id: fixture
+        run: pwsh -File scripts/perf-run.ps1 prepare
+      - name: Load, stress and soak in sequence
+        run: |
+          mkdir -p output/performance
+          vmstat -t 5 >output/performance/host.txt &
+          monitor=$!
+          trap 'kill "$monitor" || true' EXIT
+          node scripts/perf-matrix.mjs load stress soak
+          awk '$1 ~ /^[0-9]+$/ && ++n > 1 {cpu=100-$15; total+=cpu; if(cpu>peak)peak=cpu; if(!min || $4<min)min=$4} END {if(n>1)printf "Host CPU mean %.1f%% peak %.1f%%, minimum free %.2f GiB\n",total/(n-1),peak,min/1048576}' output/performance/host.txt
+      - name: Check latency, request counts, stock and revenue
+        run: node scripts/perf-latency.mjs
+      - if: always() && steps.fixture.outcome == 'success'
+        run: pwsh -File scripts/perf-run.ps1 stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkout-${{ github.sha }}
+          retention-days: 14
+          path: |
+            output/performance/*.txt
+            output/performance/latency.json
