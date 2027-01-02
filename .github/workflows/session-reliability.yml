@@ -42,7 +42,12 @@ jobs:
       - run: npm --workspace nestbackend run build
       - name: Replicas
         run: node scripts/asr-replicas.cjs
+      - name: Faults
+        env:
+          ASR_REDIS: ${{ job.services.redis.id }}
+        run: node scripts/asr-faults.cjs
       - name: Storage
+        if: ${{ !cancelled() }}
         run: node scripts/asr-storage.cjs
       - name: Host usage
         if: always()
