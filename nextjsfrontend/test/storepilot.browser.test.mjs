@@ -2668,3 +2668,41 @@ test('session renewal retries a read once and retains checkout without replaying
     assert.equal(writes[0], writes[1]);
   });
 });
+
+test('five tabs coordinate refresh and sign out without ending another device', {timeout:90000}, async () => {
+  const context = await app.browser.newContext(desktop);
+  const device = await app.browser.newContext(desktop);
+  try {
+    const main = await context.newPage();
+    const other = await device.newPage();
+    await signIn(main, 'staff');
+    await signIn(other, 'staff');
+    const tabs = [main];
+    for (let i = 1; i < 5; i++) tabs.push(await context.newPage());
+    let inFlight = 0, peak = 0;
+    await context.route(api + '/auth/refresh', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      peak = Math.max(peak, ++inFlight);
+      try { await route.fulfill({ response: await route.fetch() }); }
+      finally { inFlight--; }
+    });
+    await Promise.all(tabs.map(async page => {
+      await page.goto(site + '/dashboard');
+      await page.getByRole('button', {name:'Sign out', exact:true}).filter({visible:true}).first().waitFor();
+    }));
+    assert.equal(peak, 1);
+    const signedOut = writeResponse(main, '/auth/logout', 'POST');
+    await main.getByRole('button', {name:'Sign out',exact:true}).filter({visible:true}).first().click();
+    await signedOut;
+    const start = performance.now();
+    await Promise.all(tabs.map(p => p.waitForURL(site + '/login', {timeout:2000,waitUntil:'commit'})));
+    const elapsed = Math.ceil(performance.now() - start);
+    assert(elapsed <= 2000);
+    console.log({tabs:tabs.length, peak, logoutMs:elapsed});
+    await other.reload();
+    await other.getByRole('button', {name:'Sign out',exact:true}).filter({visible:true}).first().waitFor();
+  } finally {
+    await context.close();
+    await device.close();
+  }
+});

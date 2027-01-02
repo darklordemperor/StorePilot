@@ -11,7 +11,7 @@ import {
 } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { AuthResponse, AuthState, AuthUser, LoginInput, RegisterInput } from "@/lib/auth";
-import { shareRefresh } from "@/lib/session-recovery";
+import { shareRefresh, withSessionLock } from "@/lib/session-recovery";
 import { clearResourceCache } from "@/lib/resource-cache";
 
 // Only says that this browser has a session, so other tabs can follow it. The
@@ -64,11 +64,13 @@ function endSession() {
 /** Gets a new access token with the cookie. Callers at the same time share it. */
 const restoreSession = shareRefresh(async (): Promise<AuthState | null> => {
   const before = sessionChanges;
-  return api
-    .refresh()
+  return withSessionLock(async () => {
+    if (before !== sessionChanges || !window.localStorage.getItem(SIGNED_IN_KEY)) return session;
+    return api.refresh();
+  })
     .then((response) => {
       // Someone signed in or out meanwhile, and that counts.
-      if (sessionChanges === before) startSession(response);
+      if (response && sessionChanges === before) startSession(response);
       return session;
     })
     .catch((error: unknown) => {
@@ -97,7 +99,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     function followOtherTabs(event: StorageEvent) {
       if (event.key !== SIGNED_IN_KEY && event.key !== null) return;
       if (window.localStorage.getItem(SIGNED_IN_KEY) === null) endSession();
-      else void restoreSession().catch(() => null);
+      else {
+        clearResourceCache();
+        setSession(null);
+        setIsReady(false);
+        void restoreSession().catch(() => null).finally(() => {
+          if (!cancelled) setIsReady(true);
+        });
+      }
     }
     window.addEventListener("storage", followOtherTabs);
     return () => {
@@ -113,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (input: LoginInput) => signIn(await api.login(input)),
+    async (input: LoginInput) => withSessionLock(async () => signIn(await api.login(input))),
     [signIn],
   );
 
@@ -128,8 +137,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await api.logout().catch(() => undefined);
-    endSession();
+    await withSessionLock(async () => {
+      await api.logout().catch(() => undefined);
+      endSession();
+    });
   }, []);
 
   const changePassword = useCallback(
