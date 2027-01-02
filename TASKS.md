@@ -1309,7 +1309,7 @@ Test double submissions, ambiguous network timeouts, reused keys and payment ret
 Inject failures at persistence, payment, inventory, event and post-commit boundaries. Verify retry and recovery behavior.
 - Acceptance requires atomic rollback before commit and recovery without lost committed transactions, duplicate effects or financial mismatch.
 
-### [ ] CPR-11 — Frontend checkout (P1)
+### [x] CPR-11 — Frontend checkout (P1)
 Profile rendering, payloads, requests, pending state and cache invalidation. Test double clicks and failed submissions from a real browser.
 - Acceptance requires fewer redundant requests, one submission per intent, preserved input after failure and refreshed data after success.
 
