@@ -1,4 +1,24 @@
 import { buyerMix, direction, percentage, plotPoints, recentDates, reportUrl, validReport } from "../lib/trend-visuals.ts";
+import { shareRefresh } from "../lib/session-recovery.ts";
+
+for (const size of [10, 50, 100]) {
+  test(`share one refresh across ${size} callers, then release on success or error`, async () => {
+    let calls = 0;
+    const refresh = shareRefresh(async () => {
+      calls++;
+      if (calls === 2) throw new Error("offline");
+      return calls;
+    });
+    const batch = () => Array.from({ length: size }, () => refresh());
+    assert.deepEqual(await Promise.all(batch()), Array(size).fill(1));
+    assert.equal(calls, 1);
+    const failures = await Promise.allSettled(batch());
+    assert(failures.every(result => result.status === "rejected"));
+    assert.equal(calls, 2);
+    assert.equal(await refresh(), 3);
+  });
+}
+
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { contractOptions } from "../lib/api/contract-options.ts";

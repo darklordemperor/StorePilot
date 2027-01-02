@@ -259,6 +259,39 @@ describeWithDatabase('Sign-in (e2e)', () => {
     ]).toEqual([401, 401, 200]);
   });
 
+  it.each([10, 50, 100])(
+    'keeps one active successor after %i parallel refreshes',
+    async (count) => {
+      const { refreshToken, user } = await signUp('burst-' + count);
+      const replies = await Promise.all(
+        Array.from({ length: count }, () => post('refresh', { refreshToken })),
+      );
+      expect(replies.map((reply) => reply.status)).toEqual(
+        Array(count).fill(201),
+      );
+      const tokens = await prisma.refreshToken.findMany({
+        where: { userId: user.id, revokedAt: null },
+        select: { familyId: true },
+      });
+      expect(tokens).toHaveLength(1);
+      expect(
+        await prisma.refreshToken.count({
+          where: { userId: user.id, familyId: tokens[0].familyId },
+        }),
+      ).toBe(count + 1);
+    },
+  );
+
+  it('rejects an expired predecessor even inside the overlap window', async () => {
+    const { refreshToken, user } = await signUp('expired-predecessor');
+    await post('refresh', { refreshToken }).expect(201);
+    await prisma.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: { not: null } },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await post('refresh', { refreshToken }).expect(401);
+  });
+
   it('lets tabs refresh together but still ends a session on real reuse', async () => {
     const { refreshToken } = await signUp('tabs');
     const refresh = (token: string) => post('refresh', { refreshToken: token });

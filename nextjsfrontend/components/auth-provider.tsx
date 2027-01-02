@@ -11,6 +11,7 @@ import {
 } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { AuthResponse, AuthState, AuthUser, LoginInput, RegisterInput } from "@/lib/auth";
+import { shareRefresh } from "@/lib/session-recovery";
 import { clearResourceCache } from "@/lib/resource-cache";
 
 // Only says that this browser has a session, so other tabs can follow it. The
@@ -20,7 +21,6 @@ const OLD_STORAGE_KEY = "storepilot.auth";
 
 let session: AuthState | null = null;
 let sessionChanges = 0;
-let activeRestore: Promise<AuthState | null> | null = null;
 const listeners = new Set<() => void>();
 
 type AuthContextValue = {
@@ -62,10 +62,9 @@ function endSession() {
 }
 
 /** Gets a new access token with the cookie. Callers at the same time share it. */
-function restoreSession(): Promise<AuthState | null> {
-  if (activeRestore) return activeRestore;
+const restoreSession = shareRefresh(async (): Promise<AuthState | null> => {
   const before = sessionChanges;
-  activeRestore = api
+  return api
     .refresh()
     .then((response) => {
       // Someone signed in or out meanwhile, and that counts.
@@ -75,12 +74,8 @@ function restoreSession(): Promise<AuthState | null> {
     .catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 401 && sessionChanges === before) endSession();
       throw error;
-    })
-    .finally(() => {
-      activeRestore = null;
     });
-  return activeRestore;
-}
+});
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false);

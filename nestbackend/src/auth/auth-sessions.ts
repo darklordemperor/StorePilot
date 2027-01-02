@@ -84,17 +84,19 @@ export class AuthSessions {
     });
     if (!token) return null;
 
-    if (token.expiresAt <= new Date()) return null;
     if (token.revokedAt) {
-      if (await this.wasJustReplaced(tx, token)) {
-        return this.createAuthResponse(token.user, token.familyId, tx);
-      }
+      const overlap = await this.wasJustReplaced(tx, token);
+      if (overlap && token.expiresAt <= new Date()) return null;
+      // The user lock spans the family update and successor insert. An
+      // overlapping tab advances the same chain instead of forking it.
       await tx.refreshToken.updateMany({
         where: { familyId: token.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      return null;
+      if (!overlap) return null;
+      return this.createAuthResponse(token.user, token.familyId, tx);
     }
+    if (token.expiresAt <= new Date()) return null;
     if (token.user.isBanned) {
       throw new UnauthorizedException('Your account is banned');
     }
