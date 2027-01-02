@@ -2714,6 +2714,7 @@ for (const [deviceName, options, account] of [['desktop', desktop, 'staff'], ['m
       await openDashboardPage(page, ordersRoute);
       const marker = 'PRIVATE-' + randomUUID().slice(0,8);
       const form = page.getByRole('form',{name:'Create order'});
+      await page.getByRole('button',{name:'New order'}).click();
       await form.getByRole('textbox',{name:'Order'}).fill(marker);
       const deny = route => route.fulfill({status:401,headers:{
         'Access-Control-Allow-Origin':site,'Access-Control-Allow-Credentials':'true'
@@ -2724,7 +2725,7 @@ for (const [deviceName, options, account] of [['desktop', desktop, 'staff'], ['m
         await deny(route);
       });
       await page.route(api + '/sales-orders**', route =>
-        new URL(route.request().url()).searchParams.get('search') === marker ? deny(route) : route.continue());
+        route.request().method() === 'GET' && new URL(route.request().url()).searchParams.get('search') === marker ? deny(route) : route.continue());
       await queue(page).getByRole('searchbox',{name:'Search orders'}).fill(marker);
       await page.waitForURL(site + '/login');
       await page.getByText('Your session expired. Sign in to continue.',{exact:true}).waitFor();
