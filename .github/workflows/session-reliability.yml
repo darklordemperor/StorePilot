@@ -1,0 +1,51 @@
+name: Session reliability
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/phase8-operations-insights']
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[asr-lab]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 135
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: profiler
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: pilot_asr_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U profiler -d pilot_asr_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://profiler:disposable_ci@127.0.0.1:5432/pilot_asr_test
+      STOREPILOT_TEST_DATABASE_URL: postgresql://profiler:disposable_ci@127.0.0.1:5432/pilot_asr_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Start host sampling
+        run: |
+          RUNNER_TRACKING_ID="" nohup vmstat -n 2 > "$RUNNER_TEMP/host" 2>&1 </dev/null &
+          echo "MONITOR=$!" >> "$GITHUB_ENV"
+      - run: npm ci --include=dev
+      - run: npm run db:generate
+      - run: npm run db:deploy
+      - run: npm --workspace nestbackend run build
+      - name: Replicas
+        run: node scripts/asr-replicas.cjs
+      - name: Storage
+        run: node scripts/asr-storage.cjs
+      - name: Host usage
+        if: always()
+        run: |
+          kill "$MONITOR" || true
+          awk '$1 ~ /^[0-9]+$/ && ++n > 1 {cpu=100-$15;total+=cpu;if(cpu>peak)peak=cpu;if(!min||$4<min)min=$4} END {if(n>1)printf "Host CPU mean %.1f%% peak %.1f%%, minimum free %.2f GiB\n",total/(n-1),peak,min/1048576}' "$RUNNER_TEMP/host"
