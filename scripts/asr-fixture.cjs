@@ -115,7 +115,7 @@ async function request(
   }
   return data;
 }
-const email = "lab@example.com";
+const email = randomUUID() + "@example.com";
 const login = (n = 0) => request(n, "login", { email, password });
 const refresh = (n, t, status = 201, opts) =>
   request(n, "refresh", { refreshToken: t.refreshToken }, null, status, opts);
@@ -128,7 +128,7 @@ async function run(fn) {
     await db.connect();
     const hash = await bcrypt.hash(password, 12);
     await db.query(
-      'INSERT INTO "User"(id,email,"passwordHash","updatedAt") VALUES(gen_random_uuid(),$1,$2,now()) ON CONFLICT (email) DO UPDATE SET "passwordHash"=$2',
+      'INSERT INTO "User"(id,email,"passwordHash","updatedAt") VALUES(gen_random_uuid(),$1,$2,now())',
       [email, hash],
     );
     await fn(hash);
@@ -144,6 +144,7 @@ module.exports = {
   stop,
   request,
   base,
+  email,
   login,
   refresh,
   me,

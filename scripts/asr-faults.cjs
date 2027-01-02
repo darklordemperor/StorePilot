@@ -7,6 +7,7 @@ const {
   request,
   run,
   base,
+  email,
   password,
   wait,
   db,
@@ -31,7 +32,7 @@ async function metrics(up) {
     data.includes("storepilot_cache_redis_up " + up + "\n"),
     "redis state",
   );
-  assert(!data.includes(password) && !data.includes("lab@example.com"));
+  assert(!data.includes(password) && !data.includes(email));
   return data;
 }
 async function recover(name, action) {
