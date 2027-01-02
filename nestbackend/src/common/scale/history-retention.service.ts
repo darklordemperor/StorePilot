@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { pruneSessions } from '../../auth/session-maintenance';
+import { pruneSessions } from './session-maintenance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobQueueService } from './job-queue.service';
 

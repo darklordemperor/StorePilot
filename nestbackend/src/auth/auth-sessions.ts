@@ -1,4 +1,4 @@
-import { reuseRejected } from '../metrics/session-metrics';
+import { reuseRejected } from '../common/scale/session-metrics';
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'crypto';

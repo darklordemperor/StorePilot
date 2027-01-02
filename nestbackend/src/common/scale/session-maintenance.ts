@@ -1,5 +1,5 @@
-import { rowsPruned } from '../metrics/session-metrics';
-import type { PrismaService } from '../prisma/prisma.service';
+import { rowsPruned } from './session-metrics';
+import type { PrismaService } from '../../prisma/prisma.service';
 
 type Writer = Pick<PrismaService, '$executeRaw'>;
 const LIMIT = 500;

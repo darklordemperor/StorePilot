@@ -1,4 +1,4 @@
-import { sessionRegistry } from './session-metrics';
+import { sessionRegistry } from '../common/scale/session-metrics';
 import { BrowserMetrics } from './rum';
 import { PrismaService } from '../prisma/prisma.service';
 import { stopTracing } from './tracing';

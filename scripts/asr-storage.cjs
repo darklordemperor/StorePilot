@@ -9,7 +9,7 @@ const {
   wait,
 } = require("./asr-fixture.cjs");
 const { PrismaService } = load("./dist/src/prisma/prisma.service.js");
-const { pruneBatch } = load("./dist/src/auth/session-maintenance.js");
+const { pruneBatch } = load("./dist/src/common/scale/session-maintenance.js");
 async function sizes(label) {
   const result = await db.query(
     `SELECT relname,pg_table_size(relid)::int AS heap_bytes,pg_indexes_size(relid)::int AS index_bytes,n_live_tup,n_dead_tup FROM pg_stat_user_tables WHERE relname IN ('RefreshToken','SignInAttempt') ORDER BY relname`,
