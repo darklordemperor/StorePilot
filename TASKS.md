@@ -1301,7 +1301,7 @@ Review tax, promotions, point redemption and rounding for repeated work. Retain 
 Race multiple cashiers for scarce inventory across branches, including bundles and retries.
 - Acceptance requires no overselling, negative stock or lost updates and reconciliation of every accepted and rejected sale.
 
-### [ ] CPR-09 — Payment and idempotency (P0)
+### [x] CPR-09 — Payment and idempotency (P0)
 Test double submissions, ambiguous network timeouts, reused keys and payment retries, including split tender.
 - Acceptance requires a single order, payment set and movement set per accepted intent, with conflicts for incompatible replays.
 
