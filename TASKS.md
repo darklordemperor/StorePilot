@@ -1305,7 +1305,7 @@ Race multiple cashiers for scarce inventory across branches, including bundles a
 Test double submissions, ambiguous network timeouts, reused keys and payment retries, including split tender.
 - Acceptance requires a single order, payment set and movement set per accepted intent, with conflicts for incompatible replays.
 
-### [ ] CPR-10 — Recovery and fault injection (P0)
+### [x] CPR-10 — Recovery and fault injection (P0)
 Inject failures at persistence, payment, inventory, event and post-commit boundaries. Verify retry and recovery behavior.
 - Acceptance requires atomic rollback before commit and recovery without lost committed transactions, duplicate effects or financial mismatch.
 

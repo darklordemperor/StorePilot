@@ -15,7 +15,7 @@ assert(
   "Use only the local pilot_cpr_test database",
 );
 const mode = process.argv[2] || "baseline";
-assert(["baseline", "profile", "locks", "matrix", "scarce", "replay"].includes(mode));
+assert(["baseline", "profile", "locks", "matrix", "scarce", "replay", "recovery"].includes(mode));
 Object.assign(process.env, {
   JWT_SECRET: randomUUID(),
   API_ERROR_LOG_FILE: resolve("output/cpr/api-errors.jsonl"),
@@ -227,6 +227,7 @@ async function main() {
     };
     if (mode === "scarce") return await require("./cpr-scarce.cjs")(context);
     if (mode === "replay") return await require("./cpr-replay.cjs")(context);
+    if (mode === "recovery") return await require("./cpr-recovery.cjs")(context);
     const expected = new Map(ids.map((id) => [id, 0]));
     const orders = new Set();
     let lines = 0;
