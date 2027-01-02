@@ -1337,7 +1337,7 @@ Review indexes, EXPLAIN ANALYZE, repeated reads and transaction duration on at l
 Coordinate requests from one client and serialize rotation within a family. Check simultaneous requests and delayed reuse.
 - Acceptance: bursts of 10, 50 and 100 share one client refresh each. No duplicate active successor or unhandled deadlock. Preserve reuse detection and family revocation.
 
-### [ ] ASR-05 — Automatic client recovery (P0, L)
+### [x] ASR-05 — Automatic client recovery (P0, L)
 Handle an expired access token, queue concurrent requests, enforce method-specific replay policy and preserve in-progress forms.
 - Acceptance: eligible reads resume after recovery, at most one retry per request, no infinite loop or duplicate checkout/payment. Retain entered data across recovery.
 
