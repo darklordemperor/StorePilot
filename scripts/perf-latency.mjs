@@ -5,7 +5,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 const root = "output/performance";
 const limitMs = 300;
 const results = [];
-for (const stage of ["load", "stress", "soak"]) {
+const stages = process.env.CPR_STRESS_ONLY === "true" ? ["stress"] : ["load", "stress", "soak"];
+for (const stage of stages) {
   const lines = readFileSync(root + "/" + stage + ".txt", "utf8")
     .trim()
     .split(/\r?\n/);

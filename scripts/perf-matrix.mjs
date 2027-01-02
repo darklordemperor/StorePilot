@@ -107,6 +107,10 @@ try {
         timeout: 3900000,
       },
     );
+    // k6 fail() on a session renewal aborts only that iteration. Keep its
+    // numeric HTTP status visible without publishing full request logs.
+    const loginFailures = result.stderr?.match(/Login failed [0-9]+/g);
+    if (loginFailures?.length) console.error("Login failures", loginFailures);
     const summary = result.stdout || "";
     const rows = query(
       `SELECT count(*),count(distinct "orderNumber"),coalesce(sum("totalAmount"),0) FROM "SalesOrder" WHERE "orderNumber" LIKE 'k6-${run}-%'`,

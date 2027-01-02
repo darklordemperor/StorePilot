@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 115
     env:
       DATABASE_URL: postgresql://postgres:unused@127.0.0.1:5432/perf_test
+      CPR_STRESS_ONLY: ${{ contains(github.event.head_commit.message, '[stress-only]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -33,7 +34,11 @@ jobs:
           vmstat -t 5 >output/performance/host.txt &
           monitor=$!
           trap 'kill "$monitor" || true' EXIT
-          node scripts/perf-matrix.mjs load stress soak
+          if [ "$CPR_STRESS_ONLY" = true ]; then
+            node scripts/perf-matrix.mjs stress
+          else
+            node scripts/perf-matrix.mjs load stress soak
+          fi
           awk '$1 ~ /^[0-9]+$/ && ++n > 1 {cpu=100-$15; total+=cpu; if(cpu>peak)peak=cpu; if(!min || $4<min)min=$4} END {if(n>1)printf "Host CPU mean %.1f%% peak %.1f%%, minimum free %.2f GiB\n",total/(n-1),peak,min/1048576}' output/performance/host.txt
       - name: Check latency, request counts, stock and revenue
         run: node scripts/perf-latency.mjs
