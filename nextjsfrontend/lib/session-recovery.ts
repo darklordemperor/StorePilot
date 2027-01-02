@@ -8,8 +8,8 @@ export function shareRefresh<T>(renew: () => Promise<T>) {
 }
 
 /** The cookie stays in the browser. Only lock ownership crosses tabs. */
-export function withSessionLock<T>(work: () => Promise<T>): Promise<T> {
+export async function withSessionLock<T>(work: () => Promise<T>): Promise<T> {
   return navigator.locks
-    ? navigator.locks.request("storepilot.session", work)
+    ? await navigator.locks.request("storepilot.session", work)
     : work();
 }
