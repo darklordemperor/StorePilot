@@ -1333,7 +1333,7 @@ Profile native bcrypt, libuv, user projections and cleanup of expired sessions. 
 Review indexes, EXPLAIN ANALYZE, repeated reads and transaction duration on at least 100,000 token rows.
 - Acceptance: indexed critical lookups, normal refresh P95 <150 ms and P99 <300 ms, expired and revoked tokens denied.
 
-### [ ] ASR-04 — Concurrent refresh and token rotation (P0, XL)
+### [x] ASR-04 — Concurrent refresh and token rotation (P0, XL)
 Coordinate requests from one client and serialize rotation within a family. Check simultaneous requests and delayed reuse.
 - Acceptance: bursts of 10, 50 and 100 share one client refresh each. No duplicate active successor or unhandled deadlock. Preserve reuse detection and family revocation.
 
