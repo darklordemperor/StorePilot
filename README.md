@@ -50,6 +50,8 @@ After building both workspaces and installing Playwright Chromium, run `pwsh -Fi
 
 [OBS-01 to OBS-05 setup, smoke test and rollback](docs/performance/obs-01-05.md) cover request correlation, optional OpenTelemetry export, API payload sizes, PostgreSQL and Redis metrics. Use the Grafana dashboard **StorePilot · API and dependencies**. Trace export is off unless an OTLP endpoint is set. Existing PostgreSQL volumes require a separate extension setup to enable statement aggregates.
 
+[Session reliability checks and performance results](docs/performance/asr-06-12.md) describe the isolated Session reliability workflow. A push with `[asr-lab]` on the operations branch runs the short rehearsal. Use `[asr-matrix]` for the full hosted k6 sequence and separate checkout reference. The **StorePilot authentication** dashboard reads active families from the optional business snapshot. The daily history worker now prunes expired session history and stale login attempts in bounded batches. Setting `HISTORY_RETENTION_DAYS=0` disables that scheduled cleanup.
+
 [OBS-06 to OBS-10 runbook and drill results](docs/performance/obs-06-10.md) cover optional browser samples, business anomalies, rolling 24-hour service levels and incident handling. Browser sampling and business snapshots default to off. For a local rollout set `RUM_SAMPLE_RATE=0.1` on the frontend and `OBS_BUSINESS_ENABLED=true` on one backend instance. The Grafana dashboard is **StorePilot · Reliability and customer experience**. Test in isolation with `node scripts/obs-rum.mjs`, `node scripts/obs-alerts.mjs` and `node scripts/obs-smoke.mjs --drills` after the builds described in the runbook.
 
 ## Performance checks
