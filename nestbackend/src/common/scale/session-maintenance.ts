@@ -1,8 +1,10 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { rowsPruned } from './session-metrics';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 type Writer = Pick<PrismaService, '$executeRaw'>;
 const LIMIT = 500;
+export const SESSION_BATCH_PAUSE_MS = 250;
 
 // Each statement commits independently. Keep recently revoked evidence even after expiry.
 export async function pruneBatch(db: Writer) {
@@ -24,9 +26,13 @@ export async function pruneBatch(db: Writer) {
   return { tokens, attempts };
 }
 
-export async function pruneSessions(db: Writer) {
+export async function pruneSessions(
+  db: Writer,
+  pause = () => wait(SESSION_BATCH_PAUSE_MS),
+) {
   for (let i = 0; i < 200; i++) {
     const { tokens, attempts } = await pruneBatch(db);
     if (tokens < LIMIT && attempts < LIMIT) break;
+    if (i < 199) await pause();
   }
 }

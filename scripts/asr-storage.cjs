@@ -9,7 +9,9 @@ const {
   wait,
 } = require("./asr-fixture.cjs");
 const { PrismaService } = load("./dist/src/prisma/prisma.service.js");
-const { pruneBatch } = load("./dist/src/common/scale/session-maintenance.js");
+const { pruneBatch, SESSION_BATCH_PAUSE_MS } = load(
+  "./dist/src/common/scale/session-maintenance.js",
+);
 async function sizes(label) {
   const result = await db.query(
     `SELECT relname,pg_table_size(relid)::int AS heap_bytes,pg_indexes_size(relid)::int AS index_bytes,n_live_tup,n_dead_tup FROM pg_stat_user_tables WHERE relname IN ('RefreshToken','SignInAttempt') ORDER BY relname`,
@@ -58,6 +60,8 @@ run(async (hash) => {
     let batches = 0,
       tokens = 0,
       attempts = 0;
+    let measuring = true,
+      overlap = 0;
     async function clean() {
       while (true) {
         const r = await pruneBatch(writer);
@@ -66,14 +70,23 @@ run(async (hash) => {
         attempts += r.attempts;
         batches++;
         if (!r.tokens && !r.attempts) return;
-        await wait(24);
+        if (measuring) {
+          overlap++;
+          await wait(SESSION_BATCH_PAUSE_MS);
+        }
       }
     }
-    const [after] = await Promise.all([profile(160), clean()]);
+    const [after] = await Promise.all([
+      profile(160).finally(() => {
+        measuring = false;
+      }),
+      clean(),
+    ]);
     console.log(
       "storage P95 ms login/refresh",
-      JSON.stringify({ before, after, batches, tokens, attempts }),
+      JSON.stringify({ before, after, overlap, batches, tokens, attempts }),
     );
+    assert(overlap > 0);
     assert.equal(tokens, 1000000);
     assert.equal(attempts, 10000);
     const {
