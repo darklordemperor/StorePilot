@@ -66,7 +66,9 @@ describeWithDatabase('Sign-in (e2e)', () => {
       imports: [AppModule],
     }).compile();
     app = module.createNestApplication({ logger: false });
-    await app.init();
+    // Supertest may close its temporary listener when the first response
+    // finishes while other connections in the same burst are still opening.
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
   });
 
