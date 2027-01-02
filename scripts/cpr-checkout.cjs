@@ -15,7 +15,7 @@ assert(
   "Use only the local pilot_cpr_test database",
 );
 const mode = process.argv[2] || "baseline";
-assert(["baseline", "profile", "locks", "matrix"].includes(mode));
+assert(["baseline", "profile", "locks", "matrix", "scarce"].includes(mode));
 Object.assign(process.env, {
   JWT_SECRET: randomUUID(),
   API_ERROR_LOG_FILE: resolve("output/cpr/api-errors.jsonl"),
@@ -131,7 +131,7 @@ async function fixture(db) {
     data: products.map(({ id: productId }) => ({
       productId,
       branchId,
-      quantity: 10000,
+      quantity: mode === "scarce" ? 2 : 10000,
     })),
   });
   return { storeId, branchId, email, password, ids: products.map((p) => p.id) };
@@ -200,6 +200,32 @@ async function main() {
     assert.equal(login.status, 201);
     const { accessToken } = await login.json();
     assert(accessToken);
+    const send = async (body, token = accessToken) => {
+      const response = await post("sales-orders", body, token);
+      const sale = await response.json();
+      return { status: response.status, sale };
+    };
+    const intent = (productId = ids[0]) => ({
+      storeId,
+      branchId,
+      orderNumber: randomUUID(),
+      idempotencyKey: randomUUID(),
+      items: [{ productId, quantity: 1 }],
+      payments: [{ method: "CASH", amount: 5 }],
+    });
+    const context = {
+      db,
+      ids,
+      branchId,
+      storeId,
+      send,
+      intent,
+      post,
+      password,
+      load,
+      Client,
+    };
+    if (mode === "scarce") return await require("./cpr-scarce.cjs")(context);
     const expected = new Map(ids.map((id) => [id, 0]));
     const orders = new Set();
     let lines = 0;

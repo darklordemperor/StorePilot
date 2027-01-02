@@ -1297,7 +1297,7 @@ Validate stock deductions for 1, 10, 50 and 100 lines, repeated products and ins
 Review tax, promotions, point redemption and rounding for repeated work. Retain Decimal precision and store policy.
 - Acceptance requires exact parity for all monetary fixtures, rounding boundaries and mixed discounts, with measured CPU cost.
 
-### [ ] CPR-08 — Concurrent last-unit sales (P0)
+### [x] CPR-08 — Concurrent last-unit sales (P0)
 Race multiple cashiers for scarce inventory across branches, including bundles and retries.
 - Acceptance requires no overselling, negative stock or lost updates and reconciliation of every accepted and rejected sale.
 
