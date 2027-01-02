@@ -2553,3 +2553,59 @@ test('product search waits for the initial store before accepting input', async 
     assert.equal(await search.inputValue(), 'InitialQuery');
   });
 });
+test('checkout retains failed input and submits one request per attempt', { timeout: 90000 }, async () => {
+  await withPage(desktop, async (page) => {
+    const { accessToken: token } = await signIn(page, 'staff');
+    const { branch, coffee } = await catalog(token);
+    await openDashboardPage(page, ordersRoute);
+    const form = page.getByRole('form', { name: 'Create order' });
+    const number = 'CPR-' + randomUUID().slice(0, 8);
+    const order = form.getByRole('textbox', { name: 'Order' });
+    await page.getByRole('button', { name: 'New order' }).click();
+    await order.fill(number);
+    await form.getByRole('combobox', { name: 'Branch' }).selectOption(branch.id);
+    let reads = 0;
+    const writes = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/products/sellable') && url.searchParams.has('ids')) reads++;
+    });
+    const started = performance.now();
+    await pick(field(form, 'Product'), coffee);
+    const qty = form.getByRole('spinbutton', { name: 'Qty' });
+    await qty.fill('2');
+    const submit = form.locator('button[type=submit]');
+    await form.locator('button[type=submit]:enabled').waitFor();
+    const readyMs = Math.round(performance.now() - started);
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(api + '/sales-orders', async route => {
+      const request = route.request();
+      if (request.method() !== 'POST') return route.continue();
+      writes.push(request.postData());
+      if (writes.length > 1) return route.continue();
+      await pending;
+      await route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': site },
+        json: { statusCode: 503, code: 'UNAVAILABLE', message: 'Retry', path: '/api/sales-orders', timestamp: new Date().toISOString() } });
+    });
+    const failed = writeResponse(page, '/sales-orders', 'POST');
+    await submit.evaluate(button => { button.click(); button.click(); });
+    try {
+      await form.locator('button[type=submit]:disabled').waitFor();
+      assert.equal(await submit.isDisabled(), true);
+    } finally { release(); }
+    assert.equal((await failed).status(), 503);
+    await form.locator('button[type=submit]:enabled').waitFor();
+    assert.equal(writes.length, 1);
+    assert.equal(await order.inputValue(), number);
+    assert.equal(await qty.inputValue(), '2');
+    const success = writeResponse(page, '/sales-orders', 'POST');
+    await submit.click();
+    assert.equal((await success).status(), 201);
+    await orderButton(page, number).waitFor();
+    assert.equal(writes.length, 2);
+    assert.equal(writes[0], writes[1]);
+    assert.ok(reads <= 1, 'avoid a redundant by-ID read after picking the product');
+    console.log({ readyMs, reads, attempts: writes.length, bytes: Buffer.byteLength(writes[0]) });
+  });
+});

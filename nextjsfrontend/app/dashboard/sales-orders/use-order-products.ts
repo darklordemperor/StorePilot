@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { api, type SellableProduct } from "@/lib/api";
 import { useApiResource } from "@/lib/use-api-resource";
 
@@ -12,14 +12,23 @@ export function useOrderProducts({ storeId, branchId, productIds, revision }: {
   revision?: string | number;
 }) {
   const [known, setKnown] = useState<ReadonlyMap<string, SellableProduct>>(new Map());
+  // A selection already contains stock and price from the scoped sellable endpoint.
+  // Reuse it for just the next matching load, never across a stock revision.
+  const picked = useRef<{ item: SellableProduct; storeId?: string; branchId?: string; revision?: string | number } | null>(null);
   const wanted = JSON.stringify([...new Set(productIds.filter(Boolean))].sort());
   const load = useCallback(
     async (accessToken: string) => {
       const ids = JSON.parse(wanted) as string[];
+      const selection = picked.current;
+      picked.current = null;
       if (!storeId || !ids.length) return null;
+      if (selection && selection.storeId === storeId && selection.branchId === branchId &&
+          selection.revision === revision && ids.length === 1 && selection.item.id === ids[0]) {
+        return { branchId, ids, items: [selection.item] };
+      }
       return { branchId, ids, items: await api.sellableProductsById(accessToken, { storeId, branchId, ids }) };
     },
-    [branchId, storeId, wanted],
+    [branchId, storeId, wanted, revision],
   );
   const { data, error } = useApiResource(load, revision);
   const [merged, setMerged] = useState<typeof data>(null);
@@ -37,8 +46,11 @@ export function useOrderProducts({ storeId, branchId, productIds, revision }: {
     return new Map([...known].filter(([key]) => key.startsWith(prefix)).map(([, item]) => [item.id, item]));
   }, [branchId, known]);
   const remember = useCallback(
-    (item: SellableProduct) => setKnown((current) => new Map(current).set(`${branchId}:${item.id}`, item)),
-    [branchId],
+    (item: SellableProduct) => {
+      picked.current = { item, storeId, branchId, revision };
+      setKnown((current) => new Map(current).set(`${branchId}:${item.id}`, item));
+    },
+    [branchId, storeId, revision],
   );
   return { products, remember, error };
 }
