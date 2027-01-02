@@ -1293,7 +1293,7 @@ Move independent preparation outside the write transaction. Keep authoritative p
 Validate stock deductions for 1, 10, 50 and 100 lines, repeated products and insufficient stock. Verify ledger granularity, batch failure and concurrency.
 - Acceptance requires exact balance and movement reconciliation at each size, no negative stock and no partial write on failure.
 
-### [ ] CPR-07 — Pricing, discounts and loyalty (P1)
+### [x] CPR-07 — Pricing, discounts and loyalty (P1)
 Review tax, promotions, point redemption and rounding for repeated work. Retain Decimal precision and store policy.
 - Acceptance requires exact parity for all monetary fixtures, rounding boundaries and mixed discounts, with measured CPU cost.
 

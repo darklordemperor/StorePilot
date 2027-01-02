@@ -36,15 +36,21 @@ export function calculateSaleTotals(sale: {
   /** The prices already contain the tax, so it is shown but not added. */
   taxInclusive: boolean;
 }) {
-  const discount = new Decimal(sale.pointValue)
-    .times(sale.pointsRedeemed)
-    .plus(sale.manualDiscount)
-    .plus(sale.promoDiscount);
-  const applied = cappedDiscount(new Decimal(sale.subtotal), discount);
-  const taxable = Decimal.max(
-    0,
-    round(new Decimal(sale.subtotal).minus(applied)),
-  );
+  const subtotal = new Decimal(sale.subtotal);
+  const applied =
+    sale.manualDiscount === 0 &&
+    sale.promoDiscount === 0 &&
+    sale.pointsRedeemed === 0 &&
+    subtotal.gte(0)
+      ? new Decimal(0)
+      : cappedDiscount(
+          subtotal,
+          new Decimal(sale.pointValue)
+            .times(sale.pointsRedeemed)
+            .plus(sale.manualDiscount)
+            .plus(sale.promoDiscount),
+        );
+  const taxable = Decimal.max(0, round(subtotal.minus(applied)));
   const tax = saleTax(taxable, sale.taxRate, sale.taxInclusive);
   return {
     subtotal: sale.subtotal,
