@@ -2,6 +2,24 @@ groups:
   - name: storepilot-api
     interval: 15s
     rules:
+      - alert: StorePilotAuthUnavailable
+        expr: sum(increase(storepilot_http_requests_total{route=~"/api/auth/(login|refresh)",status_code=~"5.."}[5m])) >= 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated session endpoint failures"
+          description: "Check the authentication dashboard and correlate request IDs in filtered logs."
+
+      - alert: StorePilotAuthReuse
+        expr: sum(increase(storepilot_auth_reuse_rejected_total[5m])) >= 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated revoked refresh credentials"
+          description: "Check the authentication dashboard and correlate request IDs in filtered logs."
+
       - alert: StorePilotAccessDeniedBurst
         expr: sum(increase(storepilot_http_requests_total{status_code=~"401|403"}[5m])) >= 20
         for: 1m

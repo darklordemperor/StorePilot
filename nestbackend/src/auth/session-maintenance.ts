@@ -1,3 +1,4 @@
+import { rowsPruned } from '../metrics/session-metrics';
 import type { PrismaService } from '../prisma/prisma.service';
 
 type Writer = Pick<PrismaService, '$executeRaw'>;
@@ -12,12 +13,14 @@ export async function pruneBatch(db: Writer) {
  ORDER BY "expiresAt" LIMIT 500 FOR UPDATE SKIP LOCKED
  )
  DELETE FROM "RefreshToken" t USING candidates c WHERE t.id=c.id`;
+  rowsPruned.inc({ kind: 'tokens' }, tokens);
   const attempts = await db.$executeRaw`
  WITH candidates AS (
  SELECT "emailHash" FROM "SignInAttempt" WHERE "lastAttemptAt" < now() - interval '1 day'
  ORDER BY "lastAttemptAt" LIMIT 500 FOR UPDATE SKIP LOCKED
  )
  DELETE FROM "SignInAttempt" a USING candidates c WHERE a."emailHash"=c."emailHash"`;
+  rowsPruned.inc({ kind: 'attempts' }, attempts);
   return { tokens, attempts };
 }
 

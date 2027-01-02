@@ -23,7 +23,9 @@ baseline AS (
  FROM "StockMovement" m LEFT JOIN last_count c USING("branchId","productId")
  GROUP BY 1,2,c.quantity
 )
-SELECT a.sales::int AS sales_hour, a.campaign::int AS campaign,
+SELECT (SELECT count(DISTINCT "familyId")::int FROM "RefreshToken"
+ WHERE "revokedAt" IS NULL AND "expiresAt">now()) AS active_sessions,
+ a.sales::int AS sales_hour, a.campaign::int AS campaign,
  (b.expected * CASE WHEN a.campaign THEN 2.2 ELSE 1 END)::float8 AS expected_hour,
  b.history::int AS history_weeks,
  (SELECT count(*)::int FROM "SalesOrder" WHERE "cancelledAt">=a.h AND "cancelledAt"<a.h+interval '1 hour') AS cancellations_hour,

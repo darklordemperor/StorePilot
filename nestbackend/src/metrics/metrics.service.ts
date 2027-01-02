@@ -1,3 +1,4 @@
+import { sessionRegistry } from './session-metrics';
 import { BrowserMetrics } from './rum';
 import { PrismaService } from '../prisma/prisma.service';
 import { stopTracing } from './tracing';
@@ -183,8 +184,8 @@ export class MetricsService {
     ]);
     const registry = Registry.merge(
       this.prisma
-        ? [this.registry, this.prisma.driver.registry]
-        : [this.registry],
+        ? [this.registry, sessionRegistry, this.prisma.driver.registry]
+        : [this.registry, sessionRegistry],
     );
     for (const [prefix, values] of [
       ['db', db],

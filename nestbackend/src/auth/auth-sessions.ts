@@ -1,3 +1,4 @@
+import { reuseRejected } from '../metrics/session-metrics';
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'crypto';
@@ -92,7 +93,10 @@ export class AuthSessions {
         where: { familyId: token.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      if (!overlap) return null;
+      if (!overlap) {
+        reuseRejected.inc();
+        return null;
+      }
       return this.createAuthResponse(token.user, token.familyId, tx);
     }
     if (token.expiresAt <= new Date()) return null;

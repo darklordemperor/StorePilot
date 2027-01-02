@@ -179,3 +179,37 @@ tests:
       - expr: storepilot:availability_24h
         eval_time: 10m
         exp_samples: []
+
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_auth_reuse_rejected_total'
+        values: '0+5x5 25+0x8'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: StorePilotAuthReuse
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Repeated revoked refresh credentials"
+              description: "Check the authentication dashboard and correlate request IDs in filtered logs."
+      - eval_time: 12m
+        alertname: StorePilotAuthReuse
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'storepilot_http_requests_total{route="/api/auth/login",status_code="503"}'
+        values: '0+5x5 25+0x8'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: StorePilotAuthUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Repeated session endpoint failures"
+              description: "Check the authentication dashboard and correlate request IDs in filtered logs."
+      - eval_time: 12m
+        alertname: StorePilotAuthUnavailable
+        exp_alerts: []
