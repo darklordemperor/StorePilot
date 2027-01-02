@@ -66,7 +66,6 @@ export class AuthSessions {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
-    await this.pruneExpiredRefreshTokens(owner.userId);
     return session;
   }
 
@@ -196,28 +195,6 @@ export class AuthSessions {
     }
     await this.endSessions(userId, existing.familyId);
     return { message: 'Session revoked' };
-  }
-
-  revocationCutoff() {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - this.refreshTokenDays);
-    return cutoff;
-  }
-
-  async pruneExpiredRefreshTokens(userId: string) {
-    const deleteMany = (
-      this.prisma.refreshToken as {
-        deleteMany?: (args: unknown) => Promise<unknown>;
-      }
-    ).deleteMany;
-    if (typeof deleteMany !== 'function') return;
-    const cutoff = this.revocationCutoff();
-    await deleteMany({
-      where: {
-        userId,
-        OR: [{ expiresAt: { lt: new Date() } }, { revokedAt: { lt: cutoff } }],
-      },
-    });
   }
 
   async createAuthResponse(

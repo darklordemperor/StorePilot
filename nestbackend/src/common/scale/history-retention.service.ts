@@ -5,6 +5,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { pruneSessions } from '../../auth/session-maintenance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JobQueueService } from './job-queue.service';
 
@@ -37,6 +38,7 @@ export class HistoryRetentionService
   onModuleInit() {
     this.jobQueue.register(PRUNE_JOB, async () => {
       await this.prune();
+      if (historyRetentionDays()) await pruneSessions(this.prisma);
     });
   }
 

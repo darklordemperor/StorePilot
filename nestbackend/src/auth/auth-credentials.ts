@@ -13,7 +13,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { EmailConfirmationService } from './email-confirmation.service';
 import { verifySecondFactor } from './recovery-codes';
-import { claimSignInAttempt, finishSignIn } from './sign-in-attempts';
+import { claimSignInAttempt, clearSignInAttempts } from './sign-in-attempts';
 import * as bcrypt from 'bcryptjs';
 import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import { AuthSessions } from './auth-sessions';
@@ -114,12 +114,7 @@ export class AuthCredentials {
       }
     }
 
-    await finishSignIn(
-      this.prisma,
-      user.email,
-      user.id,
-      this.sessions.revocationCutoff(),
-    );
+    await clearSignInAttempts(this.prisma, user.email);
     return this.sessions.createAuthResponse(user);
   }
 
