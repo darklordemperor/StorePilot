@@ -169,6 +169,23 @@ describe('AuthService', () => {
     },
   );
 
+  it('checks each sign-in, sweeps once and clears only after verification', async () => {
+    const passwordHash = await bcrypt.hash('correct-password', 4);
+    prisma.user.findUnique.mockResolvedValue({ ...user, passwordHash });
+    const login = (password: string) =>
+      service.login({ email: user.email, password });
+    await expect(login('incorrect')).rejects.toThrow(
+      'Invalid email or password',
+    );
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    await expect(login('correct-password')).resolves.toHaveProperty(
+      'accessToken',
+    );
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(prisma.signInAttempt.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects banned users during login', async () => {
     const passwordHash = await bcrypt.hash('password123', 4);
     prisma.user.findUnique.mockResolvedValue({

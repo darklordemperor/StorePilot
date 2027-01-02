@@ -5,6 +5,8 @@ import type { Prisma } from '../generated/prisma/client';
 const MAX_ATTEMPTS = 10;
 const LOCK_MINUTES = 15;
 const DAY_MS = 24 * 60 * 60_000;
+// Maintenance only. Every attempt still goes through the database lockout check.
+const nextSweep = new WeakMap<Db, number>();
 
 type Db = Pick<Prisma.TransactionClient, '$queryRaw' | 'signInAttempt'>;
 
@@ -49,14 +51,31 @@ export async function claimSignInAttempt(db: Db, email: string) {
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }
-  if (row.attempts === 1) {
+  if (row.attempts === 1 && now.getTime() >= (nextSweep.get(db) ?? 0)) {
+    nextSweep.set(db, now.getTime() + 60_000);
     await db.signInAttempt.deleteMany({
       where: { lastAttemptAt: { lt: new Date(now.getTime() - DAY_MS) } },
     });
   }
 }
 
-/** After a successful sign-in, or a new password. */
+/** Clear only this account after all credentials and any second factor passed. */
+export async function finishSignIn(
+  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  email: string,
+  userId: string,
+  cutoff: Date,
+) {
+  await db.$executeRaw`
+    WITH cleared AS (
+      DELETE FROM "SignInAttempt" WHERE "emailHash" = ${hashEmail(email)}
+    )
+    DELETE FROM "RefreshToken" WHERE "userId" = ${userId}
+      AND ("expiresAt" < ${new Date()} OR "revokedAt" < ${cutoff})
+  `;
+}
+
+/** After a password change. */
 export async function clearSignInAttempts(
   db: Pick<Db, 'signInAttempt'>,
   email: string,

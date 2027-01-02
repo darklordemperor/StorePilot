@@ -192,6 +192,12 @@ export class AuthSessions {
     return { message: 'Session revoked' };
   }
 
+  revocationCutoff() {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - this.refreshTokenDays);
+    return cutoff;
+  }
+
   async pruneExpiredRefreshTokens(userId: string) {
     const deleteMany = (
       this.prisma.refreshToken as {
@@ -199,8 +205,7 @@ export class AuthSessions {
       }
     ).deleteMany;
     if (typeof deleteMany !== 'function') return;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - this.refreshTokenDays);
+    const cutoff = this.revocationCutoff();
     await deleteMany({
       where: {
         userId,

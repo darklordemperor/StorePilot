@@ -13,8 +13,9 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { EmailConfirmationService } from './email-confirmation.service';
 import { verifySecondFactor } from './recovery-codes';
-import { claimSignInAttempt, clearSignInAttempts } from './sign-in-attempts';
+import { claimSignInAttempt, finishSignIn } from './sign-in-attempts';
 import * as bcrypt from 'bcryptjs';
+import { PUBLIC_USER_SELECT } from '../common/constants/prisma-selects';
 import { AuthSessions } from './auth-sessions';
 /** A password hash that matches nothing, with the same cost as real ones. */
 const UNKNOWN_USER_HASH = bcrypt.hashSync(randomUUID(), 12);
@@ -64,6 +65,12 @@ export class AuthCredentials {
     await claimSignInAttempt(this.prisma, loginDto.email);
     const user = await this.prisma.user.findUnique({
       where: { email: loginDto.email },
+      select: {
+        ...PUBLIC_USER_SELECT,
+        passwordHash: true,
+        emailConfirmationPending: true,
+        totpSecret: true,
+      },
     });
 
     // Unknown addresses take as long as known ones, so timing tells nothing.
@@ -107,8 +114,12 @@ export class AuthCredentials {
       }
     }
 
-    await clearSignInAttempts(this.prisma, user.email);
-    await this.sessions.pruneExpiredRefreshTokens(user.id);
+    await finishSignIn(
+      this.prisma,
+      user.email,
+      user.id,
+      this.sessions.revocationCutoff(),
+    );
     return this.sessions.createAuthResponse(user);
   }
 

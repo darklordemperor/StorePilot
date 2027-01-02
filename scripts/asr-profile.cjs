@@ -55,9 +55,9 @@ function probe(target, name, category) {
     }
     const callback = args.at(-1);
     if (typeof callback === "function") {
-      args[args.length-1] = function(...values) {
+      args[args.length - 1] = function (...values) {
         sample.cost[key] = (sample.cost[key] || 0) + now() - start;
-        return callback.apply(this,values);
+        return callback.apply(this, values);
       };
     }
     const p = original.apply(this, args);
