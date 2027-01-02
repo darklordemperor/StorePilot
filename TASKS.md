@@ -1353,7 +1353,7 @@ Show reconnecting and expiration states, protect draft data and return to the au
 Measure refresh and sign-in history growth, index size and bloat. Exercise bounded cleanup alongside traffic.
 - Acceptance: one million isolated rows, bounded batches, active sessions and reuse evidence retained, login and refresh P95 regression ≤10%, storage before/after.
 
-### [ ] ASR-09 — Distributed sessions (P0, XL)
+### [x] ASR-09 — Distributed sessions (P0, XL)
 Exercise shared state, invalidation, revocation, restart and rolling deployment across replicas.
 - Acceptance: at least three replicas, login on A works on B/C, revoked sessions cannot refresh elsewhere, valid sessions survive one restart without sticky routing.
 
