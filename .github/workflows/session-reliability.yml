@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   measure:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[asr-lab]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[asr-lab]') || contains(github.event.head_commit.message, '[asr-matrix]')
     runs-on: ubuntu-24.04
     timeout-minutes: 135
     services:
@@ -23,6 +23,7 @@ jobs:
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U profiler -d pilot_asr_test" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      MATRIX: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[asr-matrix]') }}
       DATABASE_URL: postgresql://profiler:disposable_ci@127.0.0.1:5432/pilot_asr_test
       STOREPILOT_TEST_DATABASE_URL: postgresql://profiler:disposable_ci@127.0.0.1:5432/pilot_asr_test
     steps:
@@ -40,6 +41,30 @@ jobs:
       - run: npm run db:generate
       - run: npm run db:deploy
       - run: npm --workspace nestbackend run build
+      - run: docker pull grafana/k6:1.0.0
+      - name: smoke
+        run: node scripts/asr-matrix.cjs smoke
+      - name: normal
+        if: env.MATRIX == 'true'
+        run: node scripts/asr-matrix.cjs normal
+      - name: load
+        if: env.MATRIX == 'true'
+        run: node scripts/asr-matrix.cjs load
+      - name: stress
+        if: env.MATRIX == 'true'
+        run: node scripts/asr-matrix.cjs stress
+      - name: spike
+        if: env.MATRIX == 'true'
+        run: node scripts/asr-matrix.cjs spike
+      - name: soak
+        if: env.MATRIX == 'true'
+        run: node scripts/asr-matrix.cjs soak
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sessions-${{ github.sha }}
+          retention-days: 14
+          path: output/asr/*.json
       - name: Replicas
         run: node scripts/asr-replicas.cjs
       - name: Faults
@@ -49,6 +74,18 @@ jobs:
       - name: Storage
         if: ${{ !cancelled() }}
         run: node scripts/asr-storage.cjs
+      - if: env.MATRIX == 'true' && !cancelled()
+        run: docker build -t storepilot-perf:api nestbackend
+      - id: fixture
+        if: env.MATRIX == 'true' && !cancelled()
+        run: pwsh -File scripts/perf-run.ps1 prepare
+      - name: Checkout reference
+        if: steps.fixture.outcome == 'success' && !cancelled()
+        run: |
+          node scripts/perf-matrix.mjs load
+          node scripts/asr-reference.cjs
+      - if: always() && steps.fixture.outcome == 'success'
+        run: pwsh -File scripts/perf-run.ps1 stop
       - name: Host usage
         if: always()
         run: |
