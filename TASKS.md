@@ -1361,7 +1361,7 @@ Exercise shared state, invalidation, revocation, restart and rolling deployment 
 Add authentication Grafana panels for success, login and refresh latency, failure, active sessions, reuse, cleanup and database waits.
 - Acceptance: distinguish 401/403/429/5xx, verify alerts, correlate failures by request ID, no identities or tokens in labels.
 
-### [ ] ASR-11 — Failure recovery (P0, XL)
+### [x] ASR-11 — Failure recovery (P0, XL)
 Exercise database timeout, Redis loss, restart, disconnect, lost refresh response, revocation and password change in isolation.
 - Acceptance: verify all seven scenarios, no unauthorized access, leaks, unhandled exceptions or retry loops. Recover within 30 seconds of dependency restoration where supported.
 
