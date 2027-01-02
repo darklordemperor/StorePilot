@@ -1,0 +1,56 @@
+name: Authentication profile
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/phase8-operations-insights']
+permissions:
+  contents: read
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[asr-profile]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: profiler
+          POSTGRES_PASSWORD: disposable_ci
+          POSTGRES_DB: pilot_asr_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U profiler -d pilot_asr_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://profiler:disposable_ci@127.0.0.1:5432/pilot_asr_test
+      STOREPILOT_TEST_DATABASE_URL: postgresql://profiler:disposable_ci@127.0.0.1:5432/pilot_asr_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: after
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: before
+          ref: dc1c6464a178dd8169b366b718708bd851c122af
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Measure the same synthetic sequence before and after
+        run: |
+          cp after/scripts/asr-profile.cjs before/scripts/
+          for revision in before after; do
+            (
+              cd "$revision"
+              set -e
+              vmstat -n 1 > "$RUNNER_TEMP/host-$revision" &
+              monitor=$!
+              trap 'kill "$monitor" || true' EXIT
+              npm ci --include=dev
+              npm run db:generate
+              npm run db:deploy
+              npm --workspace nestbackend run build
+              echo "Profile $revision"
+              node scripts/asr-profile.cjs
+              awk '$1 ~ /^[0-9]+$/ && ++n > 1 {cpu=100-$15;total+=cpu;if(cpu>peak)peak=cpu;if(!min||$4<min)min=$4} END {if(n>1)printf "Host CPU mean %.1f%% peak %.1f%%, minimum free %.2f GiB\n",total/(n-1),peak,min/1048576}' "$RUNNER_TEMP/host-$revision"
+            )
+          done

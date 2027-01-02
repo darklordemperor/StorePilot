@@ -1316,3 +1316,55 @@ Profile rendering, payloads, requests, pending state and cache invalidation. Tes
 ### [x] CPR-12 — Final load, stress and soak (P0)
 Repeat the original mixed workloads with unchanged stages, traffic and sample accounting. Report checkout and aggregate latency separately.
 - Acceptance requires checkout P95 below 300 ms per stage, a P99 target below 500 ms, zero unexpected HTTP errors and full financial and stock reconciliation. Document limits and publish a revision-specific CI result.
+
+## Authentication & Session Reliability (ASR)
+
+Use synthetic identities and disposable PostgreSQL only. Run one suite at a time, monitoring host CPU and RAM. Preserve password cost, MFA, ban, lockout and session revocation policies. Record before/after evidence in [ASR measurements](docs/performance/asr-01-05.md).
+
+### [x] ASR-01 — Authentication baseline and profiling (P0, M)
+Measure cold and warm login, refresh, authenticated validation and logout. Separate password verification, SQL, token signing and persistence, including pool and event-loop pressure.
+- Acceptance: reproducible fixtures, per-endpoint P50/P95/P99 and SQL counts, CPU, RAM and a measured top five. Exclude credentials and tokens from reports.
+
+### [ ] ASR-02 — Login optimization (P0, L)
+Profile native bcrypt, libuv, user projections and cleanup of expired sessions. Remove redundant round trips while retaining the sign-in controls.
+- Acceptance: normal login P95 <500 ms and P99 <1,000 ms. Cut redundant SQL by at least 20% where identified. Retain hash cost, lockout, MFA and ban behavior.
+
+### [ ] ASR-03 — Refresh lookup and rotation cost (P0, L)
+Review indexes, EXPLAIN ANALYZE, repeated reads and transaction duration on at least 100,000 token rows.
+- Acceptance: indexed critical lookups, normal refresh P95 <150 ms and P99 <300 ms, expired and revoked tokens denied.
+
+### [ ] ASR-04 — Concurrent refresh and token rotation (P0, XL)
+Coordinate requests from one client and serialize rotation within a family. Check simultaneous requests and delayed reuse.
+- Acceptance: bursts of 10, 50 and 100 share one client refresh each. No duplicate active successor or unhandled deadlock. Preserve reuse detection and family revocation.
+
+### [ ] ASR-05 — Automatic client recovery (P0, L)
+Handle an expired access token, queue concurrent requests, enforce method-specific replay policy and preserve in-progress forms.
+- Acceptance: eligible reads resume after recovery, at most one retry per request, no infinite loop or duplicate checkout/payment. Retain entered data across recovery.
+
+### [ ] ASR-06 — Multi-tab and multi-device sessions (P0, L)
+Coordinate logout, expiration and refresh across tabs using browser primitives. Separate device sessions.
+- Acceptance: five Chromium tabs, active tabs observe logout within two seconds, no spurious race logout or cross-device logout. Never broadcast refresh tokens.
+
+### [ ] ASR-07 — Session expiration UX (P1, M)
+Show reconnecting and expiration states, protect draft data and return to the authorized route after login.
+- Acceptance: no blank or stuck views, Thai and English messages, authorized return only, no prior-user data. Verify mobile and desktop.
+
+### [ ] ASR-08 — Session storage lifecycle (P1, L)
+Measure refresh and sign-in history growth, index size and bloat. Exercise bounded cleanup alongside traffic.
+- Acceptance: one million isolated rows, bounded batches, active sessions and reuse evidence retained, login and refresh P95 regression ≤10%, storage before/after.
+
+### [ ] ASR-09 — Distributed sessions (P0, XL)
+Exercise shared state, invalidation, revocation, restart and rolling deployment across replicas.
+- Acceptance: at least three replicas, login on A works on B/C, revoked sessions cannot refresh elsewhere, valid sessions survive one restart without sticky routing.
+
+### [ ] ASR-10 — Authentication observability (P1, M)
+Add authentication Grafana panels for success, login and refresh latency, failure, active sessions, reuse, cleanup and database waits.
+- Acceptance: distinguish 401/403/429/5xx, verify alerts, correlate failures by request ID, no identities or tokens in labels.
+
+### [ ] ASR-11 — Failure recovery (P0, XL)
+Exercise database timeout, Redis loss, restart, disconnect, lost refresh response, revocation and password change in isolation.
+- Acceptance: verify all seven scenarios, no unauthorized access, leaks, unhandled exceptions or retry loops. Recover within 30 seconds of dependency restoration where supported.
+
+### [ ] ASR-12 — Authentication workload matrix (P0, XL)
+Separate multi-user login and actual refresh traffic from the original checkout reference. Smoke 5 VUs/1 min, normal 50/5, load 100/10, stress 300/15, spike 500/2, soak 100/60.
+- Acceptance: predeclare stage budgets. Normal P95 login <500 ms, refresh <150 ms, validation <100 ms and logout <200 ms. No unexpected HTTP errors, duplicate active rotations or unauthorized access. Checkout regression ≤10%. Reconcile database state, CPU, RAM and pool metrics. Publish before/after and revision-specific CI evidence.
